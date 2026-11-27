@@ -2,7 +2,7 @@ import { h } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useApp, Icon, useLocal, toast } from '../kit.jsx';
 import { allBalances, treasuryCheck, holderAlerts, feeAlerts, TREASURY } from '../../core/calc.js';
-import { today } from '../format.js';
+import { today, toArDigits } from '../format.js';
 import { notify, isElectron } from '../platform.js';
 import { Dashboard } from './Dashboard.jsx';
 import { Requests } from './Requests.jsx';
@@ -99,7 +99,7 @@ export function AdminApp() {
         <div class="brand">{logo ? <img src={logo} alt="" /> : <span class="logo">م</span>}<b>{APP_NAME}</b></div>
         <nav class="nav">
           {NAV.map(([k, label, icon, , badge]) => (
-            <button key={k} aria-current={cur === k} onClick={() => setPage(k)}><Icon name={icon} />{label}{badge ? <span class="badge">{badge}</span> : null}</button>
+            <button key={k} aria-current={cur === k} onClick={() => setPage(k)}><Icon name={icon} />{label}{badge ? <span class="badge">{toArDigits(badge)}</span> : null}</button>
           ))}
         </nav>
         <div class="foot">

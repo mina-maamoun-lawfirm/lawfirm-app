@@ -61,7 +61,7 @@ export async function createFirestore(demo) {
   const F = await import('firebase/firestore');
   const app = getApps().find((a) => a.name === '[DEFAULT]') || initializeApp(firebaseConfig);
   let fs;
-  try { fs = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) }); }
+  try { fs = F.initializeFirestore(app, { ignoreUndefinedProperties: true, localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) }); }
   catch { fs = F.getFirestore(app); }
   return { F, fs };
 }
