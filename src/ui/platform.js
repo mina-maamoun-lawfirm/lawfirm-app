@@ -1,0 +1,66 @@
+// Bridges to the host: Electron (window.lawfirm from preload), Capacitor (Android), or a plain browser.
+const E = typeof window !== 'undefined' ? window.lawfirm : null;
+const Cap = typeof window !== 'undefined' ? window.Capacitor : null;
+export const isElectron = !!E;
+export const isAndroid = !!(Cap && Cap.getPlatform && Cap.getPlatform() === 'android');
+export const appVersion = (E && E.version) || (typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev');
+
+export async function notify(title, body) {
+  try {
+    if (isAndroid) {
+      const { LocalNotifications: LN } = await import('@capacitor/local-notifications');
+      if (LN) { await LN.requestPermissions?.(); await LN.schedule({ notifications: [{ id: Math.floor(Math.random() * 2e9), title, body }] }); return; }
+    }
+    if ('Notification' in window) {
+      if (Notification.permission === 'default') await Notification.requestPermission();
+      if (Notification.permission === 'granted') new Notification(title, { body, dir: 'rtl', lang: 'ar' });
+    }
+  } catch (e) { console.warn('notify', e); }
+}
+
+export function openExternal(url) {
+  if (E) return E.openExternal(url);
+  const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.click();
+}
+
+/** Save bytes to a file. Electron: real folder (returns path). Browser: download. */
+export async function saveFile(name, data, { folder = 'تصدير', reveal = true } = {}) {
+  if (E) { const p = await E.saveFile({ name, data: data instanceof ArrayBuffer ? new Uint8Array(data) : data, folder }); if (reveal) E.reveal(p); return p; }
+  const blob = data instanceof Blob ? data : new Blob([data]);
+  const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  return name;
+}
+
+/** Render an HTML document to PDF (Electron) or open the print dialog (browser). */
+export async function htmlToPdf(html, name) {
+  if (E) { const p = await E.pdf({ html, name }); return p; }
+  const w = window.open('', '_blank'); if (!w) return null;
+  w.document.write(html); w.document.close(); setTimeout(() => w.print(), 400); return null;
+}
+export const reveal = (p) => E && E.reveal(p);
+
+export const backupApi = E ? {
+  folders: () => E.backupFolders(),
+  setFolders: (f) => E.setBackupFolders(f),
+  pick: () => E.pickFolder(),
+  write: (name, data) => E.writeBackup({ name, data: new Uint8Array(data) }),
+  lastRun: () => E.lastBackup(),
+} : null;
+
+export const updater = E ? { check: () => E.checkUpdate(), onStatus: (cb) => E.onUpdateStatus(cb), install: () => E.installUpdate() } : null;
+
+/** Android: compare with the latest GitHub release and offer the new APK. */
+export async function checkAndroidUpdate(repo) {
+  if (!isAndroid || !repo) return null;
+  try {
+    const r = await fetch(`https://api.github.com/repos/${repo}/releases/latest`);
+    if (!r.ok) return null;
+    const j = await r.json();
+    const latest = (j.tag_name || '').replace(/^v/, '');
+    const apk = (j.assets || []).find((a) => a.name.endsWith('.apk'));
+    if (apk && latest && cmpVer(latest, appVersion) > 0) return { version: latest, url: apk.browser_download_url };
+  } catch { /* offline */ }
+  return null;
+}
+export function cmpVer(a, b) { const x = a.split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; }

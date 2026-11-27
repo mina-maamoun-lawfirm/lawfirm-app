@@ -1,0 +1,65 @@
+rules_version = '2';
+// MINA MAAMOUN LAWFIRM — security rules.
+// Paste this whole file into Firebase console → Firestore → Rules → Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null; }
+    function ownerDoc() { return get(/databases/$(database)/documents/config/owner).data; }
+    function isOwner() { return signed() && exists(/databases/$(database)/documents/config/owner) && ownerDoc().uid == request.auth.uid; }
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function active() { return signed() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && me().active == true; }
+    function can(p) { return isOwner() || (active() && me().get('perms', {}).get(p, false) == true); }
+    function staff() { return can('ledger_view') || can('approve') || can('custody') || can('fees') || can('settings') || can('users'); }
+    function writesLedger() { return can('ledger_edit') || can('approve') || can('custody') || can('close_year'); }
+    function yearOpen(ym) {
+      return !exists(/databases/$(database)/documents/config/settings)
+        || !(int(ym.split('-')[0]) in get(/databases/$(database)/documents/config/settings).data.get('closedYears', []));
+    }
+
+    // first admin claims the office once; nobody can change it afterwards from the app
+    match /config/owner {
+      allow read: if true;
+      allow create: if signed() && request.resource.data.uid == request.auth.uid;
+    }
+    match /config/lists { allow read: if isOwner() || active(); allow write: if can('settings') || isOwner(); }
+    match /config/settings { allow read: if staff() || active(); allow write: if can('settings') || can('close_year'); }
+    match /config/phones { allow read: if staff(); allow write: if can('settings') || can('reports'); }
+    match /public/login { allow read: if true; allow write: if can('users'); }
+
+    match /users/{uid} {
+      allow read: if (signed() && request.auth.uid == uid) || can('users');
+      // the owner's own profile is created together with config/owner
+      allow create: if can('users') || (signed() && request.auth.uid == uid && !exists(/databases/$(database)/documents/config/owner));
+      allow update, delete: if can('users');
+    }
+
+    match /ledger/{ym} {
+      allow read: if can('ledger_view') || can('approve') || can('custody') || can('fees');
+      allow write: if writesLedger() && yearOpen(ym);
+    }
+    match /lstmt/{key} {
+      allow read: if can('ledger_view') || can('approve') || can('custody')
+                  || (active() && resource.data.h == me().h);
+      allow write: if writesLedger();
+    }
+
+    match /requests/{id} {
+      allow read: if can('approve') || can('custody') || (signed() && resource.data.uid == request.auth.uid);
+      allow create: if active() && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.h == me().h && request.resource.data.status == 'pending';
+      allow update: if can('approve') || can('custody')
+                    || (active() && resource.data.uid == request.auth.uid
+                        && resource.data.status in ['pending', 'rejected']
+                        && request.resource.data.uid == request.auth.uid
+                        && request.resource.data.h == me().h
+                        && request.resource.data.status == 'pending');
+      allow delete: if can('approve') || (active() && resource.data.uid == request.auth.uid
+                                          && resource.data.status in ['pending', 'rejected']);
+    }
+
+    match /fees/{id} { allow read, write: if can('fees'); }
+
+    // personal and home books: the owner only
+    match /pbooks/{path=**} { allow read, write: if isOwner(); }
+  }
+}

@@ -1,0 +1,86 @@
+import { h } from 'preact';
+import { useMemo } from 'preact/hooks';
+import { useAdmin, Top } from './AdminApp.jsx';
+import { Money, Icon, Empty } from '../kit.jsx';
+import { money, thisMonth, fmtDate, toArDigits, ymLabel } from '../format.js';
+import { TREASURY } from '../../core/calc.js';
+import { HolderName } from './common.jsx';
+import { ImportBox } from './Settings.jsx';
+
+export function Dashboard() {
+  const A = useAdmin();
+  const { calc, rows, lists, idx, requests, loaded, setPage, can, settings } = A;
+  const ym = thisMonth();
+  const m = useMemo(() => {
+    let spent = 0; const byCc = {};
+    for (const r of rows) if (r.d.startsWith(ym) && +r.o) { spent += +r.o; if (r.cc) byCc[r.cc] = (byCc[r.cc] || 0) + +r.o; }
+    const top = Object.entries(byCc).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    return { spent, top };
+  }, [rows, ym]);
+
+  if (!loaded) return <><Top title="الرئيسية" /><div class="page"><Empty>جاري تحميل الحسابات…</Empty></div></>;
+  if (!rows.length && A.isOwner) return <><Top title="الرئيسية" /><div class="page"><ImportBox first /></div></>;
+  if (!calc) return null;
+
+  const pend = requests.filter((r) => r.status === 'pending');
+  const custodyTotal = Object.entries(calc.b.holders).filter(([k]) => k !== TREASURY).reduce((a, [, v]) => a + v, 0);
+  const negClients = lists.entities.filter((e) => e.id !== lists.officeCc && (calc.b.ccs[e.id] || 0) < 0);
+  const negSum = negClients.reduce((a, e) => a + calc.b.ccs[e.id], 0);
+  const lowH = calc.holders.filter((x) => x.low), staleH = calc.holders.filter((x) => x.stale);
+  const al = settings.alerts || {};
+
+  return (
+    <>
+      <Top title="الرئيسية"><span class="mute">{ymLabel(ym)}</span></Top>
+      <div class="page">
+        <div class="figs">
+          <div class="fig hero"><span>رصيد الخزنة</span><b class="num">{money(calc.b.treasury)}</b><small>{calc.check.ok ? 'فحص الخزنة: سليم' : 'فحص الخزنة: فيه فرق'}</small></div>
+          <div class="fig"><span>إجمالي العهد عند المحامين</span><b><Money v={custodyTotal} /></b></div>
+          <div class="fig" style={{ cursor: 'pointer' }} onClick={() => setPage('req')}><span>طلبات قيد المراجعة</span><b class="num">{toArDigits(pend.length)}</b><small class="mute">بإجمالي {money(pend.reduce((a, r) => a + (+r.amt || 0), 0))}</small></div>
+          <div class="fig"><span>مصروفات الشهر الحالي</span><b class="exp"><Money v={m.spent} /></b></div>
+        </div>
+
+        <div class="grid2">
+          <section class="card">
+            <h3><Icon name="bell" />التنبيهات</h3>
+            <div class="list">
+              {!calc.check.ok && <div class="alert red"><Icon name="triangle-alert" />{calc.check.diff ? `فرق في الخزنة: ${money(calc.check.diff)}` : ''}{calc.check.bad.length ? ` ${toArDigits(calc.check.bad.length)} حركة فيها خطأ في صاحب العهدة أو مركز التكلفة` : ''}</div>}
+              {lowH.map((x) => <div class="alert amber" key={'l' + x.h}><Icon name="battery-low" /><span>عهدة <b>{idx.hol[x.h]?.name}</b> قربت تخلص: باقي <Money v={x.bal} /></span></div>)}
+              {staleH.map((x) => <div class="alert amber" key={'s' + x.h}><Icon name="clock" /><span><b>{idx.hol[x.h]?.name}</b> معاه عهدة <Money v={x.bal} /> ومسوّاش من {toArDigits(x.days)} يوم</span></div>)}
+              {calc.feeAlerts.map((f, i) => <div class={'alert ' + (f.overdue ? 'red' : 'amber')} key={'f' + i} style={{ cursor: 'pointer' }} onClick={() => setPage('fees')}><Icon name="hand-coins" /><span>قسط أتعاب <b>{idx.ent[f.fee.cc]?.name}</b> ({f.fee.case}) {money(f.inst.amt)} — {f.overdue ? `متأخر ${toArDigits(-f.left)} يوم` : f.left === 0 ? 'النهارده' : `بعد ${toArDigits(f.left)} يوم`}</span></div>)}
+              {negClients.length > 0 && <div class="alert" style={{ cursor: 'pointer' }} onClick={() => setPage('clients')}><Icon name="users" /><span>{toArDigits(negClients.length)} موكل رصيدهم بالسالب (عليهم للمكتب) بإجمالي <Money v={-negSum} /></span></div>}
+              {calc.check.ok && !lowH.length && !staleH.length && !calc.feeAlerts.length && !negClients.length && <div class="alert green"><Icon name="circle-check" />كله تمام، مفيش تنبيهات</div>}
+            </div>
+          </section>
+
+          <section class="card">
+            <h3><Icon name="users" />عهد المحامين</h3>
+            <table class="tbl">
+              <thead><tr><th>المحامي</th><th class="n">رصيد العهدة</th><th>آخر حركة</th></tr></thead>
+              <tbody>
+                {calc.holders.map((x) => (
+                  <tr key={x.h} class="click" onClick={() => setPage('holders')}>
+                    <td><HolderName hol={idx.hol[x.h]} /></td>
+                    <td class="n"><Money v={x.bal} sign /></td>
+                    <td class="mute">{fmtDate(x.lastO > x.lastI ? x.lastO : x.lastI)} {x.stale ? <span class="tag amber">معلقة</span> : x.low ? <span class="tag amber">قربت تخلص</span> : ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div style={{ fontSize: 12, marginTop: 8 }} class="mute">التنبيه: لما العهدة تقل عن {money(al.low ?? 500)}، أو تعدّي {toArDigits(al.staleDays ?? 5)} أيام من غير تسوية.</div>
+          </section>
+        </div>
+
+        <section class="card">
+          <h3><Icon name="trending-up" />أكبر ٥ مراكز تكلفة صرفًا هذا الشهر</h3>
+          {m.top.length ? m.top.map(([cc, v]) => (
+            <div key={cc} style={{ margin: '8px 0' }}>
+              <div class="row" style={{ justifyContent: 'space-between' }}><span>{idx.ent[cc]?.name}</span><Money v={v} cls="exp" /></div>
+              <div class="bar"><i style={{ width: (v / m.top[0][1]) * 100 + '%' }} /></div>
+            </div>
+          )) : <Empty>لسه مفيش مصروفات الشهر ده</Empty>}
+        </section>
+      </div>
+    </>
+  );
+}

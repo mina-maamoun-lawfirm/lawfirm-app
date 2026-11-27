@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1087725100540",
+    "project_id": "mina-maamoun-lawfirm",
+    "storage_bucket": "mina-maamoun-lawfirm.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1087725100540:android:776396d679135960a72679",
+        "android_client_info": {
+          "package_name": "com.minamaamoun.lawfirm"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDFssn9weoDxd-l5KM05s5siPe01fbfp5c"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,88 @@
+{
+  "name": "mina-maamoun-lawfirm",
+  "version": "1.0.0",
+  "description": "حسابات مكتب مينا مأمون للمحاماة",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "vitest run",
+    "electron:dev": "vite build && electron .",
+    "dist:win": "vite build && electron-builder --win --publish always",
+    "cap:sync": "vite build && npx cap sync android"
+  },
+  "keywords": [],
+  "author": "Mina Maamoun",
+  "license": "ISC",
+  "dependencies": {
+    "@capacitor/android": "^6.2.4",
+    "@capacitor/core": "^6.2.4",
+    "@capacitor/local-notifications": "^6.1.3",
+    "@fontsource/ibm-plex-sans-arabic": "^5.3.0",
+    "@fontsource/readex-pro": "^5.3.0",
+    "electron-updater": "^6.8.11",
+    "firebase": "^13.4.0",
+    "lucide-preact": "^1.82.0",
+    "preact": "^10.29.8",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.4",
+    "@preact/preset-vite": "^2.10.6",
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8",
+    "jsdom": "^31.0.1",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  },
+  "productName": "MINA MAAMOUN LAWFIRM",
+  "type": "module",
+  "homepage": "https://github.com/mina-maamoun-lawfirm/lawfirm-app",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mina-maamoun-lawfirm/lawfirm-app.git"
+  },
+  "build": {
+    "appId": "com.minamaamoun.lawfirm",
+    "productName": "MINA MAAMOUN LAWFIRM",
+    "copyright": "Mina Maamoun",
+    "directories": {
+      "output": "release",
+      "buildResources": "build-res"
+    },
+    "files": [
+      "dist/**",
+      "electron/**",
+      "build-res/icon.png",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build-res/icon.png",
+      "artifactName": "MINA-MAAMOUN-LAWFIRM-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "MINA MAAMOUN LAWFIRM",
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "mina-maamoun-lawfirm",
+        "repo": "lawfirm-app",
+        "releaseType": "release"
+      }
+    ]
+  }
+}

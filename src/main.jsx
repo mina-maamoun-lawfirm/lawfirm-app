@@ -1,0 +1,75 @@
+import { h, render } from 'preact';
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import '@fontsource/ibm-plex-sans-arabic/400.css';
+import '@fontsource/ibm-plex-sans-arabic/500.css';
+import '@fontsource/ibm-plex-sans-arabic/700.css';
+import '@fontsource/readex-pro/500.css';
+import '@fontsource/readex-pro/700.css';
+import './ui/styles.css';
+import { createAuth, createFirestore } from './ui/auth.js';
+import { createDb } from './data/db.js';
+import { Ctx, toast } from './ui/kit.jsx';
+import { makeIndex } from './core/lists.js';
+import { Login, Setup } from './ui/Login.jsx';
+import { AdminApp } from './ui/admin/AdminApp.jsx';
+import { LawyerApp } from './ui/lawyer/LawyerApp.jsx';
+import { applyTheme } from './ui/theme.js';
+
+const demo = new URLSearchParams(location.search).has('demo');
+
+function Root() {
+  const [svc, setSvc] = useState(null);
+  const [user, setUser] = useState(undefined);
+  const [owner, setOwner] = useState(undefined);
+  const [me, setMe] = useState(undefined);
+  const [lists, setLists] = useState(null);
+  const [settings, setSettings] = useState({});
+  const [login, setLogin] = useState({ lawyers: [] });
+
+  useEffect(() => {
+    (async () => {
+      const [auth, { F, fs }] = await Promise.all([createAuth(demo), createFirestore(demo)]);
+      const db = createDb(F, fs);
+      setSvc({ auth, db, F, fs });
+      auth.onChange((u) => setUser(u || null));
+      db.watchOwner(setOwner, () => setOwner(null));
+      db.watchLogin(setLogin, () => {});
+    })().catch((e) => { console.error(e); toast('مش قادر أشغّل البرنامج: ' + e.message); });
+  }, []);
+
+  // per-user subscriptions
+  useEffect(() => {
+    if (!svc || !user) { setMe(user === null ? null : undefined); return; }
+    const offs = [
+      svc.db.watchUser(user.uid, (u) => setMe(u || null), () => setMe(null)),
+      svc.db.watchLists((l) => setLists(l), () => {}),
+      svc.db.watchSettings((s) => setSettings(s || {}), () => {}),
+    ];
+    return () => offs.forEach((f) => f && f());
+  }, [svc, user]);
+
+  useEffect(() => applyTheme(settings.theme), [settings.theme]);
+
+  const isOwner = !!(user && owner && owner.uid === user.uid);
+  const can = useMemo(() => (p) => isOwner || !!(me?.active && me?.perms?.[p]), [isOwner, me]);
+  const idx = useMemo(() => makeIndex(lists || {}), [lists]);
+  const ctx = svc && { ...svc, demo, user, me, owner, isOwner, can, lists: lists || { entities: [], dirs: [], anas: [], holders: [], officeCc: '' }, idx, settings, login };
+
+  if (!svc || user === undefined || owner === undefined) return <div class="login"><div style={{ color: 'var(--p-ink)' }}>جاري التحميل…</div></div>;
+  if (!owner && !user) return <Ctx.Provider value={ctx}><Setup /></Ctx.Provider>;
+  if (!user) return <Ctx.Provider value={ctx}><Login /></Ctx.Provider>;
+  if (!owner) return <Ctx.Provider value={ctx}><Setup signedIn /></Ctx.Provider>;
+  if (me === undefined) return <div class="login"><div style={{ color: 'var(--p-ink)' }}>جاري التحميل…</div></div>;
+  const staff = isOwner || (me?.active && Object.values(me.perms || {}).some(Boolean));
+  if (staff) return <Ctx.Provider value={ctx}><AdminApp /></Ctx.Provider>;
+  if (me?.active && me.h) return <Ctx.Provider value={ctx}><LawyerApp /></Ctx.Provider>;
+  return (
+    <div class="login"><div class="box" style={{ textAlign: 'center' }}>
+      <h2>الحساب ده موقوف أو مالوش صلاحيات</h2>
+      <p class="mute">كلّم الأستاذ مينا علشان يفعّله.</p>
+      <button class="btn" onClick={() => svc.auth.signOut()}>خروج</button>
+    </div></div>
+  );
+}
+
+render(<Root />, document.getElementById('app'));

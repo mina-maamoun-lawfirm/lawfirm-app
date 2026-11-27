@@ -1,0 +1,13 @@
+{
+  "appId": "com.minamaamoun.lawfirm",
+  "appName": "MINA MAAMOUN LAWFIRM",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#00463c"
+    }
+  }
+}

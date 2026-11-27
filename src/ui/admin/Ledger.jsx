@@ -1,0 +1,149 @@
+import { h } from 'preact';
+import { useMemo, useState } from 'preact/hooks';
+import { useAdmin, Top } from './AdminApp.jsx';
+import { Money, Modal, Field, Combo, run, toast, Empty, Icon, SureButton, Tile, useLocal } from '../kit.jsx';
+import { fmtDate, parseAmount, today, toArDigits, money } from '../format.js';
+import { DirChip, AnaCell, HolderName, ledgerAoA, sheetFromAoA, saveWorkbook } from './common.jsx';
+import { ccOptions, anaOptions, loose, KIND_SIDE } from '../../core/lists.js';
+import { cmpRow, TREASURY } from '../../core/calc.js';
+import { newId } from '../../data/db.js';
+
+export function Ledger() {
+  const A = useAdmin();
+  const { rows, idx, lists, can } = A;
+  const [q, setQ] = useState('');
+  const [f, setF] = useLocal('ledgerFilter', { dir: '', ana: '', cc: '', h: '', from: '', to: '' });
+  const [limit, setLimit] = useState(300);
+  const [edit, setEdit] = useState(null);
+  const set = (k) => (v) => setF({ ...f, [k]: v });
+  const list = useMemo(() => {
+    const k = loose(q);
+    return rows.filter((r) => (!f.dir || r.dir === f.dir) && (!f.ana || r.ana === f.ana) && (!f.cc || r.cc === f.cc) && (!f.h || r.h === f.h)
+      && (!f.from || r.d >= f.from) && (!f.to || r.d <= f.to)
+      && (!k || loose([r.st, idx.ent[r.cc]?.name, idx.ana[r.ana]?.name, idx.hol[r.h]?.name, r.o, r.i].join(' ')).includes(k)))
+      .sort((a, b) => -cmpRow(a, b));
+  }, [rows, q, f, idx]);
+  const tot = useMemo(() => list.reduce((a, r) => [a[0] + (+r.o || 0), a[1] + (+r.i || 0)], [0, 0]), [list]);
+  const active = Object.values(f).some(Boolean) || q;
+
+  return (
+    <>
+      <Top title="الحركات">
+        <button class="btn" onClick={() => saveWorkbook([['أجمالى الحركات', sheetFromAoA(ledgerAoA([...list].reverse(), idx), [6, 5, 11, 18, 20, 30, 40, 28, 12, 12])]], `الحركات ${today()}.xlsx`)}><Icon name="file-spreadsheet" />إكسيل</button>
+        {can('ledger_edit') && <button class="btn pri" onClick={() => setEdit({})}><Icon name="plus" />حركة جديدة</button>}
+      </Top>
+      <div class="page">
+        <div class="card" style={{ display: 'grid', gap: 10 }}>
+          <div class="row">
+            <input placeholder="دوّر في البيان والأسماء والمبالغ…" value={q} onInput={(e) => setQ(e.target.value)} style={{ flex: '2 1 260px' }} />
+            <Combo value={f.cc} onChange={set('cc')} options={lists.entities} placeholder="مركز التكلفة" allowEmpty />
+            <Combo value={f.h} onChange={set('h')} options={lists.holders} placeholder="صاحب العهدة" allowEmpty />
+          </div>
+          <div class="row">
+            <Combo value={f.dir} onChange={set('dir')} options={lists.dirs} placeholder="التوجيه" allowEmpty />
+            <Combo value={f.ana} onChange={set('ana')} options={lists.anas} placeholder="البند" allowEmpty render={(a) => <><Tile icon={a.icon} color={a.color} size={24} />{a.name}</>} />
+            <label class="f fixed" style={{ flex: '0 1 160px' }}><span>من</span><input type="date" value={f.from} onInput={(e) => set('from')(e.target.value)} /></label>
+            <label class="f fixed" style={{ flex: '0 1 160px' }}><span>إلى</span><input type="date" value={f.to} onInput={(e) => set('to')(e.target.value)} /></label>
+            {active && <button class="btn fixed" onClick={() => { setQ(''); setF({ dir: '', ana: '', cc: '', h: '', from: '', to: '' }); }}>مسح الفلاتر</button>}
+          </div>
+          <div class="mute" style={{ fontSize: 13 }}>{toArDigits(list.length)} حركة · منصرف <Money v={tot[0]} cls="exp" /> · وارد <Money v={tot[1]} cls="inc" /></div>
+        </div>
+        {!list.length ? <Empty>مفيش حركات مطابقة</Empty> : (
+          <div class="tbl-wrap">
+            <table class="tbl">
+              <thead><tr><th>التاريخ</th><th>التوجيه</th><th>البند</th><th>مركز التكلفة</th><th>البيان</th><th>صاحب العهدة</th><th class="n">منصرف</th><th class="n">وارد</th></tr></thead>
+              <tbody>
+                {list.slice(0, limit).map((r) => (
+                  <tr key={r.id} class="click" onClick={() => setEdit(r)}>
+                    <td class="num">{fmtDate(r.d)}</td>
+                    <td><DirChip dir={idx.dir[r.dir]} /></td>
+                    <td><AnaCell ana={idx.ana[r.ana]} /></td>
+                    <td>{idx.ent[r.cc]?.name || '—'}</td>
+                    <td style={{ maxWidth: 320 }}>{r.st}{r.req && <span class="tag" style={{ marginInlineStart: 6 }}>من طلب</span>}</td>
+                    <td><HolderName hol={idx.hol[r.h]} /></td>
+                    <td class="n">{+r.o ? <Money v={r.o} cls="exp" /> : ''}</td>
+                    <td class="n">{+r.i ? <Money v={r.i} cls="inc" /> : ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {list.length > limit && <div style={{ padding: 12, textAlign: 'center' }}><button class="btn" onClick={() => setLimit(limit + 500)}>اعرض أكتر ({toArDigits(list.length - limit)} حركة)</button></div>}
+          </div>
+        )}
+      </div>
+      {edit && <EntryModal row={edit.id ? edit : null} onClose={() => setEdit(null)} />}
+    </>
+  );
+}
+
+/** Full entry form with the coding rules (التوجيه → مركز التكلفة / التحليلى). */
+export function EntryModal({ row, onClose, preset = {} }) {
+  const { lists, idx, db, user, can, calc, closed } = useAdmin();
+  const ro = !can('ledger_edit') || (row && closed.has(+row.d.slice(0, 4)));
+  const init = row || { d: today(), ...preset };
+  const [dir, setDir] = useState(init.dir || '');
+  const D = idx.dir[dir];
+  const [cc, setCc] = useState(init.cc || '');
+  const [ana, setAna] = useState(init.ana || '');
+  const [hh, setH] = useState(init.h ?? '');
+  const [d, setD] = useState(init.d);
+  const [st, setSt] = useState(init.st || '');
+  const [side, setSide] = useState(row ? (+row.i ? 'i' : 'o') : '');
+  const [amt, setAmt] = useState(row ? String(+row.o || +row.i) : '');
+  const sideNow = side || D?.side || KIND_SIDE[D?.kind] || 'o';
+  const ccs = ccOptions(lists, D), anas = anaOptions(lists, D);
+
+  const pickDir = (id) => {
+    setDir(id); const nd = idx.dir[id]; setSide('');
+    if (!nd) return;
+    if (!ccOptions(lists, nd).some((e) => e.id === cc)) setCc(nd.scope === 'office' || nd.kind === 'lawyerCustody' || nd.kind === 'ownerDeposit' ? lists.officeCc : '');
+    if (!anaOptions(lists, nd).some((a) => a.id === ana)) { const o = anaOptions(lists, nd); setAna(o.length === 1 ? o[0].id : ''); }
+    if (['clientDeposit', 'ownerDeposit', 'cashIn', 'cashOut'].includes(nd.kind)) setH(TREASURY);
+    else if (nd.kind === 'lawyerCustody' && hh === TREASURY) setH('');
+  };
+  const save = async () => {
+    const v = parseAmount(amt);
+    if (!D) return toast('اختار التوجيه'); if (!cc) return toast('اختار مركز التكلفة'); if (!ana) return toast('اختار البند');
+    if (!(v > 0)) return toast('اكتب مبلغ صحيح'); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return toast('اختار التاريخ');
+    if (closed.has(+d.slice(0, 4))) return toast('السنة دي مقفولة، مينفعش تسجل فيها');
+    if (D.kind === 'lawyerCustody' && (!hh || hh === TREASURY)) return toast('العهدة لازم تتصرف لمحامي، مش للخزنة');
+    if ((D.kind === 'clientDeposit' || D.kind === 'ownerDeposit') && hh !== TREASURY) return toast('الإيداع لازم صاحب العهدة فيه يكون خزنة المكتب');
+    if ((D.kind === 'case' || D.kind === 'expense') && !hh) return toast('اختار مين اللي صرف (صاحب العهدة)');
+    const nr = { id: row?.id || newId(), d, dir, ana, cc, st: st.trim(), h: hh, [sideNow]: v, by: row?.by || user.uid, ts: row?.ts || Date.now(), req: row?.req, seq: row?.seq };
+    const ok = row ? await run(() => db.editRow(row, nr), 'اتعدّلت') : await run(() => db.addRow(nr), 'اتسجّلت');
+    if (ok) onClose();
+  };
+  const del = async () => { if (await run(() => db.deleteRow(row), 'اتمسحت')) onClose(); };
+  const holders = lists.holders.filter((x) => !x.off || x.id === hh);
+
+  return (
+    <Modal title={row ? (ro ? 'تفاصيل الحركة' : 'تعديل حركة') : 'حركة جديدة'} onClose={onClose} wide>
+      <fieldset disabled={ro} style={{ border: 0, padding: 0, margin: 0 }} class="form">
+        <Field label="التوجيه">
+          <div class="seg">{lists.dirs.filter((x) => !x.off || x.id === dir).map((x) => <button type="button" key={x.id} aria-pressed={dir === x.id} onClick={() => pickDir(x.id)}><span class="dot" style={{ background: x.color, marginInlineEnd: 6 }} />{x.name}</button>)}</div>
+        </Field>
+        <div class="f2">
+          <Field label="مركز التكلفة (الموكل / الشركة / المكتب)"><Combo value={cc} onChange={setCc} options={ccs} disabled={ro || !D} /></Field>
+          <Field label="البند (التحليلى)"><Combo value={ana} onChange={setAna} options={anas} disabled={ro || !D} render={(a) => <><Tile icon={a.icon} color={a.color} size={24} />{a.name}</>} /></Field>
+        </div>
+        <div class="f2">
+          <Field label="صاحب العهدة" hint={hh && calc ? `رصيده الحالي: ${money(calc.b.holders[hh] || 0)}` : ''}><Combo value={hh} onChange={setH} options={holders} disabled={ro || !D} render={(x) => <><span class="dot" style={{ background: x.color }} />{x.name}</>} /></Field>
+          <Field label="التاريخ"><input type="date" value={d} onInput={(e) => setD(e.target.value)} /></Field>
+        </div>
+        <div class="f2">
+          <Field label="المبلغ"><input class="amt-in" style={{ fontSize: 20 }} value={amt} onInput={(e) => setAmt(e.target.value)} inputmode="decimal" placeholder="0" /></Field>
+          <Field label="النوع">
+            <div class="seg"><button type="button" aria-pressed={sideNow === 'o'} onClick={() => setSide('o')}>منصرف (تسوية عهدة)</button><button type="button" aria-pressed={sideNow === 'i'} onClick={() => setSide('i')}>وارد (عهدة مسلّمة)</button></div>
+          </Field>
+        </div>
+        <Field label="البيان"><input value={st} onInput={(e) => setSt(e.target.value)} placeholder="مثلًا: محكمة شمال القاهرة حضور جلسة" /></Field>
+      </fieldset>
+      {row?.req && <div class="mute" style={{ marginTop: 8, fontSize: 13 }}>الحركة دي اترحّلت من طلب محامي.</div>}
+      <div class="acts">
+        {!ro && <button class="btn pri" onClick={save}>حفظ</button>}
+        {!ro && row && <SureButton onClick={del}>مسح الحركة</SureButton>}
+        <button class="btn" onClick={onClose}>{ro ? 'إغلاق' : 'إلغاء'}</button>
+      </div>
+    </Modal>
+  );
+}

@@ -1,0 +1,107 @@
+import { h } from 'preact';
+import * as XLSX from 'xlsx';
+import { Tile, Money } from '../kit.jsx';
+import { money, money2, fmtDate, fmtDateLong, esc, today } from '../format.js';
+import { TREASURY } from '../../core/calc.js';
+import { saveFile, htmlToPdf } from '../platform.js';
+
+export const names = (idx) => ({
+  dir: (id) => idx.dir[id]?.name || '—',
+  ana: (id) => idx.ana[id]?.name || '—',
+  cc: (id) => idx.ent[id]?.name || '—',
+  hol: (id) => (id === TREASURY ? (idx.hol[TREASURY]?.name || 'خزنة المكتب') : idx.hol[id]?.name || (id ? '—' : '')),
+});
+
+export function DirChip({ dir }) {
+  if (!dir) return <span class="mute">—</span>;
+  return <span class="chip" style={{ background: (dir.color || '#64748b') + '1f', color: dir.color }}><span class="dot" style={{ background: dir.color }} />{dir.name}</span>;
+}
+export function AnaCell({ ana, sub }) {
+  return <span class="cell-main"><Tile icon={ana?.icon} color={ana?.color} size={28} /><span>{ana?.name || '—'}{sub && <small>{sub}</small>}</span></span>;
+}
+export function HolderName({ hol }) {
+  if (!hol) return <span class="mute">—</span>;
+  return <span class="cell-main"><span class="dot" style={{ background: hol.color || '#64748b' }} />{hol.name}</span>;
+}
+
+/** Statement table with running balance. */
+export function StatementTable({ st, idx, showCc = true, showHolder = true, onRow }) {
+  return (
+    <div class="tbl-wrap" style={{ maxHeight: '60vh' }}>
+      <table class="tbl">
+        <thead><tr><th>التاريخ</th><th>البند</th>{showCc && <th>مركز التكلفة</th>}<th>البيان</th>{showHolder && <th>صاحب العهدة</th>}<th class="n">منصرف</th><th class="n">وارد</th><th class="n">الرصيد</th></tr></thead>
+        <tbody>
+          <tr><td colSpan={3 + showCc + showHolder} class="mute">رصيد أول المدة</td><td /><td /><td class="n"><Money v={st.opening} sign /></td></tr>
+          {st.rows.map((r) => (
+            <tr key={r.id} class={onRow ? 'click' : ''} onClick={() => onRow?.(r)}>
+              <td class="num">{fmtDate(r.d)}</td>
+              <td><AnaCell ana={idx.ana[r.ana]} sub={idx.dir[r.dir]?.name} /></td>
+              {showCc && <td>{idx.ent[r.cc]?.name || '—'}</td>}
+              <td>{r.st}</td>
+              {showHolder && <td><HolderName hol={idx.hol[r.h]} /></td>}
+              <td class="n">{+r.o ? <Money v={r.o} cls="exp" /> : ''}</td>
+              <td class="n">{+r.i ? <Money v={r.i} cls="inc" /> : ''}</td>
+              <td class="n"><Money v={r.bal} sign /></td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot><tr><td colSpan={2 + showCc + showHolder}>الإجمالي</td><td /><td class="n"><Money v={st.totalOut} /></td><td class="n"><Money v={st.totalIn} /></td><td class="n"><Money v={st.closing} sign /></td></tr></tfoot>
+      </table>
+    </div>
+  );
+}
+
+// ---------- Excel helpers
+export function sheetFromAoA(aoa, widths) { const ws = XLSX.utils.aoa_to_sheet(aoa); if (widths) ws['!cols'] = widths.map((w) => ({ wch: w })); return ws; }
+export async function saveWorkbook(sheets, name) {
+  const wb = XLSX.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] };
+  for (const [n, ws] of sheets) XLSX.utils.book_append_sheet(wb, ws, n.slice(0, 31));
+  const buf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+  return saveFile(name, buf, { folder: 'تصدير' });
+}
+export const ledgerAoA = (rows, idx) => {
+  const N = names(idx);
+  const aoa = [['السنة', 'الشهر', 'اليوم', 'التوجيه', 'التحليلى', 'مركز التكلفة', 'البيان', 'اسم صاحب العهدة', 'تسوية العهدة', 'العهدة المسلمه']];
+  for (const r of rows) {
+    const h_ = r.h === TREASURY ? (idx.ent[Object.keys(idx.ent).find((k) => idx.ent[k].type === 'office')]?.name || 'الخزنة') : N.hol(r.h);
+    aoa.push([+r.d.slice(0, 4), +r.d.slice(5, 7), new Date(r.d + 'T12:00:00'), N.dir(r.dir), N.ana(r.ana), N.cc(r.cc), r.st || '', h_, +r.o || '', +r.i || '']);
+  }
+  return aoa;
+};
+export const statementAoA = (st, idx, title) => {
+  const N = names(idx);
+  const aoa = [[title], [], ['التاريخ', 'التوجيه', 'التحليلى', 'مركز التكلفة', 'البيان', 'صاحب العهدة', 'منصرف', 'وارد', 'الرصيد'], ['', '', '', '', 'رصيد أول المدة', '', '', '', st.opening]];
+  for (const r of st.rows) aoa.push([new Date(r.d + 'T12:00:00'), N.dir(r.dir), N.ana(r.ana), N.cc(r.cc), r.st || '', N.hol(r.h), +r.o || '', +r.i || '', r.bal]);
+  aoa.push(['', '', '', '', 'الإجمالي', '', st.totalOut, st.totalIn, st.closing]);
+  return aoa;
+};
+
+// ---------- printable statement (PDF)
+export function statementHtml({ office = {}, title, subtitle, period, st, idx, showHolder = false, note }) {
+  const N = names(idx);
+  const logo = office.logo ? `<img src="${office.logo}" style="width:70px;height:70px;object-fit:contain">` : '';
+  const rows = st.rows.map((r) => `<tr><td>${esc(fmtDate(r.d))}</td><td>${esc(N.ana(r.ana))}</td><td>${esc(r.st || '')}</td>${showHolder ? `<td>${esc(N.hol(r.h))}</td>` : ''}<td class="n">${+r.o ? money2(r.o) : ''}</td><td class="n">${+r.i ? money2(r.i) : ''}</td><td class="n">${money2(r.bal)}</td></tr>`).join('');
+  const bal = st.closing;
+  return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+  @page{size:A4;margin:14mm 12mm}
+  body{font-family:'IBM Plex Sans Arabic','Segoe UI',Tahoma,sans-serif;color:#111;font-size:12.5px;margin:0}
+  .hd{display:flex;align-items:center;gap:14px;border-bottom:3px solid ${office.color || '#00463c'};padding-bottom:10px;margin-bottom:14px}
+  .hd h1{font-size:18px;margin:0}.hd div{line-height:1.5}.hd small{color:#555}
+  h2{font-size:16px;margin:4px 0 2px}.meta{color:#555;margin-bottom:10px}
+  table{width:100%;border-collapse:collapse}th,td{border:1px solid #cfd8d4;padding:5px 7px;text-align:right}
+  th{background:#eef3f1}td.n,th.n{text-align:left;direction:ltr;white-space:nowrap}
+  tfoot td{font-weight:700;background:#f4f7f6}
+  .sum{display:flex;gap:10px;margin:12px 0}.sum div{flex:1;border:1px solid #cfd8d4;border-radius:8px;padding:8px 10px}.sum b{display:block;font-size:16px}
+  .foot{margin-top:18px;color:#555;font-size:11px;display:flex;justify-content:space-between}
+  </style></head><body>
+  <div class="hd">${logo}<div><h1>${esc(office.name || 'مكتب مينا للاستشارات القانونية')}</h1><div>${esc(office.owner || 'الأستاذ مينا مأمون جرجس')} — ${esc(office.title || 'المحامي بالاستئناف العالي ومجلس الدولة')}</div><small>${esc([office.address, office.phone].filter(Boolean).join(' — '))}</small></div></div>
+  <h2>${esc(title)}</h2><div class="meta">${esc(subtitle || '')}${period ? ' — ' + esc(period) : ''}</div>
+  <div class="sum"><div>رصيد أول المدة<b>${money2(st.opening)}</b></div><div>إجمالي المصروفات<b>${money2(st.totalOut)}</b></div><div>إجمالي المسدد<b>${money2(st.totalIn)}</b></div><div>${bal < 0 ? 'المستحق للمكتب' : 'الرصيد لصالحكم'}<b>${money2(Math.abs(bal))}</b></div></div>
+  <table><thead><tr><th>التاريخ</th><th>البند</th><th>البيان</th>${showHolder ? '<th>صاحب العهدة</th>' : ''}<th class="n">مصروفات</th><th class="n">مسدد</th><th class="n">الرصيد</th></tr></thead>
+  <tbody><tr><td></td><td></td><td>رصيد أول المدة</td>${showHolder ? '<td></td>' : ''}<td></td><td></td><td class="n">${money2(st.opening)}</td></tr>${rows}</tbody>
+  <tfoot><tr><td></td><td></td><td>الإجمالي</td>${showHolder ? '<td></td>' : ''}<td class="n">${money2(st.totalOut)}</td><td class="n">${money2(st.totalIn)}</td><td class="n">${money2(st.closing)}</td></tr></tfoot></table>
+  ${note ? `<p>${esc(note)}</p>` : ''}
+  <div class="foot"><span>تاريخ الإصدار: ${esc(fmtDateLong(today()))}</span><span>توقيع: ................................</span></div>
+  </body></html>`;
+}
+export const printStatement = (args, fileName) => htmlToPdf(statementHtml(args), fileName);

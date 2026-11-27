@@ -1,0 +1,10 @@
+const { contextBridge, ipcRenderer } = require('electron');
+const inv = (c) => (a) => ipcRenderer.invoke(c, a);
+contextBridge.exposeInMainWorld('lawfirm', {
+  version: require('../package.json').version,
+  openExternal: inv('openExternal'), reveal: inv('reveal'), saveFile: inv('saveFile'), pdf: inv('pdf'),
+  backupFolders: inv('backupFolders'), setBackupFolders: inv('setBackupFolders'), pickFolder: inv('pickFolder'),
+  lastBackup: inv('lastBackup'), writeBackup: inv('writeBackup'),
+  checkUpdate: inv('checkUpdate'), installUpdate: inv('installUpdate'),
+  onUpdateStatus: (cb) => ipcRenderer.on('updateStatus', (_e, s) => cb(s)),
+});

@@ -1,0 +1,105 @@
+// MINA MAAMOUN LAWFIRM — desktop shell (Electron)
+const { app, BrowserWindow, ipcMain, shell, dialog, protocol, net, Menu } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const { pathToFileURL } = require('url');
+
+const APP = 'MINA MAAMOUN LAWFIRM';
+app.setAppUserModelId('com.minamaamoun.lawfirm');
+if (!app.requestSingleInstanceLock()) { app.quit(); }
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
+
+const docs = () => path.join(app.getPath('documents'), APP);
+const cfgPath = () => path.join(app.getPath('userData'), 'local-settings.json');
+const readCfg = () => { try { return JSON.parse(fs.readFileSync(cfgPath(), 'utf8')); } catch { return {}; } };
+const writeCfg = (c) => fs.writeFileSync(cfgPath(), JSON.stringify(c, null, 2));
+const safe = (n) => String(n).replace(/[\\/:*?"<>|]/g, '-');
+function defaultBackupFolders() {
+  const f = [path.join(docs(), 'نسخ احتياطية')];
+  const od = process.env.OneDrive || process.env.OneDriveConsumer || process.env.OneDriveCommercial;
+  if (od && fs.existsSync(od)) f.push(path.join(od, APP + ' - نسخ احتياطية'));
+  return f;
+}
+
+let win;
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1360, height: 860, minWidth: 900, minHeight: 600, title: APP,
+    icon: path.join(__dirname, '..', 'build-res', 'icon.png'),
+    backgroundColor: '#00463c', autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: false, spellcheck: false },
+  });
+  Menu.setApplicationMenu(null);
+  win.loadURL('app://lawfirm/index.html');
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^(https?|whatsapp|mailto):/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('app://')) { e.preventDefault(); shell.openExternal(url); } });
+  win.webContents.on('before-input-event', (e, i) => { if (i.control && i.shift && i.key.toLowerCase() === 'i') win.webContents.toggleDevTools(); });
+}
+
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+app.whenReady().then(() => {
+  const root = path.join(__dirname, '..', 'dist');
+  protocol.handle('app', (req) => {
+    const u = new URL(req.url);
+    let p = decodeURIComponent(u.pathname); if (p === '/' || !p) p = '/index.html';
+    const file = path.normalize(path.join(root, p));
+    if (!file.startsWith(root)) return new Response('no', { status: 403 });
+    return net.fetch(pathToFileURL(file).toString());
+  });
+  createWindow();
+  setupUpdater();
+});
+app.on('window-all-closed', () => app.quit());
+
+// ---------------- IPC
+ipcMain.handle('openExternal', (_e, url) => { if (/^(https?|whatsapp|mailto|tel):/.test(url)) return shell.openExternal(url); });
+ipcMain.handle('reveal', (_e, p) => p && shell.showItemInFolder(p));
+ipcMain.handle('saveFile', async (_e, { name, data, folder }) => {
+  const dir = path.join(docs(), safe(folder || 'تصدير')); fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, safe(name)); fs.writeFileSync(file, Buffer.from(data)); return file;
+});
+ipcMain.handle('pdf', async (_e, { html, name }) => {
+  const w = new BrowserWindow({ show: false, webPreferences: { javascript: false } });
+  await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+  const buf = await w.webContents.printToPDF({ pageSize: 'A4', printBackground: true, margins: { marginType: 'default' } });
+  w.destroy();
+  const dir = path.join(docs(), 'كشوف'); fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, safe(name)); fs.writeFileSync(file, buf);
+  shell.openPath(file);
+  return file;
+});
+ipcMain.handle('backupFolders', () => readCfg().backupFolders || defaultBackupFolders());
+ipcMain.handle('setBackupFolders', (_e, f) => { const c = readCfg(); c.backupFolders = f; writeCfg(c); });
+ipcMain.handle('pickFolder', async () => { const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] }); return r.canceled ? null : r.filePaths[0]; });
+ipcMain.handle('lastBackup', () => readCfg().lastBackup || '');
+ipcMain.handle('writeBackup', (_e, { name, data }) => {
+  const c = readCfg(); const folders = c.backupFolders || defaultBackupFolders(); const out = [];
+  for (const dir of folders) {
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      const file = path.join(dir, safe(name)); fs.writeFileSync(file, Buffer.from(data)); out.push(file);
+      // keep the latest 60 backups in each folder
+      const old = fs.readdirSync(dir).filter((f) => f.startsWith('نسخة حسابات المكتب') && f.endsWith('.xlsx')).sort();
+      for (const f of old.slice(0, Math.max(0, old.length - 60))) fs.unlinkSync(path.join(dir, f));
+    } catch (err) { console.error('backup', dir, err); }
+  }
+  const d = new Date(); c.lastBackup = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; writeCfg(c);
+  return out;
+});
+
+// ---------------- auto update (GitHub releases)
+let updateReady = false;
+function setupUpdater() {
+  let autoUpdater;
+  try { ({ autoUpdater } = require('electron-updater')); } catch { return; }
+  const send = (s) => win && win.webContents.send('updateStatus', s);
+  autoUpdater.autoDownload = true;
+  autoUpdater.on('checking-for-update', () => send('بيدوّر على تحديث…'));
+  autoUpdater.on('update-not-available', () => send('عندك آخر نسخة'));
+  autoUpdater.on('download-progress', (p) => send(`بينزّل التحديث ${Math.round(p.percent)}٪`));
+  autoUpdater.on('update-downloaded', () => { updateReady = true; send('جاهز للتثبيت'); });
+  autoUpdater.on('error', () => send(''));
+  ipcMain.handle('checkUpdate', () => (app.isPackaged ? autoUpdater.checkForUpdates() : send('التحديث بيشتغل في النسخة المتسطّبة بس')));
+  ipcMain.handle('installUpdate', () => updateReady && autoUpdater.quitAndInstall());
+  if (app.isPackaged) setTimeout(() => autoUpdater.checkForUpdates().catch(() => {}), 8000);
+}
