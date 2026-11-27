@@ -1,13 +1,31 @@
 name: Build & release
-# Push a tag like v1.0.1 to build the Windows installer and the Android APK and publish them as a GitHub release.
+# Raise "version" in package.json and push to main: this builds the Windows installer and the
+# Android APK and publishes them as release v<version>. Pushes that keep the same version build nothing.
 on:
   push:
-    tags: ['v*']
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.v.outputs.build }}
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "v$V" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "build=no" >> "$GITHUB_OUTPUT"; else echo "build=yes" >> "$GITHUB_OUTPUT"; fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   windows:
+    needs: check
+    if: needs.check.outputs.build == 'yes'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,7 +41,7 @@ jobs:
 
   android:
     runs-on: ubuntu-latest
-    needs: windows
+    needs: [check, windows]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

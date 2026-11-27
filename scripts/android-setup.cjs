@@ -9,8 +9,9 @@ g = g.replace(/versionCode \d+/, `versionCode ${ma * 10000 + mi * 100 + pa}`).re
 // release signing: a fixed key so every new APK installs over the old one
 const ks = path.resolve('android/app/release.keystore');
 if (process.env.KEYSTORE_B64) fs.writeFileSync(ks, Buffer.from(process.env.KEYSTORE_B64, 'base64'));
-else { console.warn('No ANDROID_KEYSTORE_B64 secret: using the committed key'); fs.copyFileSync('build-res/release.keystore', ks); }
-const pw = process.env.KEYSTORE_PASSWORD || fs.readFileSync('build-res/keystore-password.txt', 'utf8').trim();
+else { console.error('Missing secret ANDROID_KEYSTORE_B64 (Settings > Secrets and variables > Actions)'); process.exit(1); }
+const pw = process.env.KEYSTORE_PASSWORD;
+if (!pw) { console.error('Missing secret ANDROID_KEYSTORE_PASSWORD'); process.exit(1); }
 g = g.replace(/android\s*\{/, `android {\n    signingConfigs { release { storeFile file("release.keystore"); storePassword "${pw}"; keyAlias "lawfirm"; keyPassword "${pw}" } }`);
 g = g.replace(/buildTypes\s*\{\s*release\s*\{/, 'buildTypes {\n        release {\n            signingConfig signingConfigs.release');
 fs.writeFileSync(gradle, g);
