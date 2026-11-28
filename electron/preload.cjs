@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('lawfirm', {
   openExternal: inv('openExternal'), reveal: inv('reveal'), saveFile: inv('saveFile'), pdf: inv('pdf'),
   backupFolders: inv('backupFolders'), setBackupFolders: inv('setBackupFolders'), pickFolder: inv('pickFolder'),
   lastBackup: inv('lastBackup'), writeBackup: inv('writeBackup'),
+  saveLogin: inv('saveLogin'), loadLogin: inv('loadLogin'), clearLogin: inv('clearLogin'),
   checkUpdate: inv('checkUpdate'), installUpdate: inv('installUpdate'),
   onUpdateStatus: (cb) => ipcRenderer.on('updateStatus', (_e, s) => cb(s)),
 });

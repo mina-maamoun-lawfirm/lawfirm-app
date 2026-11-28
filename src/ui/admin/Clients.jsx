@@ -6,7 +6,7 @@ import { money2, toArDigits, today } from '../format.js';
 import { loose, ENT_TYPES } from '../../core/lists.js';
 import { StatementModal } from './Holders.jsx';
 import { printStatement, sheetFromAoA, saveWorkbook } from './common.jsx';
-import { openExternal, reveal } from '../platform.js';
+import { openExternal, reveal, isAndroid } from '../platform.js';
 import { statement } from '../../core/calc.js';
 
 export function waPhone(p) {
@@ -73,25 +73,31 @@ function ClientStatement({ id, onClose }) {
   const [phone, setPhone] = useState(phones[id] || '');
   const ent = idx.ent[id];
   const savePhone = () => run(() => db.savePhones({ ...phones, [id]: phone.trim() }), 'اتحفظ التليفون');
+  const message = (st, period) => {
+    const bal = st.closing;
+    return `السيد/ ${ent.name}\nتحية طيبة وبعد،\nمرفق كشف حساب المصروفات ${period}.\nإجمالي المصروفات: ${money2(st.totalOut)} جنيه\nإجمالي المسدد: ${money2(st.totalIn)} جنيه\n${bal < 0 ? 'المستحق للمكتب' : 'الرصيد لصالحكم'}: ${money2(Math.abs(bal))} جنيه\n\n${settings.office?.name || 'مكتب مينا للاستشارات القانونية'}`;
+  };
   const sendWa = async (st, period) => {
     const p = waPhone(phone);
-    if (!p) return toast('اكتب تليفون الموكل الأول');
-    if (phone !== (phones[id] || '')) await savePhone();
+    if (p && phone !== (phones[id] || '') && (can('settings') || can('reports'))) await savePhone();
     const title = `كشف حساب ${ent.name}`;
-    const file = await printStatement({ office: { ...settings.office, color: settings.theme?.primary }, title, period, st, idx }, `${title} ${today()}.pdf`);
-    const bal = st.closing;
-    const msg = `السيد/ ${ent.name}\nتحية طيبة وبعد،\nمرفق كشف حساب المصروفات ${period}.\nإجمالي المصروفات: ${money2(st.totalOut)} جنيه\nإجمالي المسدد: ${money2(st.totalIn)} جنيه\n${bal < 0 ? 'المستحق للمكتب' : 'الرصيد لصالحكم'}: ${money2(Math.abs(bal))} جنيه\n\n${settings.office?.name || 'مكتب مينا للاستشارات القانونية'}`;
+    const file = isAndroid ? null : await printStatement({ office: { ...settings.office, color: settings.theme?.primary }, title, period, st, idx }, `${title} ${today()}.pdf`);
+    const text = encodeURIComponent(message(st, period));
+    // no phone saved: WhatsApp opens and lets you pick the client from your contacts
+    const url = isAndroid ? `https://api.whatsapp.com/send?${p ? `phone=${p}&` : ''}text=${text}` : `whatsapp://send?${p ? `phone=${p}&` : ''}text=${text}`;
     if (file) reveal(file);
-    openExternal(`whatsapp://send?phone=${p}&text=${encodeURIComponent(msg)}`);
-    toast(file ? 'اتفتح واتساب، واسحب ملف الـPDF من الفولدر اللي اتفتح للشات' : 'اتفتح واتساب');
+    openExternal(url);
+    toast(p ? (file ? 'اتفتح واتساب على رقم الموكل، واسحب ملف الـPDF من الفولدر اللي اتفتح للشات' : 'اتفتح واتساب') : (file ? 'اختار الموكل من واتساب، وبعدين اسحب ملف الـPDF للشات' : 'اختار الموكل من واتساب'));
   };
+  const copyMsg = (st, period) => navigator.clipboard.writeText(message(st, period)).then(() => toast('اتنسخت الرسالة، الصقها في أي شات'), () => toast('مش قادر أنسخ'));
   return (
     <StatementModal kind="cc" id={id} onClose={onClose} extra={(st, period) => (<>
       <span class="row fixed" style={{ gap: 6 }}>
-        <input value={phone} onInput={(e) => setPhone(e.target.value)} placeholder="تليفون الموكل" style={{ width: 150 }} inputmode="tel" />
+        <input value={phone} onInput={(e) => setPhone(e.target.value)} placeholder="التليفون (اختياري)" style={{ width: 150 }} inputmode="tel" />
         {can('settings') || can('reports') ? <button class="btn sm" onClick={savePhone}>حفظ</button> : null}
       </span>
       <button class="btn ok" onClick={() => sendWa(st, period)}><Icon name="message-circle" />واتساب</button>
+      <button class="btn" onClick={() => copyMsg(st, period)}><Icon name="copy" />انسخ الرسالة</button>
     </>)} />
   );
 }

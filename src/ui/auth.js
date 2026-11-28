@@ -11,9 +11,21 @@ export async function createAuth(demo) {
   return {
     app,
     onChange: (cb) => A.onAuthStateChanged(auth, cb),
-    signIn: (email, pw) => A.signInWithEmailAndPassword(auth, email, pw),
+    async signIn(email, pw, remember = true) {
+      try { await A.setPersistence(auth, remember ? A.indexedDBLocalPersistence : A.browserSessionPersistence); } catch { /* keep default */ }
+      const c = await A.signInWithEmailAndPassword(auth, email, pw);
+      const E = window.lawfirm;
+      if (E?.saveLogin) { if (remember) await E.saveLogin({ email, pw }); else await E.clearLogin(); }
+      return c;
+    },
+    /** desktop: sign in again with the encrypted login saved on this PC, if the session was lost */
+    async autoSignIn() {
+      const E = window.lawfirm; if (!E?.loadLogin) return false;
+      const c = await E.loadLogin(); if (!c?.email || !c?.pw) return false;
+      try { await A.signInWithEmailAndPassword(auth, c.email, c.pw); return true; } catch { return false; }
+    },
     signUp: (email, pw) => A.createUserWithEmailAndPassword(auth, email, pw).then((c) => c.user),
-    signOut: () => A.signOut(auth),
+    signOut: async () => { try { await window.lawfirm?.clearLogin?.(); } catch { /* ignore */ } return A.signOut(auth); },
     /** create another account without signing the current user out */
     async createOther(email, pw) {
       const sec = getApps().find((a) => a.name === 'secondary') || initializeApp(firebaseConfig, 'secondary');
@@ -39,6 +51,7 @@ function fakeAuth() {
   const sess = sessionStorage.getItem('demo.cur'); if (sess && users[sess]) cur = { uid: users[sess].uid, email: sess };
   return {
     onChange: (cb) => { subs.add(cb); setTimeout(() => cb(cur)); return () => subs.delete(cb); },
+    async autoSignIn() { return false; },
     async signIn(email, pw) { const u = users[email]; if (!u || u.pw !== pw) throw err('auth/invalid-credential'); cur = { uid: u.uid, email }; sessionStorage.setItem('demo.cur', email); emit(); },
     async signUp(email, pw) { if (users[email]) throw err('auth/email-already-in-use'); users[email] = { uid: 'u' + Math.random().toString(36).slice(2, 9), pw }; save(); await this.signIn(email, pw); return cur; },
     async signOut() { cur = null; sessionStorage.removeItem('demo.cur'); emit(); },

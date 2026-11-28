@@ -25,6 +25,7 @@ export function Login() {
   const [pw, setPw] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [remember, setRemember] = useState(localStorage.getItem('lf.remember') !== '0');
   const lawyers = (login?.lawyers || []).filter((x) => x.email).map((x) => ({ id: x.h, name: x.name, email: x.email }));
 
   const go = async (e) => {
@@ -35,12 +36,13 @@ export function Login() {
         if (!l) throw new Error('اختار اسمك من القايمة');
         const c = String(code).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim();
         if (!c) throw new Error('اكتب الكود السري');
-        await auth.signIn(l.email, c);
+        await auth.signIn(l.email, c, remember);
         localStorage.setItem('lf.lastLawyer', h_);
       } else {
-        await auth.signIn(email.trim(), pw);
+        await auth.signIn(email.trim(), pw, remember);
         localStorage.setItem('lf.lastEmail', email.trim());
       }
+      localStorage.setItem('lf.remember', remember ? '1' : '0');
     } catch (x) { setErr(errText(x)); } finally { setBusy(false); }
   };
   return (
@@ -59,6 +61,7 @@ export function Login() {
           <Field label="الإيميل"><input type="email" autocomplete="username" value={email} onInput={(e) => setEmail(e.target.value)} dir="ltr" /></Field>
           <Field label="الباسورد"><input type="password" autocomplete="current-password" value={pw} onInput={(e) => setPw(e.target.value)} dir="ltr" /></Field>
         </>)}
+        <label class="row" style={{ gap: 8, cursor: 'pointer' }}><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} style={{ width: 20, minHeight: 20, flex: 'none' }} /><span>افتكرني على الجهاز ده (مش هتحتاج تدخل تاني)</span></label>
         {err && <div class="alert red">{err}</div>}
         <button class="btn pri" disabled={busy} style={{ minHeight: 46 }}>{busy ? 'لحظة…' : 'دخول'}</button>
         {tab === 'admin' && <button type="button" class="lnk" onClick={() => email && run(() => auth.resetEmail(email.trim()), 'بعتنا لينك تغيير الباسورد على الإيميل')}>نسيت الباسورد</button>}
@@ -87,6 +90,7 @@ export function Setup({ signedIn }) {
     try {
       const u = signedIn ? user : await auth.signUp(email.trim(), pw);
       await db.claimOwner(u.uid, name.trim(), u.email || email.trim());
+      localStorage.setItem('lf.remember', remember ? '1' : '0');
     } catch (x) { setErr(errText(x)); } finally { setBusy(false); }
   };
   return (

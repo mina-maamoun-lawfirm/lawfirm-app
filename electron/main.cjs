@@ -1,5 +1,5 @@
 // MINA MAAMOUN LAWFIRM — desktop shell (Electron)
-const { app, BrowserWindow, ipcMain, shell, dialog, protocol, net, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, protocol, net, Menu, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -86,6 +86,17 @@ ipcMain.handle('writeBackup', (_e, { name, data }) => {
   const d = new Date(); c.lastBackup = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; writeCfg(c);
   return out;
 });
+
+// ---------------- remembered login (encrypted with Windows DPAPI via safeStorage)
+const loginPath = () => path.join(app.getPath('userData'), 'login.bin');
+ipcMain.handle('saveLogin', (_e, { email, pw }) => {
+  if (!safeStorage.isEncryptionAvailable()) return false;
+  fs.writeFileSync(loginPath(), safeStorage.encryptString(JSON.stringify({ email, pw }))); return true;
+});
+ipcMain.handle('loadLogin', () => {
+  try { if (!safeStorage.isEncryptionAvailable() || !fs.existsSync(loginPath())) return null; return JSON.parse(safeStorage.decryptString(fs.readFileSync(loginPath()))); } catch { return null; }
+});
+ipcMain.handle('clearLogin', () => { try { fs.unlinkSync(loginPath()); } catch { /* none */ } return true; });
 
 // ---------------- auto update (GitHub releases)
 let updateReady = false;

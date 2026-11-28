@@ -31,7 +31,11 @@ function Root() {
       const [auth, { F, fs }] = await Promise.all([createAuth(demo), createFirestore(demo)]);
       const db = createDb(F, fs);
       setSvc({ auth, db, F, fs });
-      auth.onChange((u) => setUser(u || null));
+      let tried = false;
+      auth.onChange(async (u) => {
+        if (!u && !tried) { tried = true; if (await auth.autoSignIn()) return; }
+        setUser(u || null);
+      });
       db.watchOwner(setOwner, () => setOwner(null));
       db.watchLogin(setLogin, () => {});
     })().catch((e) => { console.error(e); toast('مش قادر أشغّل البرنامج: ' + e.message); });
