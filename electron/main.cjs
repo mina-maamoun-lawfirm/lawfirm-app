@@ -65,14 +65,16 @@ ipcMain.handle('saveFile', async (_e, { name, data, folder }) => {
   const dir = path.join(docs(), safe(folder || 'تصدير')); fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, safe(name)); fs.writeFileSync(file, Buffer.from(data)); return file;
 });
-ipcMain.handle('pdf', async (_e, { html, name }) => {
+ipcMain.handle('pdf', async (_e, { html, name, open = true, sub = '' }) => {
   const w = new BrowserWindow({ show: false, webPreferences: { javascript: false } });
   await w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
   const buf = await w.webContents.printToPDF({ pageSize: 'A4', printBackground: true, margins: { marginType: 'default' } });
   w.destroy();
-  const dir = path.join(docs(), 'كشوف'); fs.mkdirSync(dir, { recursive: true });
+  // optional one-level subfolder inside «كشوف» (e.g. a month's batch); never anything outside it
+  const subName = safe(String(sub || '')).replace(/^\.+/, '').slice(0, 80);
+  const dir = path.join(docs(), 'كشوف', subName); fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, safe(name)); fs.writeFileSync(file, buf);
-  shell.openPath(file);
+  if (open) shell.openPath(file);
   return file;
 });
 ipcMain.handle('backupFolders', () => readCfg().backupFolders || defaultBackupFolders());

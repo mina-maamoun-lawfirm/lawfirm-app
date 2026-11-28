@@ -75,6 +75,7 @@ service cloud.firestore {
 
     match /fees/{id} { allow read, write: if can('fees'); }
     match /bills/{id} { allow read: if can('ledger_view'); allow write: if can('ledger_edit'); }
+    match /stmts/{ym} { allow read: if can('ledger_view'); allow write: if can('reports') || can('ledger_edit'); }
 
     // audit log of edited / deleted rows and fees: written with the change, never altered afterwards
     match /audit/{id} {

@@ -105,4 +105,4 @@ export function statementHtml({ office = {}, title, subtitle, period, st, idx, s
   <div class="foot"><span>تاريخ الإصدار: ${esc(fmtDateLong(today()))}</span><span>توقيع: ................................</span></div>
   </body></html>`;
 }
-export const printStatement = (args, fileName) => htmlToPdf(statementHtml(args), fileName);
+export const printStatement = (args, fileName, opts) => htmlToPdf(statementHtml(args), fileName, opts);

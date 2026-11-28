@@ -16,6 +16,8 @@ import { Reports } from './Reports.jsx';
 import { Books } from './Books.jsx';
 import { Bills } from './Bills.jsx';
 import { Profit } from './Profit.jsx';
+import { Monthly } from './Monthly.jsx';
+import { monthlyCandidates, prevMonth } from '../../core/monthly.js';
 import { Settings } from './Settings.jsx';
 import { runDailyBackup } from './backup.js';
 import { APP_NAME } from '../Login.jsx';
@@ -28,6 +30,8 @@ export function AdminApp() {
   const [rows, setRows] = useState(null);
   const [requests, setRequests] = useState([]);
   const [bills, setBills] = useState([]);
+  const [stMarks, setStMarks] = useState({});
+  const lastYm = prevMonth(today());
   const [fees, setFees] = useState([]);
   const [users, setUsers] = useState([]);
   const [phones, setPhones] = useState({});
@@ -42,6 +46,7 @@ export function AdminApp() {
     if (can('approve') || can('custody')) offs.push(db.watchRequests(setRequests, () => {}));
     if (can('fees')) offs.push(db.watchFees(setFees, () => {}));
     if (can('ledger_view')) offs.push(db.watchBills(setBills, () => {}));
+    if (can('ledger_view')) offs.push(db.watchStmtMarks(lastYm, setStMarks, () => {}));
     if (can('users')) offs.push(db.watchUsers(setUsers, () => {}));
     if (seeLedger) offs.push(db.watchPhones(setPhones, () => {}));
     return () => offs.forEach((f) => f && f());
@@ -74,8 +79,11 @@ export function AdminApp() {
     const caseDirs = new Set(lists.dirs.filter((d) => d.kind === 'case').map((d) => d.id));
     const fa = feeAlerts(fees, rows, (d) => caseDirs.has(d), { today: t, days: al.feeDays ?? 3 });
     const ba = billAlerts(bills, t, al.feeDays ?? 3);
-    return { b, check, holders, kinds, caseDirs, feeAlerts: fa, billAlerts: ba };
-  }, [rows, lists, fees, bills, settings.alerts, officeCc]);
+    const mo = settings.monthly || {};
+    const ready = (+mo.company || +mo.person) && +t.slice(8, 10) >= (+mo.day || 1);
+    const monthly = ready ? monthlyCandidates(rows, lists, lastYm, mo).filter((x) => !stMarks[x.cc]).length : 0;
+    return { b, check, holders, kinds, caseDirs, feeAlerts: fa, billAlerts: ba, monthly, lastYm };
+  }, [rows, lists, fees, bills, settings.alerts, settings.monthly, stMarks, officeCc]);
 
   // once a day: system notification for due / overdue bills and fee instalments
   useEffect(() => {
@@ -85,6 +93,7 @@ export function AdminApp() {
     const items = [
       ...calc.billAlerts.map((a) => ['b' + a.bill.id + a.ym, `${a.bill.name} (${a.label})`]),
       ...calc.feeAlerts.map((a) => ['f' + a.fee.id + a.inst.d, `${a.fee.type === 'sub' ? 'اشتراك' : 'قسط'} ${lists.entities.find((e) => e.id === a.fee.cc)?.name || ''} ${a.inst.amt}`]),
+      ...(calc.monthly ? [['m' + calc.lastYm, `كشوف شهر ${calc.lastYm} جاهزة: ${calc.monthly} موكل`]] : []),
     ].filter(([k]) => !done.includes(k));
     if (!items.length) return;
     notify(items.length === 1 ? 'مستحق قرّب أو اتأخر' : `${items.length} مستحقات قرّبت أو اتأخرت`, items.map((x) => x[1]).join('\n'));
@@ -107,6 +116,7 @@ export function AdminApp() {
     ['holders', 'المحامين والعهد', 'users', can('ledger_view') || can('custody')],
     ['clients', 'الموكلين', 'briefcase', can('ledger_view')],
     ['fees', 'الأتعاب', 'hand-coins', can('fees'), calc?.feeAlerts.length || 0],
+    ['monthly', 'كشوف الشهر', 'calendar-check', can('ledger_view'), calc?.monthly || 0],
     ['bills', 'الثابت الشهري', 'calendar-sync', can('ledger_view'), calc?.billAlerts.length || 0],
     ['reports', 'التقارير', 'chart-column', can('ledger_view')],
     ['profit', 'ربحية الموكلين', 'trending-up', isOwner || (can('profit') && can('ledger_view') && can('fees'))],
@@ -114,7 +124,7 @@ export function AdminApp() {
     ['settings', 'الإعدادات', 'settings', can('settings') || can('users') || can('close_year') || isOwner],
   ].filter((x) => x[3]);
   const cur = NAV.find((x) => x[0] === page) ? page : 'dash';
-  const P = { dash: Dashboard, req: Requests, ledger: Ledger, holders: Holders, clients: Clients, fees: Fees, reports: Reports, profit: Profit, bills: Bills, books: Books, settings: Settings }[cur];
+  const P = { dash: Dashboard, req: Requests, ledger: Ledger, holders: Holders, clients: Clients, fees: Fees, reports: Reports, profit: Profit, bills: Bills, monthly: Monthly, books: Books, settings: Settings }[cur];
   const logo = settings.office?.logo;
   if (isAndroid || (!isElectron && matchMedia('(max-width: 700px)').matches)) return <AdminProvider value={ctx}><AdminMobile pendCount={pend.length} /></AdminProvider>;
 

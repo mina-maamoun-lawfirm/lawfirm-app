@@ -17,6 +17,23 @@ export function waPhone(p) {
   return d;
 }
 
+export const statementMessage = (ent, st, period, settings) => {
+  const bal = st.closing;
+  return `السيد/ ${ent.name}\nتحية طيبة وبعد،\nمرفق كشف حساب المصروفات ${period}.\nإجمالي المصروفات: ${money2(st.totalOut)} جنيه\nإجمالي المسدد: ${money2(st.totalIn)} جنيه\n${bal < 0 ? 'المستحق للمكتب' : 'الرصيد لصالحكم'}: ${money2(Math.abs(bal))} جنيه\n\n${settings.office?.name || 'مكتب مينا للاستشارات القانونية'}`;
+};
+/** Makes the PDF (desktop), opens its folder and opens WhatsApp with the message (on the client's number if known). */
+export async function sendStatementWa({ ent, phone, st, period, settings, idx, sub = '' }) {
+  const p = waPhone(phone);
+  const title = `كشف حساب ${ent.name}`;
+  const file = isAndroid ? null : await printStatement({ office: { ...settings.office, color: settings.theme?.primary }, title, period, st, idx }, `${title} ${today()}.pdf`, { open: false, sub });
+  const text = encodeURIComponent(statementMessage(ent, st, period, settings));
+  // no phone saved: WhatsApp opens and lets you pick the client from your contacts
+  const url = isAndroid ? `https://api.whatsapp.com/send?${p ? `phone=${p}&` : ''}text=${text}` : `whatsapp://send?${p ? `phone=${p}&` : ''}text=${text}`;
+  if (file) reveal(file);
+  openExternal(url);
+  toast(p ? (file ? 'اتفتح واتساب على رقم الموكل، واسحب ملف الـPDF من الفولدر اللي اتفتح للشات' : 'اتفتح واتساب') : (file ? 'اختار الموكل من واتساب، وبعدين اسحب ملف الـPDF للشات' : 'اختار الموكل من واتساب'));
+}
+
 export function Clients() {
   const A = useAdmin();
   const { lists, calc, phones, can, db } = A;
@@ -73,23 +90,11 @@ function ClientStatement({ id, onClose }) {
   const [phone, setPhone] = useState(phones[id] || '');
   const ent = idx.ent[id];
   const savePhone = () => run(() => db.savePhones({ ...phones, [id]: phone.trim() }), 'اتحفظ التليفون');
-  const message = (st, period) => {
-    const bal = st.closing;
-    return `السيد/ ${ent.name}\nتحية طيبة وبعد،\nمرفق كشف حساب المصروفات ${period}.\nإجمالي المصروفات: ${money2(st.totalOut)} جنيه\nإجمالي المسدد: ${money2(st.totalIn)} جنيه\n${bal < 0 ? 'المستحق للمكتب' : 'الرصيد لصالحكم'}: ${money2(Math.abs(bal))} جنيه\n\n${settings.office?.name || 'مكتب مينا للاستشارات القانونية'}`;
-  };
   const sendWa = async (st, period) => {
-    const p = waPhone(phone);
-    if (p && phone !== (phones[id] || '') && (can('settings') || can('reports'))) await savePhone();
-    const title = `كشف حساب ${ent.name}`;
-    const file = isAndroid ? null : await printStatement({ office: { ...settings.office, color: settings.theme?.primary }, title, period, st, idx }, `${title} ${today()}.pdf`);
-    const text = encodeURIComponent(message(st, period));
-    // no phone saved: WhatsApp opens and lets you pick the client from your contacts
-    const url = isAndroid ? `https://api.whatsapp.com/send?${p ? `phone=${p}&` : ''}text=${text}` : `whatsapp://send?${p ? `phone=${p}&` : ''}text=${text}`;
-    if (file) reveal(file);
-    openExternal(url);
-    toast(p ? (file ? 'اتفتح واتساب على رقم الموكل، واسحب ملف الـPDF من الفولدر اللي اتفتح للشات' : 'اتفتح واتساب') : (file ? 'اختار الموكل من واتساب، وبعدين اسحب ملف الـPDF للشات' : 'اختار الموكل من واتساب'));
+    if (waPhone(phone) && phone !== (phones[id] || '') && (can('settings') || can('reports'))) await savePhone();
+    await sendStatementWa({ ent, phone, st, period, settings, idx });
   };
-  const copyMsg = (st, period) => navigator.clipboard.writeText(message(st, period)).then(() => toast('اتنسخت الرسالة، الصقها في أي شات'), () => toast('مش قادر أنسخ'));
+  const copyMsg = (st, period) => navigator.clipboard.writeText(statementMessage(ent, st, period, settings)).then(() => toast('اتنسخت الرسالة، الصقها في أي شات'), () => toast('مش قادر أنسخ'));
   return (
     <StatementModal kind="cc" id={id} onClose={onClose} extra={(st, period) => (<>
       <span class="row fixed" style={{ gap: 6 }}>

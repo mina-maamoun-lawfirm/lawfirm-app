@@ -22,7 +22,7 @@ const ROW_KEYS = ['id', 'd', 'dir', 'ana', 'cc', 'st', 'h', 'o', 'i', 'by', 'req
 export const cleanRow = (r) => { const o = {}; for (const k of ROW_KEYS) if (r[k] !== undefined && r[k] !== '' && r[k] !== null && !(k === 'o' || k === 'i') ) o[k] = r[k]; if (+r.o) o.o = Math.round(+r.o * 100) / 100; if (+r.i) o.i = Math.round(+r.i * 100) / 100; return o; };
 
 // extra collections included in full backups / restore
-export const EXTRA = ['bills'];
+export const EXTRA = ['bills', 'stmts'];
 
 export function createDb(F, fs) {
   const d = (...p) => F.doc(fs, ...p);
@@ -159,6 +159,10 @@ export function createDb(F, fs) {
     saveBill: (b) => { const { id, paid, ...rest } = b; return F.setDoc(d('bills', id || newId()), JSON.parse(JSON.stringify(id ? rest : { ...rest, paid: paid || {} })), { merge: true }); },
     deleteBill: (id) => F.deleteDoc(d('bills', id)),
     markBill: (bill, ym, val) => { const paid = { ...(bill.paid || {}) }; if (val === null) delete paid[ym]; else paid[ym] = val; return F.updateDoc(d('bills', bill.id), { paid }); },
+
+    // ---------- monthly statements: which clients were sent the statement of a month (stmts/{YYYY-MM}, fields s_<cc>)
+    watchStmtMarks: (ym, cb, err) => F.onSnapshot(d('stmts', ym), (x) => { const v = x.exists() ? x.data() : {}; cb(Object.fromEntries(Object.entries(v).filter(([k, y]) => k.startsWith('s_') && y).map(([k, y]) => [k.slice(2), y]))); }, err),
+    markSent: (ym, cc, on, by) => F.setDoc(d('stmts', ym), { ['s_' + cc]: on ? { at: Date.now(), by } : null }, { merge: true }),
 
     // ---------- bulk import (first run / re-import). Overwrites ledger, statements, lists and fees.
     async importAll({ lists, rows, fees, alerts }, onProgress = () => {}) {

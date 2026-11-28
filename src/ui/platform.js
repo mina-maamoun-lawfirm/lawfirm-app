@@ -33,8 +33,8 @@ export async function saveFile(name, data, { folder = 'تصدير', reveal = tru
 }
 
 /** Render an HTML document to PDF (Electron) or open the print dialog (browser). */
-export async function htmlToPdf(html, name) {
-  if (E) { const p = await E.pdf({ html, name }); return p; }
+export async function htmlToPdf(html, name, { open = true, sub = '' } = {}) {
+  if (E) { const p = await E.pdf({ html, name, open, sub }); return p; }
   const w = window.open('', '_blank'); if (!w) return null;
   w.document.write(html); w.document.close(); setTimeout(() => w.print(), 400); return null;
 }
