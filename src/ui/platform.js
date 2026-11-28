@@ -64,3 +64,25 @@ export async function checkAndroidUpdate(repo) {
   return null;
 }
 export function cmpVer(a, b) { const x = a.split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; }
+
+// ---- Fingerprint / face unlock (Android biometrics, Windows Hello) ----
+async function androidBio() { const m = await import('@aparajita/capacitor-biometric-auth'); return m.BiometricAuth; }
+export async function bioAvailable() {
+  try {
+    if (E && E.bioAvailable) return !!(await E.bioAvailable());
+    if (isAndroid) { const B = await androidBio(); const r = await B.checkBiometry(); return !!r.isAvailable; }
+  } catch (e) { console.warn('bio', e); }
+  return false;
+}
+/** Returns true only when the device confirmed the owner. */
+export async function bioVerify(reason = 'افتح البرنامج') {
+  try {
+    if (E && E.bioVerify) return !!(await E.bioVerify(reason)).ok;
+    if (isAndroid) {
+      const B = await androidBio();
+      await B.authenticate({ reason, androidTitle: 'MINA MAAMOUN LAWFIRM', androidSubtitle: reason, cancelTitle: 'استخدم الرقم السري', allowDeviceCredential: false });
+      return true;
+    }
+  } catch (e) { console.warn('bio', e); }
+  return false;
+}

@@ -52,6 +52,13 @@ app.whenReady().then(() => {
 app.on('window-all-closed', () => app.quit());
 
 // ---------------- IPC
+const hello = require('./hello.cjs');
+ipcMain.handle('bioAvailable', () => hello.available());
+ipcMain.handle('bioVerify', async (e, msg) => {
+  const r = await hello.verify(String(msg || '').slice(0, 120));
+  const w = BrowserWindow.fromWebContents(e.sender); if (w) { if (w.isMinimized()) w.restore(); w.show(); w.focus(); }
+  return r;
+});
 ipcMain.handle('openExternal', (_e, url) => { if (/^(https?|whatsapp|mailto|tel):/.test(url)) return shell.openExternal(url); });
 ipcMain.handle('reveal', (_e, p) => p && shell.showItemInFolder(p));
 ipcMain.handle('saveFile', async (_e, { name, data, folder }) => {
