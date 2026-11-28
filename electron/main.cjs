@@ -109,7 +109,7 @@ function setupUpdater() {
   autoUpdater.on('update-not-available', () => send('عندك آخر نسخة'));
   autoUpdater.on('download-progress', (p) => send(`بينزّل التحديث ${Math.round(p.percent)}٪`));
   autoUpdater.on('update-downloaded', () => { updateReady = true; send('جاهز للتثبيت'); });
-  autoUpdater.on('error', () => send(''));
+  autoUpdater.on('error', () => send('مش قادر يوصل لسيرفر التحديثات، اتأكد من النت'));
   ipcMain.handle('checkUpdate', () => (app.isPackaged ? autoUpdater.checkForUpdates() : send('التحديث بيشتغل في النسخة المتسطّبة بس')));
   ipcMain.handle('installUpdate', () => updateReady && autoUpdater.quitAndInstall());
   if (app.isPackaged) setTimeout(() => autoUpdater.checkForUpdates().catch(() => {}), 8000);

@@ -13,6 +13,7 @@ import { Clients } from './Clients.jsx';
 import { Books } from './Books.jsx';
 import { HolderName } from './common.jsx';
 import { APP_NAME } from '../Login.jsx';
+import { UpdateBox } from '../UpdateBox.jsx';
 
 /** Simplified admin app for phones: approvals, balances & alerts, quick entry, personal books. */
 export function AdminMobile({ pendCount }) {
@@ -105,6 +106,7 @@ function More({ setSub }) {
         <h3><Icon name="palette" />الوضع</h3>
         <div class="seg">{[['auto', 'تلقائي'], ['light', 'فاتح'], ['dark', 'غامق']].map(([k, l]) => <button key={k} aria-pressed={mode === k} onClick={() => { setM(k); setMode(k); }}>{l}</button>)}</div>
       </div>
+      <UpdateBox />
       <div class="mute" style={{ fontSize: 13 }}>الحركات والتقارير والأتعاب والإعدادات من برنامج الكمبيوتر.</div>
       <button class="btn bad" onClick={() => auth.signOut()}>خروج</button>
     </div>

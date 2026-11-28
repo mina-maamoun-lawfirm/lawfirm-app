@@ -7,6 +7,7 @@ import { statement } from '../../core/calc.js';
 import { newId } from '../../data/db.js';
 import { notify, checkAndroidUpdate, openExternal, appVersion } from '../platform.js';
 import { APP_NAME } from '../Login.jsx';
+import { UpdateBox } from '../UpdateBox.jsx';
 
 export function LawyerApp() {
   const app = useApp();
@@ -180,6 +181,7 @@ function More({ bal }) {
       <Field label="الكود الجديد تاني"><input type="password" inputmode="numeric" value={n2} onInput={(e) => setN2(e.target.value)} /></Field>
       <button class="btn">غيّر</button>
     </form>
-    <div class="row"><button class="btn bad" onClick={() => auth.signOut()}>خروج</button><span class="fixed mute" style={{ fontSize: 12 }}>الإصدار {appVersion}</span></div>
+    <UpdateBox />
+    <div class="row"><button class="btn bad" onClick={() => auth.signOut()}>خروج</button></div>
   </>);
 }
