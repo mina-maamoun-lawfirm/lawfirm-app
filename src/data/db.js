@@ -22,7 +22,8 @@ const ROW_KEYS = ['id', 'd', 'dir', 'ana', 'cc', 'st', 'h', 'o', 'i', 'by', 'req
 export const cleanRow = (r) => { const o = {}; for (const k of ROW_KEYS) if (r[k] !== undefined && r[k] !== '' && r[k] !== null && !(k === 'o' || k === 'i') ) o[k] = r[k]; if (+r.o) o.o = Math.round(+r.o * 100) / 100; if (+r.i) o.i = Math.round(+r.i * 100) / 100; return o; };
 
 // extra collections included in full backups / restore
-export const EXTRA = ['bills', 'stmts'];
+export const EXTRA = ['bills', 'stmts', 'staff', 'att', 'attfix', 'leaves', 'advances', 'payroll', 'payslips'];
+const tsMs = (v) => (typeof v === 'number' ? v : v?.toMillis ? v.toMillis() : v?.seconds ? v.seconds * 1000 : v ? +new Date(v) : 0);
 
 export function createDb(F, fs) {
   const d = (...p) => F.doc(fs, ...p);
@@ -163,6 +164,35 @@ export function createDb(F, fs) {
     // ---------- monthly statements: which clients were sent the statement of a month (stmts/{YYYY-MM}, fields s_<cc>)
     watchStmtMarks: (ym, cb, err) => F.onSnapshot(d('stmts', ym), (x) => { const v = x.exists() ? x.data() : {}; cb(Object.fromEntries(Object.entries(v).filter(([k, y]) => k.startsWith('s_') && y).map(([k, y]) => [k.slice(2), y]))); }, err),
     markSent: (ym, cc, on, by) => F.setDoc(d('stmts', ym), { ['s_' + cc]: on ? { at: Date.now(), by } : null }, { merge: true }),
+
+    // ---------- staff, attendance, leave, advances, payroll
+    watchStaff: (cb, err) => F.onSnapshot(c('staff'), (s) => cb(Object.fromEntries(s.docs.map((x) => [x.id, x.data()]))), err),
+    saveStaff: (h, v) => F.setDoc(d('staff', h), JSON.parse(JSON.stringify(v))),
+    // a check-in can only be created (never edited by the lawyer); the time comes from the server
+    checkIn: ({ uid, ...v }) => F.setDoc(d('att', `${uid}_${v.d}`), { ...JSON.parse(JSON.stringify({ uid, ...v })), at: F.serverTimestamp() }),
+    watchChecks: (cb, err, { uid, ym } = {}) => {
+      const q = uid ? F.query(c('att'), F.where('uid', '==', uid)) : F.query(c('att'), F.where('d', '>=', `${ym}-01`), F.where('d', '<=', `${ym}-31`));
+      return F.onSnapshot(q, (s) => cb(s.docs.map((x) => { const v = x.data({ serverTimestamps: 'estimate' }); return { id: x.id, ...v, at: tsMs(v.at) }; })), err);
+    },
+    deleteCheck: (id) => F.deleteDoc(d('att', id)),
+    watchFixes: (cb, err, { uid, ym } = {}) => F.onSnapshot(F.query(c('attfix'), uid ? F.where('uid', '==', uid) : F.where('ym', '==', ym)), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    setFix: ({ h, uid, ym, d: day, val, by }) => F.runTransaction(fs, async (tx) => {
+      const ref = d('attfix', `${h}_${ym}`); const old = await tx.get(ref);
+      const days = { ...((old.exists() && old.data().days) || {}) };
+      if (val) days[day] = { ...val, by, at: Date.now() }; else delete days[day];
+      tx.set(ref, { h, uid: uid || '', ym, days });
+    }),
+    watchLeaves: (cb, err, { uid } = {}) => F.onSnapshot(uid ? F.query(c('leaves'), F.where('uid', '==', uid)) : c('leaves'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    requestLeave: (id, v) => F.setDoc(d('leaves', id), JSON.parse(JSON.stringify({ ...v, status: 'pending', ts: Date.now() }))),
+    deleteLeave: (id) => F.deleteDoc(d('leaves', id)),
+    decideLeave: (id, status, why, by) => F.updateDoc(d('leaves', id), { status, why: why || '', doneBy: by, doneAt: Date.now() }),
+    watchAdvances: (cb, err) => F.onSnapshot(c('advances'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    saveAdvance: (a) => { const { id, ...rest } = a; return F.setDoc(d('advances', id || newId()), JSON.parse(JSON.stringify(rest))); },
+    deleteAdvance: (id) => F.deleteDoc(d('advances', id)),
+    watchPayrolls: (cb, err) => F.onSnapshot(c('payroll'), (s) => cb(Object.fromEntries(s.docs.map((x) => [x.id, x.data()]))), err),
+    savePayroll: (ym, v) => F.setDoc(d('payroll', ym), JSON.parse(JSON.stringify(v))),
+    savePayslip: (id, v) => F.setDoc(d('payslips', id), JSON.parse(JSON.stringify(v))),
+    watchPayslips: (cb, err, { uid } = {}) => F.onSnapshot(uid ? F.query(c('payslips'), F.where('uid', '==', uid)) : c('payslips'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
 
     // ---------- bulk import (first run / re-import). Overwrites ledger, statements, lists and fees.
     async importAll({ lists, rows, fees, alerts }, onProgress = () => {}) {

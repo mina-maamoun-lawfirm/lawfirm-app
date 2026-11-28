@@ -1,0 +1,116 @@
+import { h } from 'preact';
+import { useMemo, useState } from 'preact/hooks';
+import { useApp, Icon, Field, Money, run, toast, Empty, SureButton } from '../kit.jsx';
+import { fmtDate, today, toArDigits, ymLabel, thisMonth } from '../format.js';
+import { currentPosition, isElectron } from '../platform.js';
+import { newId } from '../../data/db.js';
+import { attendanceMonth, leaveTaken, workDaysBetween, DEFAULT_WORKDAYS, DAY_SHORT, weekday } from '../../core/payroll.js';
+
+export const ST = {
+  present: ['حاضر', '#059669', 'check'], court: ['محكمة', '#2563eb', 'scale'], mission: ['مأمورية', '#7c3aed', 'briefcase'],
+  leave: ['إجازة', '#d97706', 'tree-palm'], absent: ['غياب', '#dc2626', 'x'], off: ['راحة', '#94a3b8', 'minus'],
+  missing: ['مش مسجل', '#9ca3af', 'circle-question-mark'], future: ['', '#e5e7eb', 'dot'],
+};
+export const PLACES = { office: 'المكتب', court: 'محكمة', mission: 'مأمورية' };
+const hhmm = (ms) => (ms ? new Date(ms).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' }) : '');
+const ERR = { denied: 'لازم تسمح للبرنامج يعرف موقعك علشان تسجل الحضور (من إعدادات الموبايل ← التطبيقات ← البرنامج ← الأذونات ← الموقع).', off: 'افتح الموقع (GPS) من الموبايل وجرّب تاني.', timeout: 'الموبايل ماعرفش يحدد موقعك، اطلع مكان مفتوح شوية وجرّب تاني.', other: 'حصلت مشكلة في تحديد الموقع، جرّب تاني.' };
+
+/** "I started my day" card shown on the lawyer's main tab. */
+export function CheckInCard({ checks }) {
+  const { db, me, user } = useApp();
+  const t = today();
+  const mine = checks.find((c) => c.d === t);
+  const [place, setPlace] = useState('office'), [where, setWhere] = useState(''), [busy, setBusy] = useState(false);
+  if (mine) return (
+    <div class="card row" style={{ justifyContent: 'space-between', borderInlineStart: '4px solid #059669' }}>
+      <span><Icon name="circle-check" color="#059669" /> سجلت حضورك النهارده الساعة <b>{hhmm(mine.at)}</b> — {PLACES[mine.place]}{mine.where ? ` (${mine.where})` : ''}</span>
+    </div>
+  );
+  const go = async () => {
+    if (place !== 'office' && !where.trim()) return toast(place === 'court' ? 'اكتب اسم المحكمة' : 'اكتب المأمورية فين');
+    setBusy(true);
+    const pos = await currentPosition();
+    if (pos.error && pos.error !== 'pc') { setBusy(false); return toast(ERR[pos.error] || ERR.other); }
+    const v = { uid: user.uid, h: me.h, d: t, place, where: where.trim(), dev: isElectron || pos.error === 'pc' ? 'pc' : 'phone' };
+    if (!pos.error) Object.assign(v, { lat: pos.lat, lng: pos.lng, acc: pos.acc });
+    await run(() => db.checkIn(v), 'اتسجل حضورك');
+    setBusy(false);
+  };
+  return (
+    <div class="card form">
+      <h3><Icon name="sun" />ابدأ يومك</h3>
+      <div class="seg">{Object.entries(PLACES).map(([k, l]) => <button type="button" key={k} aria-pressed={place === k} onClick={() => setPlace(k)}>{l}</button>)}</div>
+      {place !== 'office' && <input value={where} onInput={(e) => setWhere(e.target.value)} placeholder={place === 'court' ? 'اسم المحكمة' : 'المأمورية فين؟'} />}
+      <button class="btn pri" disabled={busy} onClick={go} style={{ minHeight: 46 }}><Icon name="map-pin" />{busy ? 'بيحدد موقعك…' : 'بدأت يومي'}</button>
+      <small class="mute">الموبايل بياخد موقعك مرة واحدة بس وانت بتدوس، مش طول اليوم.</small>
+    </div>
+  );
+}
+
+/** Lawyer's own attendance, leave and payslips (in "المزيد"). */
+export function MyAttendance({ checks, fixes, leaves, slips }) {
+  const { db, me, user } = useApp();
+  const [ym, setYm] = useState(thisMonth());
+  const t = today(), year = t.slice(0, 4);
+  const fx = useMemo(() => Object.assign({}, ...fixes.map((f) => f.days || {})), [fixes]);
+  const approved = leaves.filter((l) => l.status === 'approved');
+  const a = attendanceMonth({ ym, checks, fixes: fx, leaves: approved, today: t, workDays: me.workDays || DEFAULT_WORKDAYS });
+  const taken = leaveTaken({ year, leaves: approved, fixes: fx, workDays: me.workDays || DEFAULT_WORKDAYS });
+  const allow = +me.leaveDays || 0;
+  const [lf, setLf] = useState({ from: t, to: t, reason: '' });
+  const [slip, setSlip] = useState(null);
+  const ask = async (e) => {
+    e.preventDefault(); if (!lf.from || lf.to < lf.from) return toast('راجع التاريخ'); if (!lf.reason.trim()) return toast('اكتب السبب');
+    const days = workDaysBetween(lf.from, lf.to, me.workDays || DEFAULT_WORKDAYS);
+    if (await run(() => db.requestLeave(newId(), { uid: user.uid, h: me.h, from: lf.from, to: lf.to, days, reason: lf.reason.trim() }), 'اتبعت طلب الإجازة')) setLf({ from: t, to: t, reason: '' });
+  };
+  const months = [...new Set([thisMonth(), ...checks.map((c) => c.d.slice(0, 7))])].sort().reverse().slice(0, 12);
+  return (<>
+    <div class="card form">
+      <div class="row" style={{ justifyContent: 'space-between' }}><h3 style={{ margin: 0 }}><Icon name="calendar-days" />حضوري</h3>
+        <select value={ym} onChange={(e) => setYm(e.target.value)} style={{ width: 'auto' }}>{months.map((m) => <option value={m}>{ymLabel(m)}</option>)}</select></div>
+      <div class="row" style={{ gap: 6 }}>
+        <span class="tag green">حاضر {toArDigits(a.present)}</span><span class="tag amber">إجازة {toArDigits(a.leave)}</span><span class="tag red">غياب {toArDigits(a.absent)}</span>
+        {a.missing > 0 && <span class="tag">مش مسجل {toArDigits(a.missing)}</span>}
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4 }}>
+        {[6, 0, 1, 2, 3, 4, 5].map((w) => <b key={'h' + w} style={{ textAlign: 'center', fontSize: 12 }} class="mute">{DAY_SHORT[w]}</b>)}
+        {Array.from({ length: (weekday(a.days[0].d) + 1) % 7 }, (_, i) => <span key={'e' + i} />)}
+        {a.days.map((x) => { const [l, c] = ST[x.st]; return <div key={x.d} title={l} style={{ textAlign: 'center', borderRadius: 8, padding: '4px 0', fontSize: 12, background: x.st === 'future' ? 'transparent' : c + '22', color: c, border: x.d === t ? '2px solid ' + c : '1px solid transparent' }}>{toArDigits(+x.d.slice(8))}<br /><b style={{ fontSize: 10 }}>{l}</b></div>; })}
+      </div>
+    </div>
+    <form class="card form" onSubmit={ask}>
+      <h3><Icon name="tree-palm" />الإجازات</h3>
+      {allow > 0 && <div>رصيدك السنة دي: <b>{toArDigits(Math.max(0, allow - taken))}</b> يوم من {toArDigits(allow)} (خدت {toArDigits(taken)})</div>}
+      <div class="f2"><Field label="من"><input type="date" value={lf.from} onInput={(e) => setLf({ ...lf, from: e.target.value, to: lf.to < e.target.value ? e.target.value : lf.to })} /></Field><Field label="لحد"><input type="date" value={lf.to} min={lf.from} onInput={(e) => setLf({ ...lf, to: e.target.value })} /></Field></div>
+      <Field label="السبب"><input value={lf.reason} onInput={(e) => setLf({ ...lf, reason: e.target.value })} /></Field>
+      <button class="btn">اطلب إجازة ({toArDigits(workDaysBetween(lf.from, lf.to >= lf.from ? lf.to : lf.from, me.workDays || DEFAULT_WORKDAYS))} يوم شغل)</button>
+      {[...leaves].sort((x, y) => (y.ts || 0) - (x.ts || 0)).slice(0, 10).map((l) => <div key={l.id} class="row" style={{ justifyContent: 'space-between', borderTop: '1px solid var(--line)', paddingTop: 6 }}>
+        <span>{fmtDate(l.from)}{l.to !== l.from ? ' ← ' + fmtDate(l.to) : ''} · {l.reason}{l.status === 'rejected' && l.why ? <><br /><small class="bad">سبب الرفض: {l.why}</small></> : ''}</span>
+        <span class="row" style={{ gap: 6 }}>{l.status === 'pending' ? <><span class="tag">مستني</span><SureButton cls="btn sm bad" onClick={() => run(() => db.deleteLeave(l.id), 'اتلغى')}>إلغاء</SureButton></> : l.status === 'approved' ? <span class="tag green">اتوافق</span> : <span class="tag red">اترفض</span>}</span>
+      </div>)}
+    </form>
+    {slips.length > 0 && <div class="card form">
+      <h3><Icon name="receipt" />قسايم المرتب</h3>
+      {[...slips].sort((x, y) => (x.ym < y.ym ? 1 : -1)).map((s) => <div key={s.id}>
+        <button type="button" class="row lnk" style={{ width: '100%', justifyContent: 'space-between' }} onClick={() => setSlip(slip === s.id ? null : s.id)}><span>{ymLabel(s.ym)}</span><b><Money v={s.net} /></b></button>
+        {slip === s.id && <SlipBody s={s} />}
+      </div>)}
+    </div>}
+  </>);
+}
+
+export function SlipBody({ s }) {
+  const R = ({ l, v, neg }) => (+v ? <div class="row" style={{ justifyContent: 'space-between' }}><span>{l}</span><span>{neg ? '− ' : ''}<Money v={v} /></span></div> : null);
+  return (
+    <div style={{ display: 'grid', gap: 4, padding: '8px 0', fontSize: 14 }}>
+      <R l="المرتب الأساسي" v={s.salary} /><R l="البدلات" v={s.allowance} />
+      {(s.bonus || []).map((b, i) => <R key={'b' + i} l={`مكافأة: ${b.why || ''}`} v={b.amt} />)}
+      <R l={`غياب ${toArDigits(s.absent || 0)} يوم`} v={s.absentAmt} neg />
+      {(s.deduct || []).map((b, i) => <R key={'d' + i} l={`خصم: ${b.why || ''}`} v={b.amt} neg />)}
+      <R l="قسط سلفة" v={s.advance} neg />
+      <div class="row" style={{ justifyContent: 'space-between', borderTop: '1px solid var(--line)', paddingTop: 4 }}><b>الصافي</b><b><Money v={s.net} /></b></div>
+      {s.advLeft > 0 && <small class="mute">باقي من السلفة: {toArDigits(Math.round(s.advLeft))} جنيه</small>}
+    </div>
+  );
+}

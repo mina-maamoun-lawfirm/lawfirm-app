@@ -24,9 +24,10 @@ export const PERMS = {
   users: 'المستخدمين والصلاحيات',
   close_year: 'قفل السنة',
   profit: 'يشوف ربحية الموكلين',
+  payroll: 'المرتبات والحضور والإجازات',
 };
 export const ROLES = {
-  partner: { name: 'شريك', perms: Object.keys(PERMS) },
+  partner: { name: 'شريك', perms: Object.keys(PERMS).filter((p) => p !== 'payroll') },
   manager: { name: 'مدير', perms: ['ledger_view', 'ledger_edit', 'approve', 'custody', 'fees', 'reports', 'settings'] },
   accountant: { name: 'محاسب', perms: ['ledger_view', 'ledger_edit', 'approve', 'custody', 'fees', 'reports'] },
   lawyer: { name: 'محامي', perms: [] },

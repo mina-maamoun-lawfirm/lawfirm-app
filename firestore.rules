@@ -75,6 +75,32 @@ service cloud.firestore {
 
     match /fees/{id} { allow read, write: if can('fees'); }
     match /bills/{id} { allow read: if can('ledger_view'); allow write: if can('ledger_edit'); }
+    // ---- staff, attendance, leave, advances, payroll (owner / payroll permission only; lawyers see their own)
+    function payroll() { return can('payroll'); }
+    function mine() { return signed() && resource.data.uid == request.auth.uid; }
+    match /staff/{h} { allow read, write: if payroll(); }
+    match /advances/{id} { allow read, write: if payroll(); }
+    match /payroll/{ym} { allow read, write: if payroll(); }
+    match /payslips/{id} { allow read: if payroll() || mine(); allow write: if payroll(); }
+    match /attfix/{id} { allow read: if payroll() || mine(); allow write: if payroll(); }
+    // check-in: created once by the lawyer, stamped with the server's time; only payroll can change or remove it
+    match /att/{id} {
+      allow read: if payroll() || mine();
+      allow create: if payroll() || (active()
+        && request.resource.data.uid == request.auth.uid && request.resource.data.h == me().h
+        && id == request.auth.uid + '_' + request.resource.data.d
+        && request.resource.data.at == request.time
+        && request.resource.data.keys().hasOnly(['uid', 'h', 'd', 'at', 'place', 'where', 'lat', 'lng', 'acc', 'dev', 'note']));
+      allow update, delete: if payroll();
+    }
+    match /leaves/{id} {
+      allow read: if payroll() || mine();
+      allow create: if active() && request.resource.data.uid == request.auth.uid && request.resource.data.h == me().h
+        && request.resource.data.status == 'pending'
+        && request.resource.data.keys().hasOnly(['uid', 'h', 'from', 'to', 'days', 'reason', 'status', 'ts']);
+      allow update: if payroll();
+      allow delete: if payroll() || (mine() && resource.data.status == 'pending');
+    }
     match /stmts/{ym} { allow read: if can('ledger_view'); allow write: if can('reports') || can('ledger_edit'); }
 
     // audit log of edited / deleted rows and fees: written with the change, never altered afterwards

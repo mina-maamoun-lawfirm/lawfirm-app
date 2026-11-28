@@ -26,6 +26,7 @@ export function createFakeFirestore() {
     where: (f, op, v) => [f, op, v],
     orderBy: (f, dir = 'asc') => ({ orderBy: f, dir }),
     limit: (n) => ({ limit: n }),
+    serverTimestamp: () => Date.now(),
     onSnapshot(ref, next, _err) {
       let last = {};
       const run = () => {

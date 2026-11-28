@@ -10,18 +10,22 @@ import { newId } from '../../data/db.js';
 import { notify, checkAndroidUpdate, openExternal, appVersion } from '../platform.js';
 import { APP_NAME } from '../Login.jsx';
 import { UpdateBox } from '../UpdateBox.jsx';
+import { CheckInCard, MyAttendance } from './Attendance.jsx';
 
 export function LawyerApp() {
   const app = useApp();
   const { db, me, user, lists, idx, auth } = app;
   const [rows, setRows] = useState(null);
   const [reqs, setReqs] = useState([]);
+  const [checks, setChecks] = useState([]), [fixes, setFixes] = useState([]), [leaves, setLeaves] = useState([]), [slips, setSlips] = useState([]);
   const [tab, setTab] = useLocal('lawTab', 'new');
   const [edit, setEdit] = useState(null);
   const [upd, setUpd] = useState(null);
   const prev = useRef(null);
   useEffect(() => {
-    const offs = [db.watchStatement(me.h, setRows, () => setRows([])), db.watchRequests(setReqs, () => {}, { uid: user.uid })];
+    const offs = [db.watchStatement(me.h, setRows, () => setRows([])), db.watchRequests(setReqs, () => {}, { uid: user.uid }),
+      db.watchChecks(setChecks, () => {}, { uid: user.uid }), db.watchFixes(setFixes, () => {}, { uid: user.uid }),
+      db.watchLeaves(setLeaves, () => {}, { uid: user.uid }), db.watchPayslips(setSlips, () => {}, { uid: user.uid })];
     return () => offs.forEach((f) => f());
   }, [me.h, user.uid]);
   useEffect(() => { checkAndroidUpdate(app.settings?.updateRepo || 'mina-maamoun-lawfirm/lawfirm-updates').then(setUpd); }, []);
@@ -37,6 +41,11 @@ export function LawyerApp() {
     }
     prev.current = st;
   }, [reqs]);
+  const prevL = useRef(null);
+  useEffect(() => {
+    if (prevL.current) for (const l of leaves) if (prevL.current[l.id] === 'pending' && l.status !== 'pending') notify(l.status === 'approved' ? 'اتوافق على إجازتك' : 'اترفضت الإجازة', `${l.from}${l.to !== l.from ? ' → ' + l.to : ''}${l.why ? ': ' + l.why : ''}`);
+    prevL.current = Object.fromEntries(leaves.map((l) => [l.id, l.status]));
+  }, [leaves]);
 
   const bal = useMemo(() => (rows ? rows.reduce((a, r) => a + (+r.i || 0) - (+r.o || 0), 0) : 0), [rows]);
   const pending = reqs.filter((r) => r.status === 'pending');
@@ -57,10 +66,10 @@ export function LawyerApp() {
       </header>
       {upd && <div class="alert amber" style={{ margin: '12px 14px 0' }}><Icon name="download" />فيه نسخة جديدة ({upd.version}). <button class="lnk" onClick={() => openExternal(upd.url)}>نزّلها</button></div>}
       <div class="body">
-        {tab === 'new' && <NewExpense reqs={reqs} rows={rows} />}
+        {tab === 'new' && <><CheckInCard checks={checks} /><NewExpense reqs={reqs} rows={rows} /></>}
         {tab === 'reqs' && <MyRequests reqs={reqs} onEdit={setEdit} />}
         {tab === 'stmt' && <MyStatement rows={rows} />}
-        {tab === 'more' && <More bal={bal} />}
+        {tab === 'more' && <><MyAttendance checks={checks} fixes={fixes} leaves={leaves} slips={slips} /><More bal={bal} /></>}
       </div>
       <nav class="tabbar"><div>{TABS.map(([k, l, ic, b]) => <button key={k} aria-current={tab === k} onClick={() => setTab(k)}><Icon name={ic} />{l}{b ? <span class="badge">{toArDigits(b)}</span> : null}</button>)}</div></nav>
       {edit && <Modal title="تعديل الطلب" onClose={() => setEdit(null)}><NewExpense req={edit} reqs={reqs} rows={rows} onDone={() => setEdit(null)} /></Modal>}

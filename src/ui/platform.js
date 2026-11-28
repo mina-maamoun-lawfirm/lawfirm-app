@@ -86,3 +86,26 @@ export async function bioVerify(reason = 'افتح البرنامج') {
   } catch (e) { console.warn('bio', e); }
   return false;
 }
+
+// ---- current position for attendance (taken once, never tracked) ----
+/** Returns {lat, lng, acc} or {error: 'denied'|'off'|'pc'|'timeout'|'other'} */
+export async function currentPosition() {
+  try {
+    if (isAndroid) {
+      const { Geolocation: G } = await import('@capacitor/geolocation');
+      try { const p = await G.checkPermissions(); if (p.location !== 'granted') { const r = await G.requestPermissions({ permissions: ['location'] }); if (r.location !== 'granted') return { error: 'denied' }; } }
+      catch (e) { if (/disabled|not enabled|location services/i.test(String(e?.message))) return { error: 'off' }; }
+      const pos = await G.getCurrentPosition({ enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+      return { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: Math.round(pos.coords.accuracy || 0) };
+    }
+    if (E) return { error: 'pc' };
+    if (!navigator.geolocation) return { error: 'pc' };
+    return await new Promise((res) => navigator.geolocation.getCurrentPosition(
+      (p) => res({ lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy || 0) }),
+      (e) => res({ error: e.code === 1 ? 'denied' : e.code === 3 ? 'timeout' : 'other' }), { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }));
+  } catch (e) {
+    const m = String(e?.message || e);
+    return { error: /denied|permission/i.test(m) ? 'denied' : /disabled|not enabled|services/i.test(m) ? 'off' : /timeout/i.test(m) ? 'timeout' : 'other' };
+  }
+}
+export const mapsLink = (lat, lng) => `https://www.google.com/maps?q=${lat},${lng}`;

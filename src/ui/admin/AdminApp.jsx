@@ -17,6 +17,7 @@ import { Books } from './Books.jsx';
 import { Bills } from './Bills.jsx';
 import { Profit } from './Profit.jsx';
 import { Monthly } from './Monthly.jsx';
+import { Staff } from './Staff.jsx';
 import { monthlyCandidates, prevMonth } from '../../core/monthly.js';
 import { Settings } from './Settings.jsx';
 import { runDailyBackup } from './backup.js';
@@ -31,6 +32,7 @@ export function AdminApp() {
   const [requests, setRequests] = useState([]);
   const [bills, setBills] = useState([]);
   const [stMarks, setStMarks] = useState({});
+  const [leaves, setLeaves] = useState([]);
   const lastYm = prevMonth(today());
   const [fees, setFees] = useState([]);
   const [users, setUsers] = useState([]);
@@ -47,6 +49,7 @@ export function AdminApp() {
     if (can('fees')) offs.push(db.watchFees(setFees, () => {}));
     if (can('ledger_view')) offs.push(db.watchBills(setBills, () => {}));
     if (can('ledger_view')) offs.push(db.watchStmtMarks(lastYm, setStMarks, () => {}));
+    if (can('payroll')) offs.push(db.watchLeaves(setLeaves, () => {}));
     if (can('users')) offs.push(db.watchUsers(setUsers, () => {}));
     if (seeLedger) offs.push(db.watchPhones(setPhones, () => {}));
     return () => offs.forEach((f) => f && f());
@@ -65,6 +68,13 @@ export function AdminApp() {
     }
     seenReq.current = ids;
   }, [requests]);
+
+  const seenLeave = useRef(null);
+  useEffect(() => {
+    const pend = leaves.filter((l) => l.status === 'pending');
+    if (seenLeave.current) { const fresh = pend.filter((l) => !seenLeave.current.has(l.id)); if (fresh.length) notify('طلب إجازة جديد', fresh.map((l) => `${lists.holders.find((x) => x.id === l.h)?.name || ''}: ${l.from}${l.to !== l.from ? ' → ' + l.to : ''}`).join('\n')); }
+    seenLeave.current = new Set(pend.map((l) => l.id));
+  }, [leaves]);
 
   const officeCc = lists.officeCc;
   const closed = useMemo(() => new Set((settings.closedYears || []).map(Number)), [settings.closedYears]);
@@ -120,11 +130,12 @@ export function AdminApp() {
     ['bills', 'الثابت الشهري', 'calendar-sync', can('ledger_view'), calc?.billAlerts.length || 0],
     ['reports', 'التقارير', 'chart-column', can('ledger_view')],
     ['profit', 'ربحية الموكلين', 'trending-up', isOwner || (can('profit') && can('ledger_view') && can('fees'))],
+    ['staff', 'الموظفين والمرتبات', 'id-card', can('payroll'), leaves.filter((l) => l.status === 'pending').length],
     ['books', 'دفاتري', 'wallet', isOwner],
     ['settings', 'الإعدادات', 'settings', can('settings') || can('users') || can('close_year') || isOwner],
   ].filter((x) => x[3]);
   const cur = NAV.find((x) => x[0] === page) ? page : 'dash';
-  const P = { dash: Dashboard, req: Requests, ledger: Ledger, holders: Holders, clients: Clients, fees: Fees, reports: Reports, profit: Profit, bills: Bills, monthly: Monthly, books: Books, settings: Settings }[cur];
+  const P = { dash: Dashboard, req: Requests, ledger: Ledger, holders: Holders, clients: Clients, fees: Fees, reports: Reports, profit: Profit, bills: Bills, monthly: Monthly, staff: Staff, books: Books, settings: Settings }[cur];
   const logo = settings.office?.logo;
   if (isAndroid || (!isElectron && matchMedia('(max-width: 700px)').matches)) return <AdminProvider value={ctx}><AdminMobile pendCount={pend.length} /></AdminProvider>;
 

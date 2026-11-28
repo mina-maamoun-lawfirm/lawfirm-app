@@ -34,6 +34,7 @@ if (fs.existsSync(strings)) fs.writeFileSync(strings, fs.readFileSync(strings, '
 const man = 'android/app/src/main/AndroidManifest.xml';
 let m = fs.readFileSync(man, 'utf8');
 if (!m.includes('POST_NOTIFICATIONS')) m = m.replace('<application', '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application');
+for (const perm of ['ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION']) if (!m.includes(perm)) m = m.replace('<application', `<uses-permission android:name="android.permission.${perm}" />\n    <application`);
 if (!m.includes('USE_BIOMETRIC')) m = m.replace('<application', '<uses-permission android:name="android.permission.USE_BIOMETRIC" />\n    <application');
 fs.writeFileSync(man, m);
 console.log('android ready', pkg.version);
