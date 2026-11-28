@@ -1,0 +1,112 @@
+import { h } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
+import { useAdmin } from './AdminApp.jsx';
+import { Money, Icon, Empty, useLocal } from '../kit.jsx';
+import { money, toArDigits, fmtDate } from '../format.js';
+import { TREASURY } from '../../core/calc.js';
+import { checkAndroidUpdate, openExternal } from '../platform.js';
+import { setMode } from '../theme.js';
+import { Requests } from './Requests.jsx';
+import { EntryModal } from './Ledger.jsx';
+import { Holders } from './Holders.jsx';
+import { Clients } from './Clients.jsx';
+import { Books } from './Books.jsx';
+import { HolderName } from './common.jsx';
+import { APP_NAME } from '../Login.jsx';
+
+/** Simplified admin app for phones: approvals, balances & alerts, quick entry, personal books. */
+export function AdminMobile({ pendCount }) {
+  const A = useAdmin();
+  const { calc, can, isOwner, settings, me, auth } = A;
+  const [tab, setTab] = useLocal('mTab', 'home');
+  const [sub, setSub] = useState(null); // 'holders' | 'clients' inside المزيد
+  const [entry, setEntry] = useState(false);
+  const [upd, setUpd] = useState(null);
+  useEffect(() => { checkAndroidUpdate(settings.updateRepo || 'mina-maamoun-lawfirm/lawfirm-app').then(setUpd); }, []);
+  const TABS = [
+    ['home', 'الرئيسية', 'layout-dashboard', true],
+    ['req', 'الطلبات', 'inbox', can('approve') || can('custody'), pendCount],
+    ['add', 'حركة', 'circle-plus', can('ledger_edit')],
+    ['books', 'دفاتري', 'wallet', isOwner],
+    ['more', 'المزيد', 'menu', true],
+  ].filter((t) => t[3]);
+  const go = (k) => { if (k === 'add') return setEntry(true); setSub(null); setTab(k); };
+  const logo = settings.office?.logo;
+  return (
+    <div class="mob mob-admin">
+      <header>
+        <div class="row" style={{ justifyContent: 'space-between' }}>
+          <span class="fixed row" style={{ gap: 8 }}>{logo && <img src={logo} style={{ width: 32, height: 32, objectFit: 'contain' }} />}<b style={{ fontSize: 13, letterSpacing: 0.4 }}>{APP_NAME}</b></span>
+          <span class="fixed" style={{ fontSize: 14 }}>{me?.name || 'المدير'}</span>
+        </div>
+        <div style={{ marginTop: 14, opacity: 0.85, fontSize: 14 }}>رصيد الخزنة {calc && !calc.check.ok ? '— فيه فرق في الفحص' : ''}</div>
+        <div class="bal num">{calc ? money(calc.b.treasury) : '…'}</div>
+      </header>
+      {upd && <div class="alert amber" style={{ margin: '12px 14px 0' }}><Icon name="download" />فيه نسخة جديدة ({upd.version}). <button class="lnk" onClick={() => openExternal(upd.url)}>نزّلها</button></div>}
+      <div class="mob-page">
+        {tab === 'home' && <MobileHome go={go} />}
+        {tab === 'req' && <Requests />}
+        {tab === 'books' && <Books />}
+        {tab === 'more' && (sub === 'holders' ? <Holders /> : sub === 'clients' ? <Clients /> : <More setSub={setSub} />)}
+      </div>
+      <nav class="tabbar"><div>{TABS.map(([k, l, ic, , b]) => <button key={k} aria-current={tab === k && k !== 'add'} onClick={() => go(k)}><Icon name={ic} />{l}{b ? <span class="badge">{toArDigits(b)}</span> : null}</button>)}</div></nav>
+      {entry && <EntryModal onClose={() => setEntry(false)} />}
+    </div>
+  );
+}
+
+function MobileHome({ go }) {
+  const { calc, lists, idx, requests, loaded, settings } = useAdmin();
+  if (!loaded || !calc) return <Empty>جاري تحميل الحسابات…</Empty>;
+  const pend = requests.filter((r) => r.status === 'pending');
+  const custody = Object.entries(calc.b.holders).filter(([k]) => k !== TREASURY).reduce((a, [, v]) => a + v, 0);
+  const neg = lists.entities.filter((e) => e.id !== lists.officeCc && (calc.b.ccs[e.id] || 0) < 0);
+  const negSum = neg.reduce((a, e) => a + calc.b.ccs[e.id], 0);
+  const lowH = calc.holders.filter((x) => x.low), staleH = calc.holders.filter((x) => x.stale);
+  return (
+    <div class="body">
+      {pend.length > 0 && <button class="alert amber" style={{ border: 0, textAlign: 'start', cursor: 'pointer', font: 'inherit' }} onClick={() => go('req')}><Icon name="inbox" /><span><b>{toArDigits(pend.length)} طلب</b> مستني موافقتك بإجمالي {money(pend.reduce((a, r) => a + (+r.amt || 0), 0))}</span></button>}
+      <div class="figs" style={{ gridTemplateColumns: 'repeat(2, minmax(0,1fr))' }}>
+        <div class="fig"><span>العهد عند المحامين</span><b><Money v={custody} /></b></div>
+        <div class="fig"><span>على الموكلين</span><b class="exp"><Money v={-negSum} /></b></div>
+      </div>
+      <section class="card">
+        <h3><Icon name="bell" />التنبيهات</h3>
+        <div class="list">
+          {!calc.check.ok && <div class="alert red"><Icon name="triangle-alert" />فحص الخزنة: {calc.check.diff ? `فرق ${money(calc.check.diff)}` : ''} {calc.check.bad.length ? `${toArDigits(calc.check.bad.length)} حركة فيها خطأ` : ''}</div>}
+          {lowH.map((x) => <div class="alert amber" key={'l' + x.h}><Icon name="battery-low" /><span>عهدة <b>{idx.hol[x.h]?.name}</b> قربت تخلص: <Money v={x.bal} /></span></div>)}
+          {staleH.map((x) => <div class="alert amber" key={'s' + x.h}><Icon name="clock" /><span><b>{idx.hol[x.h]?.name}</b> معاه <Money v={x.bal} /> ومسوّاش من {toArDigits(x.days)} يوم</span></div>)}
+          {calc.feeAlerts.map((f, i) => <div class={'alert ' + (f.overdue ? 'red' : 'amber')} key={'f' + i}><Icon name="hand-coins" /><span>قسط {money(f.inst.amt)} — {idx.ent[f.fee.cc]?.name} {f.overdue ? `متأخر ${toArDigits(-f.left)} يوم` : f.left === 0 ? 'النهارده' : `بعد ${toArDigits(f.left)} يوم`}</span></div>)}
+          {calc.check.ok && !lowH.length && !staleH.length && !calc.feeAlerts.length && <div class="alert green"><Icon name="circle-check" />مفيش تنبيهات</div>}
+        </div>
+      </section>
+      <section class="card" style={{ padding: 0 }}>
+        <h3 style={{ padding: '14px 14px 4px' }}><Icon name="users" />عهد المحامين</h3>
+        {calc.holders.map((x) => (
+          <div key={x.h} class="row" style={{ padding: '10px 14px', borderTop: '1px solid var(--line)', justifyContent: 'space-between', flexWrap: 'nowrap' }}>
+            <span class="fixed" style={{ minWidth: 0 }}><HolderName hol={idx.hol[x.h]} /><small class="mute" style={{ display: 'block', marginInlineStart: 18 }}>آخر حركة {fmtDate(x.lastO > x.lastI ? x.lastO : x.lastI) || '—'}</small></span>
+            <b class="fixed"><Money v={x.bal} sign /></b>
+          </div>
+        ))}
+      </section>
+    </div>
+  );
+}
+
+function More({ setSub }) {
+  const { auth, can } = useAdmin();
+  const [mode, setM] = useState(localStorage.getItem('lf.mode') || 'auto');
+  const Item = ({ icon, label, onClick }) => <button class="card row" style={{ border: '1px solid var(--line)', cursor: 'pointer', font: 'inherit', textAlign: 'start', justifyContent: 'space-between' }} onClick={onClick}><span class="fixed row" style={{ gap: 10 }}><Icon name={icon} />{label}</span><Icon name="chevron-left" /></button>;
+  return (
+    <div class="body">
+      {(can('ledger_view') || can('custody')) && <Item icon="users" label="المحامين والعهد (الكشوف وصرف العهد)" onClick={() => setSub('holders')} />}
+      {can('ledger_view') && <Item icon="briefcase" label="أرصدة الموكلين وكشوفهم" onClick={() => setSub('clients')} />}
+      <div class="card form">
+        <h3><Icon name="palette" />الوضع</h3>
+        <div class="seg">{[['auto', 'تلقائي'], ['light', 'فاتح'], ['dark', 'غامق']].map(([k, l]) => <button key={k} aria-pressed={mode === k} onClick={() => { setM(k); setMode(k); }}>{l}</button>)}</div>
+      </div>
+      <div class="mute" style={{ fontSize: 13 }}>الحركات والتقارير والأتعاب والإعدادات من برنامج الكمبيوتر.</div>
+      <button class="btn bad" onClick={() => auth.signOut()}>خروج</button>
+    </div>
+  );
+}

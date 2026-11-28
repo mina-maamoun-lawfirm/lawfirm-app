@@ -147,3 +147,14 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
   .grid2 { grid-template-columns: 1fr; }
 }
 @media print { .side, .topbar, .noprint { display: none !important; } .shell { display: block; } }
+
+/* admin on phones: reuse the desktop pages inside the mobile frame */
+.mob-admin { max-width: 760px; }
+.mob-page { display: grid; }
+.mob-page .topbar { position: static; padding: 12px 14px 8px; }
+.mob-page .topbar h1 { font-size: 19px; }
+.mob-page .page { padding: 12px 14px 20px; }
+.mob-page .figs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mob-page .fig b { font-size: 19px; } .mob-page .fig.hero b { font-size: 24px; }
+.mob-page .grid2 { grid-template-columns: 1fr; }
+@media (max-width: 600px) { .md { padding: 16px; } .ov { padding: 8px; } .md .seg button { padding: 6px 9px; } }

@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useApp, Icon, useLocal, toast } from '../kit.jsx';
 import { allBalances, treasuryCheck, holderAlerts, feeAlerts, TREASURY } from '../../core/calc.js';
 import { today, toArDigits } from '../format.js';
-import { notify, isElectron } from '../platform.js';
+import { notify, isElectron, isAndroid } from '../platform.js';
+import { AdminMobile } from './AdminMobile.jsx';
 import { Dashboard } from './Dashboard.jsx';
 import { Requests } from './Requests.jsx';
 import { Ledger } from './Ledger.jsx';
@@ -92,6 +93,7 @@ export function AdminApp() {
   const cur = NAV.find((x) => x[0] === page) ? page : 'dash';
   const P = { dash: Dashboard, req: Requests, ledger: Ledger, holders: Holders, clients: Clients, fees: Fees, reports: Reports, books: Books, settings: Settings }[cur];
   const logo = settings.office?.logo;
+  if (isAndroid || (!isElectron && matchMedia('(max-width: 700px)').matches)) return <AdminProvider value={ctx}><AdminMobile pendCount={pend.length} /></AdminProvider>;
 
   return (
     <div class="shell">
