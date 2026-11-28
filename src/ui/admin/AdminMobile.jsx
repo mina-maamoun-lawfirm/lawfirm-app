@@ -23,7 +23,7 @@ export function AdminMobile({ pendCount }) {
   const [sub, setSub] = useState(null); // 'holders' | 'clients' inside المزيد
   const [entry, setEntry] = useState(false);
   const [upd, setUpd] = useState(null);
-  useEffect(() => { checkAndroidUpdate(settings.updateRepo || 'mina-maamoun-lawfirm/lawfirm-app').then(setUpd); }, []);
+  useEffect(() => { checkAndroidUpdate(settings.updateRepo || 'mina-maamoun-lawfirm/lawfirm-updates').then(setUpd); }, []);
   const TABS = [
     ['home', 'الرئيسية', 'layout-dashboard', true],
     ['req', 'الطلبات', 'inbox', can('approve') || can('custody'), pendCount],

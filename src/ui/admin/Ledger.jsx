@@ -4,7 +4,7 @@ import { useAdmin, Top } from './AdminApp.jsx';
 import { Money, Modal, Field, Combo, run, toast, Empty, Icon, SureButton, Tile, useLocal } from '../kit.jsx';
 import { fmtDate, parseAmount, today, toArDigits, money } from '../format.js';
 import { DirChip, AnaCell, HolderName, ledgerAoA, sheetFromAoA, saveWorkbook } from './common.jsx';
-import { ccOptions, anaOptions, loose, KIND_SIDE } from '../../core/lists.js';
+import { ccOptions, anaOptions, loose, KIND_SIDE, travelTopUp } from '../../core/lists.js';
 import { cmpRow, TREASURY } from '../../core/calc.js';
 import { newId } from '../../data/db.js';
 
@@ -78,7 +78,7 @@ export function Ledger() {
 
 /** Full entry form with the coding rules (التوجيه → مركز التكلفة / التحليلى). */
 export function EntryModal({ row, onClose, preset = {} }) {
-  const { lists, idx, db, user, can, calc, closed } = useAdmin();
+  const { lists, idx, db, user, can, calc, closed, rows, settings } = useAdmin();
   const ro = !can('ledger_edit') || (row && closed.has(+row.d.slice(0, 4)));
   const init = row || { d: today(), ...preset };
   const [dir, setDir] = useState(init.dir || '');
@@ -91,6 +91,9 @@ export function EntryModal({ row, onClose, preset = {} }) {
   const [side, setSide] = useState(row ? (+row.i ? 'i' : 'o') : '');
   const [amt, setAmt] = useState(row ? String(+row.o || +row.i) : '');
   const sideNow = side || D?.side || KIND_SIDE[D?.kind] || 'o';
+  const companions = row ? rows.filter((r) => r.of === row.id) : [];
+  const [topOn, setTopOn] = useState(() => (row ? companions.length > 0 : true));
+  const preview = travelTopUp({ id: row?.id || 'new', d, dir, ana, cc, h: hh, [sideNow]: parseAmount(amt) || 0 }, lists, settings.travel);
   const ccs = ccOptions(lists, D), anas = anaOptions(lists, D);
 
   const pickDir = (id) => {
@@ -109,11 +112,13 @@ export function EntryModal({ row, onClose, preset = {} }) {
     if (D.kind === 'lawyerCustody' && (!hh || hh === TREASURY)) return toast('العهدة لازم تتصرف لمحامي، مش للخزنة');
     if ((D.kind === 'clientDeposit' || D.kind === 'ownerDeposit') && hh !== TREASURY) return toast('الإيداع لازم صاحب العهدة فيه يكون خزنة المكتب');
     if ((D.kind === 'case' || D.kind === 'expense') && !hh) return toast('اختار مين اللي صرف (صاحب العهدة)');
-    const nr = { id: row?.id || newId(), d, dir, ana, cc, st: st.trim(), h: hh, [sideNow]: v, by: row?.by || user.uid, ts: row?.ts || Date.now(), req: row?.req, seq: row?.seq };
-    const ok = row ? await run(() => db.editRow(row, nr), 'اتعدّلت') : await run(() => db.addRow(nr), 'اتسجّلت');
+    const nr = { id: row?.id || newId(), d, dir, ana, cc, st: st.trim(), h: hh, [sideNow]: v, by: row?.by || user.uid, ts: row?.ts || Date.now(), req: row?.req, seq: row?.seq, of: row?.of };
+    const top = topOn ? travelTopUp(nr, lists, settings.travel) : null;
+    const add = [nr, ...(top ? [{ ...top, id: companions[0]?.id || newId(), by: user.uid, ts: nr.ts + 1 }] : [])];
+    const ok = await run(() => db.applyRows({ del: row ? [row, ...companions] : [], add }), row ? 'اتعدّلت' : top ? `اتسجّلت ومعاها استكمال انتقال ${money(top.o)}` : 'اتسجّلت');
     if (ok) onClose();
   };
-  const del = async () => { if (await run(() => db.deleteRow(row), 'اتمسحت')) onClose(); };
+  const del = async () => { if (await run(() => db.applyRows({ del: [row, ...companions] }), companions.length ? 'اتمسحت هي واستكمال الانتقال بتاعها' : 'اتمسحت')) onClose(); };
   const holders = lists.holders.filter((x) => !x.off || x.id === hh);
 
   return (
@@ -137,6 +142,9 @@ export function EntryModal({ row, onClose, preset = {} }) {
           </Field>
         </div>
         <Field label="البيان"><input value={st} onInput={(e) => setSt(e.target.value)} placeholder="مثلًا: محكمة شمال القاهرة حضور جلسة" /></Field>
+        {(preview || companions.length > 0) && <label class="row" style={{ gap: 8 }}><input type="checkbox" checked={topOn} onChange={(e) => setTopOn(e.target.checked)} style={{ width: 20, minHeight: 20, flex: 'none' }} />
+          <span>{preview ? <>استكمال الانتقال للحد الأدنى: سطر {money(preview.o)} على نفس الموكل يتحمله {idx.hol[preview.h]?.name}</> : 'شيل استكمال الانتقال المرتبط بالحركة دي'}</span></label>}
+        {row?.of && <div class="mute" style={{ fontSize: 13 }}>الحركة دي استكمال انتقال تلقائي لحركة تانية.</div>}
       </fieldset>
       {row?.req && <div class="mute" style={{ marginTop: 8, fontSize: 13 }}>الحركة دي اترحّلت من طلب محامي.</div>}
       <div class="acts">

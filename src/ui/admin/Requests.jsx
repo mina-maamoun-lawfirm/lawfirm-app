@@ -5,14 +5,14 @@ import { Money, Modal, Field, Combo, run, toast, Empty, Icon, Tile } from '../ki
 import { fmtDate, money, parseAmount, today, timeAgo, toArDigits } from '../format.js';
 import { HolderName, DirChip } from './common.jsx';
 import { newId } from '../../data/db.js';
-import { lawyerAnaOptions, lawyerDirFor } from '../../core/lists.js';
+import { lawyerAnaOptions, lawyerDirFor, travelTopUp } from '../../core/lists.js';
 
 export const treasuryAna = (lists) => lists.anas.find((a) => a.name === 'الخزينة العامة')?.id || lists.anas.find((a) => (a.groups || []).includes('الخزينة'))?.id || lists.anas[0]?.id;
 export const custodyDir = (lists) => lists.dirs.find((d) => d.kind === 'lawyerCustody' && !d.off)?.id;
 
 export function Requests() {
   const A = useAdmin();
-  const { requests, idx, lists, calc, db, user, can, closed } = A;
+  const { requests, idx, lists, calc, db, user, can, closed, settings } = A;
   const [tab, setTab] = useState('pending');
   const [rej, setRej] = useState(null);
   const [edit, setEdit] = useState(null);
@@ -26,7 +26,9 @@ export function Requests() {
     if (closed.has(+x.d.slice(0, 4))) return toast('السنة دي مقفولة');
     const dir = x.dir || lawyerDirFor(lists, x.cc, x.ana);
     if (!dir) return toast('مش لاقي توجيه مناسب للبند ده، عدّل الطلب');
-    return run(() => db.approveRequest(r, { id: newId(), d: x.d, dir, ana: x.ana, cc: x.cc, st: x.st, h: x.h, o: +x.amt }, user.uid), 'اتعتمد واترحّل للحركات');
+    const row = { id: newId(), d: x.d, dir, ana: x.ana, cc: x.cc, st: x.st, h: x.h, o: +x.amt };
+    const top = travelTopUp(row, lists, settings.travel);
+    return run(() => db.approveRequest(r, row, user.uid, 'approved', top ? [{ ...top, id: newId() }] : []), top ? `اتعتمد، واتعمل استكمال انتقال ${money(top.o)}` : 'اتعتمد واترحّل للحركات');
   };
   const approveAll = async () => { for (const r of pend.filter((r) => r.type === 'exp')) await approve(r); };
 
@@ -51,6 +53,7 @@ export function Requests() {
                   <b style={{ fontSize: 20 }}><Money v={r.amt} cls={r.type === 'cust' ? 'inc' : 'exp'} /></b>
                 </div>
                 {r.st && <div>{r.st}</div>}
+                {tab === 'pending' && r.type === 'exp' && (() => { const t = travelTopUp({ id: 'x', d: r.d, dir: r.dir, ana: r.ana, cc: r.cc, h: r.h, o: +r.amt }, lists, settings.travel); return t ? <div class="tag amber" style={{ justifySelf: 'start' }}>هيتعمل استكمال انتقال {money(t.o)} على {idx.hol[t.h]?.name}</div> : null; })()}
                 {tab === 'pending' ? (
                   <div class="row" style={{ justifyContent: 'flex-start' }}>
                     {r.type === 'exp' && can('approve') && <><button class="btn ok fixed" onClick={() => approve(r)}><Icon name="check" />اعتماد</button><button class="btn fixed" onClick={() => setEdit(r)}>تعديل واعتماد</button></>}

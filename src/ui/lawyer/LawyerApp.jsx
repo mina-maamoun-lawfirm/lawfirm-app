@@ -22,7 +22,7 @@ export function LawyerApp() {
     const offs = [db.watchStatement(me.h, setRows, () => setRows([])), db.watchRequests(setReqs, () => {}, { uid: user.uid })];
     return () => offs.forEach((f) => f());
   }, [me.h, user.uid]);
-  useEffect(() => { checkAndroidUpdate(app.settings?.updateRepo || 'mina-maamoun-lawfirm/lawfirm-app').then(setUpd); }, []);
+  useEffect(() => { checkAndroidUpdate(app.settings?.updateRepo || 'mina-maamoun-lawfirm/lawfirm-updates').then(setUpd); }, []);
   // notify on status changes
   useEffect(() => {
     const st = Object.fromEntries(reqs.map((r) => [r.id, r.status]));

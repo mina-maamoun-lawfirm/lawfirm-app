@@ -3,7 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { Icon } from './kit.jsx';
 import { isElectron, isAndroid, updater, checkAndroidUpdate, openExternal, appVersion } from './platform.js';
 
-const REPO = 'mina-maamoun-lawfirm/lawfirm-app';
+const REPO = 'mina-maamoun-lawfirm/lawfirm-updates';
 
 /** "Check for update" card for the phone (APK) and the desktop (EXE). */
 export function UpdateBox() {

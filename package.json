@@ -1,6 +1,6 @@
 {
   "name": "mina-maamoun-lawfirm",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "حسابات مكتب مينا مأمون للمحاماة",
   "main": "electron/main.cjs",
   "scripts": {
@@ -77,6 +77,12 @@
       "deleteAppDataOnUninstall": false
     },
     "publish": [
+      {
+        "provider": "github",
+        "owner": "mina-maamoun-lawfirm",
+        "repo": "lawfirm-updates",
+        "releaseType": "release"
+      },
       {
         "provider": "github",
         "owner": "mina-maamoun-lawfirm",

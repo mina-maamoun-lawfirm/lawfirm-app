@@ -18,7 +18,7 @@ export const newId = () => Date.now().toString(36) + Math.random().toString(36).
 const clean = (o) => { const r = {}; for (const k in o) { const v = o[k]; if (v !== undefined && v !== null && v !== '' && !(typeof v === 'number' && !Number.isFinite(v))) r[k] = v; } return r; };
 const mKey = (d) => d.slice(0, 7);
 const sKey = (h, d) => `${h}_${d.slice(0, 4)}`;
-const ROW_KEYS = ['id', 'd', 'dir', 'ana', 'cc', 'st', 'h', 'o', 'i', 'by', 'req', 'ts', 'seq'];
+const ROW_KEYS = ['id', 'd', 'dir', 'ana', 'cc', 'st', 'h', 'o', 'i', 'by', 'req', 'ts', 'seq', 'of'];
 export const cleanRow = (r) => { const o = {}; for (const k of ROW_KEYS) if (r[k] !== undefined && r[k] !== '' && r[k] !== null && !(k === 'o' || k === 'i') ) o[k] = r[k]; if (+r.o) o.o = Math.round(+r.o * 100) / 100; if (+r.i) o.i = Math.round(+r.i * 100) / 100; return o; };
 
 export function createDb(F, fs) {
@@ -122,7 +122,7 @@ export function createDb(F, fs) {
     saveRequest: (id, r) => F.setDoc(d('requests', id), clean({ ...r, ts: r.ts || Date.now(), upd: Date.now() })),
     deleteRequest: (id) => F.deleteDoc(d('requests', id)),
     /** Approve an expense request / pay a custody request: post the ledger row and mark the request, atomically. */
-    approveRequest: (req, row, by, status = 'approved') => api.applyRows({ add: [{ ...row, req: req.id, by, ts: Date.now() }] }, [{
+    approveRequest: (req, row, by, status = 'approved', more = []) => api.applyRows({ add: [{ ...row, req: req.id, by, ts: Date.now() }, ...more.map((m, k) => ({ ...m, req: req.id, by, ts: Date.now() + 1 + k }))] }, [{
       ref: d('requests', req.id),
       guard: (cur) => {
         if (!cur) throw new Error('الطلب اتمسح');

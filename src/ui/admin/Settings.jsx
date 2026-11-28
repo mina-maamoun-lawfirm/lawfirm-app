@@ -2,7 +2,7 @@ import { h } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
 import { Money, Modal, Field, Combo, Icon, Empty, run, toast, SureButton, Tile, ICON_CHOICES, useLocal } from '../kit.jsx';
-import { DIR_KINDS, SCOPES, ENT_TYPES, KIND_SIDE, loose } from '../../core/lists.js';
+import { DIR_KINDS, SCOPES, ENT_TYPES, KIND_SIDE, loose, defaultTravel } from '../../core/lists.js';
 import { allBalances, TREASURY } from '../../core/calc.js';
 import { parseAmount, toArDigits, today, fmtDate, money } from '../format.js';
 import { THEME_COLORS, setMode } from '../theme.js';
@@ -53,7 +53,8 @@ export function Settings() {
 
 // ---------------------------------------------------------------- office & look
 function Office() {
-  const { settings, db, login } = useAdmin();
+  const { settings, db, login, lists } = useAdmin();
+  const [tr, setTr] = useState(() => ({ ...defaultTravel(lists), ...(settings.travel || {}), min: String(settings.travel?.min ?? '') }));
   const [o, setO] = useState(() => ({ name: 'مكتب مينا للاستشارات القانونية', owner: 'الأستاذ مينا مأمون جرجس', title: 'المحامي بالاستئناف العالي ومجلس الدولة', address: '54 شارع عمار بن ياسر، مصر الجديدة', phone: '', ...(settings.office || {}) }));
   const [th, setTh] = useState(() => ({ primary: '#00463c', ink: '#e6f5c8', ...(settings.theme || {}) }));
   const [al, setAl] = useState(() => ({ low: 500, staleDays: 5, feeDays: 3, ...(settings.alerts || {}) }));
@@ -71,7 +72,9 @@ function Office() {
   const save = async () => {
     const alerts = { low: parseAmount(al.low) || 0, staleDays: parseInt(al.staleDays) || 0, feeDays: parseInt(al.feeDays) || 0 };
     const lm = parseInt(lockMin); const security = { lockMinutes: Number.isFinite(lm) && lm >= 0 ? lm : 15 };
-    if (await run(() => db.saveSettings({ office: o, theme: th, alerts, security }), 'اتحفظ')) await run(() => db.saveLogin({ brand: { name: o.name, logo: o.logo || '' } }));
+    const travel = { min: parseAmount(tr.min) || 0, ana: tr.ana || '', holder: tr.holder || '' };
+    if (travel.min && (!travel.ana || !travel.holder)) return toast('في قاعدة الانتقالات اختار البند واللي يتحمّل الفرق');
+    if (await run(() => db.saveSettings({ office: o, theme: th, alerts, security, travel }), 'اتحفظ')) await run(() => db.saveLogin({ brand: { name: o.name, logo: o.logo || '' } }));
   };
   return (
     <>
@@ -101,6 +104,15 @@ function Office() {
           <Field label="نبّهني لما عهدة المحامي تقل عن"><input value={al.low} onInput={(e) => setAl({ ...al, low: e.target.value })} inputmode="decimal" /></Field>
           <Field label="ولما يعدّي عليه أيام من غير تسوية"><input value={al.staleDays} onInput={(e) => setAl({ ...al, staleDays: e.target.value })} inputmode="numeric" /></Field>
           <Field label="تنبيه قسط الأتعاب قبلها بكام يوم"><input value={al.feeDays} onInput={(e) => setAl({ ...al, feeDays: e.target.value })} inputmode="numeric" /></Field>
+        </div>
+      </section>
+      <section class="card form">
+        <h3><Icon name="car" />قاعدة الانتقالات (الحد الأدنى للموكل)</h3>
+        <p class="mute" style={{ margin: 0, fontSize: 14 }}>أي مصروف انتقال على موكل أقل من الحد ده، بيتعمل قصاده سطر تاني على نفس الموكل بالفرق، ويتحمّله صاحب العهدة اللي تختاره. كده الموكل يتحاسب على الحد الأدنى. ده بيحصل لما تعتمد مصروف محامي، ولما تسجّل حركة بنفسك. اكتب 0 علشان تلغيها.</p>
+        <div class="f2">
+          <Field label="الحد الأدنى للانتقال (جنيه)"><input value={tr.min} onInput={(e) => setTr({ ...tr, min: e.target.value })} inputmode="decimal" placeholder="مثلًا 100" /></Field>
+          <Field label="البند"><Combo value={tr.ana} onChange={(v) => setTr({ ...tr, ana: v })} options={lists.anas.filter((a) => !a.off)} render={(a) => <><Tile icon={a.icon} color={a.color} size={24} />{a.name}</>} /></Field>
+          <Field label="الفرق يتحمّله"><Combo value={tr.holder} onChange={(v) => setTr({ ...tr, holder: v })} options={lists.holders.filter((x) => !x.off && !x.treasury)} render={(x) => <><span class="dot" style={{ background: x.color }} />{x.name}</>} /></Field>
         </div>
       </section>
       <section class="card form">

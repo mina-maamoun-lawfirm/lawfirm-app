@@ -19,9 +19,9 @@ jobs:
         run: |
           V=$(node -p "require('./package.json').version")
           echo "version=$V" >> "$GITHUB_OUTPUT"
-          if gh release view "v$V" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "build=no" >> "$GITHUB_OUTPUT"; else echo "build=yes" >> "$GITHUB_OUTPUT"; fi
+          if gh release view "v$V" -R mina-maamoun-lawfirm/lawfirm-updates >/dev/null 2>&1; then echo "build=no" >> "$GITHUB_OUTPUT"; else echo "build=yes" >> "$GITHUB_OUTPUT"; fi
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
 
   windows:
     needs: check
@@ -34,10 +34,10 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npx vite build
-      - name: Build installer and publish
+      - name: Build installer and publish (updates repo + this repo for older installs)
         run: npx electron-builder --win --publish always
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
 
   android:
     runs-on: ubuntu-latest
@@ -67,6 +67,7 @@ jobs:
         run: |
           V=$(node -p "require('./package.json').version")
           cp android/app/build/outputs/apk/release/app-release.apk "MINA-MAAMOUN-LAWFIRM-${V}.apk"
-          gh release upload "v${V}" "MINA-MAAMOUN-LAWFIRM-${V}.apk" --clobber
+          gh release upload "v${V}" "MINA-MAAMOUN-LAWFIRM-${V}.apk" --clobber -R mina-maamoun-lawfirm/lawfirm-updates
+          gh release upload "v${V}" "MINA-MAAMOUN-LAWFIRM-${V}.apk" --clobber -R mina-maamoun-lawfirm/lawfirm-app || true
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
