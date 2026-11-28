@@ -6,13 +6,16 @@ import { fmtDate, money, parseAmount, today, timeAgo, toArDigits } from '../form
 import { HolderName, DirChip } from './common.jsx';
 import { newId } from '../../data/db.js';
 import { lawyerAnaOptions, lawyerDirFor, travelTopUp } from '../../core/lists.js';
+import { findDuplicates } from '../../core/habits.js';
 
 export const treasuryAna = (lists) => lists.anas.find((a) => a.name === 'الخزينة العامة')?.id || lists.anas.find((a) => (a.groups || []).includes('الخزينة'))?.id || lists.anas[0]?.id;
 export const custodyDir = (lists) => lists.dirs.find((d) => d.kind === 'lawyerCustody' && !d.off)?.id;
 
 export function Requests() {
   const A = useAdmin();
-  const { requests, idx, lists, calc, db, user, can, closed, settings } = A;
+  const { requests, idx, lists, calc, db, user, can, closed, settings, rows } = A;
+  const [open, setOpen] = useState(null);
+  const dupOf = (r) => (r.type === 'exp' ? findDuplicates({ id: r.id, d: r.d, cc: r.cc, ana: r.ana, amt: r.amt }, { rows, reqs: requests, officeCc: lists.officeCc }) : { exact: [], soft: [] });
   const [tab, setTab] = useState('pending');
   const [rej, setRej] = useState(null);
   const [edit, setEdit] = useState(null);
@@ -30,7 +33,11 @@ export function Requests() {
     const top = travelTopUp(row, lists, settings.travel);
     return run(() => db.approveRequest(r, row, user.uid, 'approved', top ? [{ ...top, id: newId() }] : []), top ? `اتعتمد، واتعمل استكمال انتقال ${money(top.o)}` : 'اتعتمد واترحّل للحركات');
   };
-  const approveAll = async () => { for (const r of pend.filter((r) => r.type === 'exp')) await approve(r); };
+  const approveAll = async () => {
+    const ok = pend.filter((r) => r.type === 'exp' && !dupOf(r).exact.length), held = pend.filter((r) => r.type === 'exp').length - ok.length;
+    for (const r of ok) await approve(r);
+    if (held) toast(`فيه ${toArDigits(held)} طلب عليهم «تكرار محتمل» ما اتعتمدوش، راجعهم بنفسك`);
+  };
 
   return (
     <>
@@ -53,6 +60,16 @@ export function Requests() {
                   <b style={{ fontSize: 20 }}><Money v={r.amt} cls={r.type === 'cust' ? 'inc' : 'exp'} /></b>
                 </div>
                 {r.st && <div>{r.st}</div>}
+                {tab === 'pending' && r.type === 'exp' && (() => { const dd = dupOf(r); if (!dd.exact.length && !dd.soft.length) return null; const list = [...dd.exact, ...dd.soft]; return (
+                  <div style={{ display: 'grid', gap: 6 }}>
+                    <span class="row" style={{ justifyContent: 'flex-start', gap: 6 }}>
+                      {dd.exact.length > 0 && <button type="button" class="tag red fixed" style={{ border: 0, cursor: 'pointer' }} onClick={() => setOpen(open === r.id ? null : r.id)}><Icon name="copy" size={14} /> تكرار محتمل</button>}
+                      {dd.soft.length > 0 && <button type="button" class="tag fixed" style={{ border: 0, cursor: 'pointer' }} onClick={() => setOpen(open === r.id ? null : r.id)}>انتبه: نفس اليوم ونفس البند بمبلغ تاني</button>}
+                    </span>
+                    {open === r.id && <div class="card" style={{ background: 'var(--bg)', display: 'grid', gap: 4, fontSize: 14 }}>
+                      {list.map((y) => <div key={y.id} class="row" style={{ justifyContent: 'space-between' }}><span>{y.kind === 'req' ? 'طلب قيد المراجعة' : 'حركة مسجلة'} · <HolderName hol={idx.hol[y.h]} />{y.st ? ' · ' + y.st : ''}{y.ts ? ' · ' + timeAgo(y.ts) : ''}</span><b><Money v={+(y.amt ?? y.o)} cls="exp" /></b></div>)}
+                    </div>}
+                  </div>); })()}
                 {tab === 'pending' && r.type === 'exp' && (() => { const t = travelTopUp({ id: 'x', d: r.d, dir: r.dir, ana: r.ana, cc: r.cc, h: r.h, o: +r.amt }, lists, settings.travel); return t ? <div class="tag amber" style={{ justifySelf: 'start' }}>هيتعمل استكمال انتقال {money(t.o)} على {idx.hol[t.h]?.name}</div> : null; })()}
                 {tab === 'pending' ? (
                   <div class="row" style={{ justifyContent: 'flex-start' }}>

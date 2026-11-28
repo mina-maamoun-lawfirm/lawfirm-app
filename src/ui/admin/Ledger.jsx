@@ -4,7 +4,9 @@ import { useAdmin, Top } from './AdminApp.jsx';
 import { Money, Modal, Field, Combo, run, toast, Empty, Icon, SureButton, Tile, useLocal } from '../kit.jsx';
 import { fmtDate, parseAmount, today, toArDigits, money } from '../format.js';
 import { DirChip, AnaCell, HolderName, ledgerAoA, sheetFromAoA, saveWorkbook } from './common.jsx';
-import { ccOptions, anaOptions, loose, KIND_SIDE, travelTopUp } from '../../core/lists.js';
+import { ccOptions, anaOptions, loose, norm, KIND_SIDE, travelTopUp } from '../../core/lists.js';
+import { frequentCombos, findDuplicates } from '../../core/habits.js';
+import { Shortcuts, DupBox, usePins } from '../Shortcuts.jsx';
 import { cmpRow, TREASURY } from '../../core/calc.js';
 import { newId } from '../../data/db.js';
 
@@ -78,7 +80,9 @@ export function Ledger() {
 
 /** Full entry form with the coding rules (التوجيه → مركز التكلفة / التحليلى). */
 export function EntryModal({ row, onClose, preset = {} }) {
-  const { lists, idx, db, user, can, calc, closed, rows, settings } = useAdmin();
+  const { lists, idx, db, user, can, calc, closed, rows, settings, requests, isOwner } = useAdmin();
+  const [pins, togglePin] = usePins('lf.apins.' + user.uid);
+  const [ask, setAsk] = useState(false);
   const ro = !can('ledger_edit') || (row && closed.has(+row.d.slice(0, 4)));
   const init = row || { d: today(), ...preset };
   const [dir, setDir] = useState(init.dir || '');
@@ -95,6 +99,10 @@ export function EntryModal({ row, onClose, preset = {} }) {
   const [topOn, setTopOn] = useState(() => (row ? companions.length > 0 : true));
   const preview = travelTopUp({ id: row?.id || 'new', d, dir, ana, cc, h: hh, [sideNow]: parseAmount(amt) || 0 }, lists, settings.travel);
   const ccs = ccOptions(lists, D), anas = anaOptions(lists, D);
+  const dd = sideNow === 'o' && !ro ? findDuplicates({ id: row?.id, req: row?.req, d, cc, ana, o: parseAmount(amt) || 0 }, { rows, reqs: requests, officeCc: lists.officeCc }) : { exact: [], soft: [] };
+  const mineRows = useMemo(() => (row ? [] : rows.filter((r) => (r.by === user.uid || (!r.by && isOwner)) && +r.o > 0 && !r.of && !r.req)), [rows, row]);
+  const combos = useMemo(() => frequentCombos(mineRows, { pins, today: today(), keyOf: (e) => e.dir + '|' + e.ana + '|' + norm(e.st || '') }), [mineRows, pins]);
+  const last = useMemo(() => mineRows.reduce((a, r) => (!a || (r.ts || 0) > (a.ts || 0) ? r : a), null), [mineRows]);
 
   const pickDir = (id) => {
     setDir(id); const nd = idx.dir[id]; setSide('');
@@ -104,7 +112,9 @@ export function EntryModal({ row, onClose, preset = {} }) {
     if (['clientDeposit', 'ownerDeposit', 'cashIn', 'cashOut'].includes(nd.kind)) setH(TREASURY);
     else if (nd.kind === 'lawyerCustody' && hh === TREASURY) setH('');
   };
-  const save = async () => {
+  const useCombo = (c) => { pickDir(c.dir); setAna(c.ana); setSt(c.st); setAmt(String(c.amt)); setSide('o'); if (c.h) setH(c.h); setAsk(false); };
+  const useLast = () => { pickDir(last.dir); setCc(last.cc); setAna(last.ana); setSt(last.st || ''); setAmt(String(+last.o)); setSide('o'); setH(last.h); setD(today()); setAsk(false); };
+  const save = async (sure = false) => {
     const v = parseAmount(amt);
     if (!D) return toast('اختار التوجيه'); if (!cc) return toast('اختار مركز التكلفة'); if (!ana) return toast('اختار البند');
     if (!(v > 0)) return toast('اكتب مبلغ صحيح'); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return toast('اختار التاريخ');
@@ -112,6 +122,7 @@ export function EntryModal({ row, onClose, preset = {} }) {
     if (D.kind === 'lawyerCustody' && (!hh || hh === TREASURY)) return toast('العهدة لازم تتصرف لمحامي، مش للخزنة');
     if ((D.kind === 'clientDeposit' || D.kind === 'ownerDeposit') && hh !== TREASURY) return toast('الإيداع لازم صاحب العهدة فيه يكون خزنة المكتب');
     if ((D.kind === 'case' || D.kind === 'expense') && !hh) return toast('اختار مين اللي صرف (صاحب العهدة)');
+    if (!sure && dd.exact.length) return setAsk(true);
     const nr = { id: row?.id || newId(), d, dir, ana, cc, st: st.trim(), h: hh, [sideNow]: v, by: row?.by || user.uid, ts: row?.ts || Date.now(), req: row?.req, seq: row?.seq, of: row?.of };
     const top = topOn ? travelTopUp(nr, lists, settings.travel) : null;
     const add = [nr, ...(top ? [{ ...top, id: companions[0]?.id || newId(), by: user.uid, ts: nr.ts + 1 }] : [])];
@@ -124,6 +135,7 @@ export function EntryModal({ row, onClose, preset = {} }) {
   return (
     <Modal title={row ? (ro ? 'تفاصيل الحركة' : 'تعديل حركة') : 'حركة جديدة'} onClose={onClose} wide>
       <fieldset disabled={ro} style={{ border: 0, padding: 0, margin: 0 }} class="form">
+        {!row && !ro && <Shortcuts combos={combos} idx={idx} onPick={useCombo} onPin={togglePin} last={last && { label: `${idx.ana[last.ana]?.name || ''} — ${idx.ent[last.cc]?.name || ''} — ${money(+last.o)}`, go: useLast }} />}
         <Field label="التوجيه">
           <div class="seg">{lists.dirs.filter((x) => !x.off || x.id === dir).map((x) => <button type="button" key={x.id} aria-pressed={dir === x.id} onClick={() => pickDir(x.id)}><span class="dot" style={{ background: x.color, marginInlineEnd: 6 }} />{x.name}</button>)}</div>
         </Field>
@@ -144,11 +156,14 @@ export function EntryModal({ row, onClose, preset = {} }) {
         <Field label="البيان"><input value={st} onInput={(e) => setSt(e.target.value)} placeholder="مثلًا: محكمة شمال القاهرة حضور جلسة" /></Field>
         {(preview || companions.length > 0) && <label class="row" style={{ gap: 8 }}><input type="checkbox" checked={topOn} onChange={(e) => setTopOn(e.target.checked)} style={{ width: 20, minHeight: 20, flex: 'none' }} />
           <span>{preview ? <>استكمال الانتقال للحد الأدنى: سطر {money(preview.o)} على نفس الموكل يتحمله {idx.hol[preview.h]?.name}</> : 'شيل استكمال الانتقال المرتبط بالحركة دي'}</span></label>}
+        {dd.exact.length > 0 && !ask && <div class="alert red"><Icon name="copy" /> فيه {dd.exact[0].kind === 'req' ? 'طلب قيد المراجعة' : 'حركة'} بنفس المبلغ لنفس الموكل ونفس البند في اليوم ده ({idx.hol[dd.exact[0].h]?.name || ''}).</div>}
+        {!dd.exact.length && dd.soft.length > 0 && <div class="alert">انتبه: فيه {toArDigits(dd.soft.length)} مصروف تاني بنفس البند لنفس الموكل في اليوم ده بمبلغ مختلف.</div>}
         {row?.of && <div class="mute" style={{ fontSize: 13 }}>الحركة دي استكمال انتقال تلقائي لحركة تانية.</div>}
       </fieldset>
       {row?.req && <div class="mute" style={{ marginTop: 8, fontSize: 13 }}>الحركة دي اترحّلت من طلب محامي.</div>}
       <div class="acts">
-        {!ro && <button class="btn pri" onClick={save}>حفظ</button>}
+        {ask && <DupBox dup={dd.exact[0] || {}} who="other" by={idx.hol[dd.exact[0]?.h]?.name} onYes={() => { setAsk(false); save(true); }} onNo={() => setAsk(false)} />}
+        {!ro && !ask && <button class="btn pri" onClick={() => save()}>حفظ</button>}
         {!ro && row && <SureButton onClick={del}>مسح الحركة</SureButton>}
         <button class="btn" onClick={onClose}>{ro ? 'إغلاق' : 'إلغاء'}</button>
       </div>

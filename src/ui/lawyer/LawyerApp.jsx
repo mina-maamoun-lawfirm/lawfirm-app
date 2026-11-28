@@ -4,6 +4,8 @@ import { useApp, Money, Icon, Tile, Combo, Field, Modal, run, toast, Empty, Sure
 import { fmtDate, parseAmount, today, timeAgo, toArDigits, money, ymLabel } from '../format.js';
 import { lawyerAnaOptions, lawyerDirFor } from '../../core/lists.js';
 import { statement } from '../../core/calc.js';
+import { frequentCombos, findDuplicates } from '../../core/habits.js';
+import { Shortcuts, DupBox, usePins } from '../Shortcuts.jsx';
 import { newId } from '../../data/db.js';
 import { notify, checkAndroidUpdate, openExternal, appVersion } from '../platform.js';
 import { APP_NAME } from '../Login.jsx';
@@ -55,19 +57,21 @@ export function LawyerApp() {
       </header>
       {upd && <div class="alert amber" style={{ margin: '12px 14px 0' }}><Icon name="download" />فيه نسخة جديدة ({upd.version}). <button class="lnk" onClick={() => openExternal(upd.url)}>نزّلها</button></div>}
       <div class="body">
-        {tab === 'new' && <NewExpense />}
+        {tab === 'new' && <NewExpense reqs={reqs} rows={rows} />}
         {tab === 'reqs' && <MyRequests reqs={reqs} onEdit={setEdit} />}
         {tab === 'stmt' && <MyStatement rows={rows} />}
         {tab === 'more' && <More bal={bal} />}
       </div>
       <nav class="tabbar"><div>{TABS.map(([k, l, ic, b]) => <button key={k} aria-current={tab === k} onClick={() => setTab(k)}><Icon name={ic} />{l}{b ? <span class="badge">{toArDigits(b)}</span> : null}</button>)}</div></nav>
-      {edit && <Modal title="تعديل الطلب" onClose={() => setEdit(null)}><NewExpense req={edit} onDone={() => setEdit(null)} /></Modal>}
+      {edit && <Modal title="تعديل الطلب" onClose={() => setEdit(null)}><NewExpense req={edit} reqs={reqs} rows={rows} onDone={() => setEdit(null)} /></Modal>}
     </div>
   );
 }
 
-function NewExpense({ req, onDone }) {
+function NewExpense({ req, onDone, reqs = [], rows = [] }) {
   const { db, me, user, lists, idx } = useApp();
+  const [pins, togglePin] = usePins('lf.pins.' + user.uid);
+  const [dup, setDup] = useState(null);
   const [cc, setCc] = useState(req?.cc || localStorage.getItem('lf.lastCc') || '');
   const [ana, setAna] = useState(req?.ana || '');
   const [st, setSt] = useState(req?.st || '');
@@ -77,12 +81,20 @@ function NewExpense({ req, onDone }) {
   const ccs = useMemo(() => [...lists.entities.filter((e) => e.type === 'office'), ...lists.entities.filter((e) => e.type !== 'office' && !e.off)].map((e) => e.type === 'office' ? { ...e, name: 'مصاريف المكتب' } : e), [lists]);
   const anas = useMemo(() => lawyerAnaOptions(lists, cc), [lists, cc]);
   useEffect(() => { if (ana && !anas.some((a) => a.id === ana)) setAna(''); }, [cc]);
-  const save = async (e) => {
+  const mine = useMemo(() => reqs.filter((r) => r.type === 'exp' && r.status !== 'rejected'), [reqs]);
+  const combos = useMemo(() => (req ? [] : frequentCombos(mine, { pins, today: today() })), [mine, pins, req]);
+  const last = useMemo(() => (req ? null : [...mine].sort((a, b) => (b.ts || 0) - (a.ts || 0))[0]), [mine, req]);
+  const allowed = (a) => !cc || anas.some((x) => x.id === a);
+  const useCombo = (c) => { if (!allowed(c.ana)) return toast('البند ده مش متاح للحساب اللي اخترته'); setAna(c.ana); setSt(c.st); setAmt(String(c.amt)); setDup(null); };
+  const useLast = () => { setCc(last.cc); setAna(last.ana); setSt(last.st || ''); setAmt(String(last.amt)); setD(today()); setDup(null); };
+  const save = async (e, sure = false) => {
     e?.preventDefault();
     const v = parseAmount(amt);
     if (!cc) return toast('اختار الموكل أو المكتب'); if (!ana) return toast('اختار نوع المصروف'); if (!(v > 0)) return toast('اكتب المبلغ');
     if (d > today()) return toast('التاريخ مينفعش يكون بعد النهارده');
     const dir = lawyerDirFor(lists, cc, ana); if (!dir) return toast('نوع المصروف ده مش متاح هنا');
+    if (!sure) { const x = findDuplicates({ id: req?.id, d, cc, ana, amt: v }, { rows: rows || [], reqs }).exact[0]; if (x) return setDup(x); }
+    setDup(null);
     setBusy(true);
     const ok = await run(() => db.saveRequest(req?.id || newId(), { uid: user.uid, h: me.h, type: 'exp', d, cc, ana, dir, st: st.trim(), amt: v, status: 'pending', ts: req?.ts }), req ? 'اتعدّل الطلب' : 'اتبعت للمراجعة');
     setBusy(false);
@@ -92,6 +104,7 @@ function NewExpense({ req, onDone }) {
     <form class="card form" onSubmit={save}>
       {!req && <h3><Icon name="receipt" />سجّل مصروف</h3>}
       {req?.status === 'rejected' && <div class="alert red">اترفض: {req.reason}</div>}
+      {!req && <Shortcuts combos={combos} idx={idx} allowed={allowed} onPick={useCombo} onPin={togglePin} last={last && { label: `${idx.ana[last.ana]?.name || ''} — ${idx.ent[last.cc]?.type === 'office' ? 'المكتب' : idx.ent[last.cc]?.name || ''} — ${money(last.amt)}`, go: useLast }} />}
       <Field label="على حساب"><Combo value={cc} onChange={setCc} options={ccs} placeholder="اكتب اسم الموكل أو اختار مصاريف المكتب" /></Field>
       <Field label="نوع المصروف">
         {cc ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(118px, 1fr))', gap: 8 }}>
@@ -101,7 +114,8 @@ function NewExpense({ req, onDone }) {
       <Field label="المبلغ"><input class="amt-in" value={amt} onInput={(e) => setAmt(e.target.value)} inputmode="decimal" placeholder="0" /></Field>
       <Field label="البيان" hint="مثلًا: محكمة شمال القاهرة حضور جلسة"><input value={st} onInput={(e) => setSt(e.target.value)} /></Field>
       <Field label="التاريخ"><input type="date" value={d} max={today()} onInput={(e) => setD(e.target.value)} /></Field>
-      <button class="btn pri" disabled={busy} style={{ minHeight: 48, fontSize: 16 }}>{busy ? 'لحظة…' : req ? 'ابعت التعديل' : 'ابعت للمراجعة'}</button>
+      {dup && <DupBox dup={dup} who="إنت" onYes={() => save(null, true)} onNo={() => setDup(null)} />}
+      {!dup && <button class="btn pri" disabled={busy} style={{ minHeight: 48, fontSize: 16 }}>{busy ? 'لحظة…' : req ? 'ابعت التعديل' : 'ابعت للمراجعة'}</button>}
     </form>
   );
 }
