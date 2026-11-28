@@ -2,6 +2,7 @@ import { h } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useApp, Icon, useLocal, toast } from '../kit.jsx';
 import { allBalances, treasuryCheck, holderAlerts, feeAlerts, TREASURY } from '../../core/calc.js';
+import { billAlerts } from '../../core/recurring.js';
 import { today, toArDigits } from '../format.js';
 import { notify, isElectron, isAndroid } from '../platform.js';
 import { AdminMobile } from './AdminMobile.jsx';
@@ -13,6 +14,8 @@ import { Clients } from './Clients.jsx';
 import { Fees } from './Fees.jsx';
 import { Reports } from './Reports.jsx';
 import { Books } from './Books.jsx';
+import { Bills } from './Bills.jsx';
+import { Profit } from './Profit.jsx';
 import { Settings } from './Settings.jsx';
 import { runDailyBackup } from './backup.js';
 import { APP_NAME } from '../Login.jsx';
@@ -24,6 +27,7 @@ export function AdminApp() {
   const { db, can, isOwner, lists, settings, me, auth } = app;
   const [rows, setRows] = useState(null);
   const [requests, setRequests] = useState([]);
+  const [bills, setBills] = useState([]);
   const [fees, setFees] = useState([]);
   const [users, setUsers] = useState([]);
   const [phones, setPhones] = useState({});
@@ -37,6 +41,7 @@ export function AdminApp() {
     if (seeLedger) offs.push(db.watchLedger(setRows, (e) => toast('مش قادر أقرا الحركات: ' + e.message)));
     if (can('approve') || can('custody')) offs.push(db.watchRequests(setRequests, () => {}));
     if (can('fees')) offs.push(db.watchFees(setFees, () => {}));
+    if (can('ledger_view')) offs.push(db.watchBills(setBills, () => {}));
     if (can('users')) offs.push(db.watchUsers(setUsers, () => {}));
     if (seeLedger) offs.push(db.watchPhones(setPhones, () => {}));
     return () => offs.forEach((f) => f && f());
@@ -68,8 +73,23 @@ export function AdminApp() {
     const holders = holderAlerts(rows, lists.holders.filter((x) => x.id !== TREASURY && !x.off).map((x) => x.id), { low: al.low ?? 500, staleDays: al.staleDays ?? 5, today: t });
     const caseDirs = new Set(lists.dirs.filter((d) => d.kind === 'case').map((d) => d.id));
     const fa = feeAlerts(fees, rows, (d) => caseDirs.has(d), { today: t, days: al.feeDays ?? 3 });
-    return { b, check, holders, kinds, caseDirs, feeAlerts: fa };
-  }, [rows, lists, fees, settings.alerts, officeCc]);
+    const ba = billAlerts(bills, t, al.feeDays ?? 3);
+    return { b, check, holders, kinds, caseDirs, feeAlerts: fa, billAlerts: ba };
+  }, [rows, lists, fees, bills, settings.alerts, officeCc]);
+
+  // once a day: system notification for due / overdue bills and fee instalments
+  useEffect(() => {
+    if (!calc) return;
+    const key = 'lf.dueNotified.' + today();
+    let done; try { done = JSON.parse(localStorage.getItem(key) || '[]'); } catch { done = []; }
+    const items = [
+      ...calc.billAlerts.map((a) => ['b' + a.bill.id + a.ym, `${a.bill.name} (${a.label})`]),
+      ...calc.feeAlerts.map((a) => ['f' + a.fee.id + a.inst.d, `${a.fee.type === 'sub' ? 'اشتراك' : 'قسط'} ${lists.entities.find((e) => e.id === a.fee.cc)?.name || ''} ${a.inst.amt}`]),
+    ].filter(([k]) => !done.includes(k));
+    if (!items.length) return;
+    notify(items.length === 1 ? 'مستحق قرّب أو اتأخر' : `${items.length} مستحقات قرّبت أو اتأخرت`, items.map((x) => x[1]).join('\n'));
+    try { localStorage.setItem(key, JSON.stringify([...done, ...items.map((x) => x[0])])); } catch { /* ignore */ }
+  }, [calc]);
 
   // daily Excel backup (desktop only, people who can see the ledger)
   useEffect(() => {
@@ -77,7 +97,7 @@ export function AdminApp() {
   }, [!!rows]);
 
   const pend = requests.filter((r) => r.status === 'pending');
-  const ctx = { ...app, rows: rows || [], loaded: !!rows, requests, fees, users, phones, calc, closed, setPage };
+  const ctx = { ...app, rows: rows || [], loaded: !!rows, requests, fees, bills, users, phones, calc, closed, setPage };
   AdminCtx.current = ctx;
 
   const NAV = [
@@ -87,12 +107,14 @@ export function AdminApp() {
     ['holders', 'المحامين والعهد', 'users', can('ledger_view') || can('custody')],
     ['clients', 'الموكلين', 'briefcase', can('ledger_view')],
     ['fees', 'الأتعاب', 'hand-coins', can('fees'), calc?.feeAlerts.length || 0],
+    ['bills', 'الثابت الشهري', 'calendar-sync', can('ledger_view'), calc?.billAlerts.length || 0],
     ['reports', 'التقارير', 'chart-column', can('ledger_view')],
+    ['profit', 'ربحية الموكلين', 'trending-up', isOwner || (can('profit') && can('ledger_view') && can('fees'))],
     ['books', 'دفاتري', 'wallet', isOwner],
     ['settings', 'الإعدادات', 'settings', can('settings') || can('users') || can('close_year') || isOwner],
   ].filter((x) => x[3]);
   const cur = NAV.find((x) => x[0] === page) ? page : 'dash';
-  const P = { dash: Dashboard, req: Requests, ledger: Ledger, holders: Holders, clients: Clients, fees: Fees, reports: Reports, books: Books, settings: Settings }[cur];
+  const P = { dash: Dashboard, req: Requests, ledger: Ledger, holders: Holders, clients: Clients, fees: Fees, reports: Reports, profit: Profit, bills: Bills, books: Books, settings: Settings }[cur];
   const logo = settings.office?.logo;
   if (isAndroid || (!isElectron && matchMedia('(max-width: 700px)').matches)) return <AdminProvider value={ctx}><AdminMobile pendCount={pend.length} /></AdminProvider>;
 

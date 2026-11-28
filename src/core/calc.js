@@ -1,3 +1,4 @@
+import { subPeriods } from './recurring.js';
 // Pure accounting logic — mirrors the formulas of new_app_v28.xlsm.
 // Row shape: {id, d:'YYYY-MM-DD', dir, ana, cc, st, h, o (تسوية العهدة / منصرف), i (العهدة المسلمة / وارد), by, req, ts}
 // dir/ana/cc are ids from lists; h is a holder id, where TREASURY means the office treasury
@@ -130,7 +131,17 @@ export function holderAlerts(rows, holders, { low = 500, staleDays = 5, today })
 }
 
 /** Fees (sheet: الأتعاب). fee: {cc, type:'net'|'deduct', amt, from, to, pays:[{amt}], inst:[{d,amt}]} */
-export function feeStatus(fee, rows, dirIsCase, allFees = []) {
+export function feeStatus(fee, rows, dirIsCase, allFees = [], today = new Date().toISOString().slice(0, 10)) {
+  if (fee.type === 'sub') {
+    const per = subPeriods(fee, today);
+    const due = r2(per.filter((p) => p.d <= today).reduce((a, p) => a + p.amt, 0));
+    const paid = r2((fee.pays || []).reduce((a, p) => a + n(p.amt), 0));
+    const rem = r2(due - paid);
+    let cum = 0;
+    const inst = per.map((x) => { cum += x.amt; return { ...x, covered: paid >= cum - 0.004 }; });
+    const status = fee.end && fee.end < today.slice(0, 7) && rem <= 0 ? 'انتهى الاشتراك' : rem > 0 ? 'عليه مستحقات' : rem < 0 ? 'مدفوع مقدم' : 'منتظم';
+    return { ded: 0, due, paid, rem, status, inst };
+  }
   const from = fee.from || '0000-01-01', to = fee.to || '9999-12-31';
   let ded = 0;
   if (fee.type === 'deduct')
@@ -150,7 +161,7 @@ export function feeStatus(fee, rows, dirIsCase, allFees = []) {
 export function feeAlerts(fees, rows, dirIsCase, { today, days = 3 }) {
   const t = Date.parse(today), out = [];
   for (const f of fees) {
-    const s = feeStatus(f, rows, dirIsCase, fees);
+    const s = feeStatus(f, rows, dirIsCase, fees, today);
     for (const x of s.inst) {
       if (x.covered || !x.d) continue;
       const left = Math.round((Date.parse(x.d) - t) / 864e5);

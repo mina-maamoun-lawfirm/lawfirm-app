@@ -21,6 +21,9 @@ const sKey = (h, d) => `${h}_${d.slice(0, 4)}`;
 const ROW_KEYS = ['id', 'd', 'dir', 'ana', 'cc', 'st', 'h', 'o', 'i', 'by', 'req', 'ts', 'seq', 'of'];
 export const cleanRow = (r) => { const o = {}; for (const k of ROW_KEYS) if (r[k] !== undefined && r[k] !== '' && r[k] !== null && !(k === 'o' || k === 'i') ) o[k] = r[k]; if (+r.o) o.o = Math.round(+r.o * 100) / 100; if (+r.i) o.i = Math.round(+r.i * 100) / 100; return o; };
 
+// extra collections included in full backups / restore
+export const EXTRA = ['bills'];
+
 export function createDb(F, fs) {
   const d = (...p) => F.doc(fs, ...p);
   const c = (...p) => F.collection(fs, ...p);
@@ -151,6 +154,12 @@ export function createDb(F, fs) {
     watchAudit: (cb, err) => F.onSnapshot(F.query(c('audit'), F.orderBy('at', 'desc'), F.limit(300)), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
     markAuditRestored: async () => {}, // audit entries are immutable by rule
 
+    // ---------- recurring office bills (الثابت الشهري)
+    watchBills: (cb, err) => F.onSnapshot(c('bills'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    saveBill: (b) => { const { id, paid, ...rest } = b; return F.setDoc(d('bills', id || newId()), JSON.parse(JSON.stringify(id ? rest : { ...rest, paid: paid || {} })), { merge: true }); },
+    deleteBill: (id) => F.deleteDoc(d('bills', id)),
+    markBill: (bill, ym, val) => { const paid = { ...(bill.paid || {}) }; if (val === null) delete paid[ym]; else paid[ym] = val; return F.updateDoc(d('bills', bill.id), { paid }); },
+
     // ---------- bulk import (first run / re-import). Overwrites ledger, statements, lists and fees.
     async importAll({ lists, rows, fees, alerts }, onProgress = () => {}) {
       const months = {}, stmts = {};
@@ -181,6 +190,7 @@ export function createDb(F, fs) {
       const out = { app: 'MINA MAAMOUN LAWFIRM', format: 1, at: new Date().toISOString(),
         config: { lists: await get('config', 'lists'), settings: await get('config', 'settings'), phones: await get('config', 'phones') },
         login: await get('public', 'login'), users: await all('users'), ledger: await all('ledger'), requests: await all('requests'), fees: await all('fees') };
+      for (const name of EXTRA) out[name] = await all(name);
       if (withPersonal) {
         out.pbooks = {};
         for (const b of await all('pbooks')) {
@@ -195,7 +205,7 @@ export function createDb(F, fs) {
       const strip = ({ id, ...rest }) => rest;
       const wipe = async (...p) => { const s = await F.getDocs(c(...p)); let b = F.writeBatch(fs), n = 0; for (const x of s.docs) { b.delete(x.ref); if (++n % 400 === 0) { await b.commit(); b = F.writeBatch(fs); } } await b.commit(); };
       onProgress('بيمسح البيانات الحالية…');
-      for (const name of ['ledger', 'lstmt', 'fees', 'requests']) await wipe(name);
+      for (const name of ['ledger', 'lstmt', 'fees', 'requests', ...EXTRA.filter((x) => Array.isArray(bk[x]))]) await wipe(name);
       onProgress('بيكتب القوايم والإعدادات…');
       if (bk.config?.lists) await F.setDoc(d('config', 'lists'), bk.config.lists);
       if (bk.config?.settings) await F.setDoc(d('config', 'settings'), bk.config.settings);
@@ -209,6 +219,7 @@ export function createDb(F, fs) {
       for (const k in stm) { const [h, y] = k.split('_'); await put(d('lstmt', k), { h, year: +y, rows: stm[k] }); }
       for (const f of bk.fees || []) await put(d('fees', f.id), strip(f));
       for (const r of bk.requests || []) await put(d('requests', r.id), strip(r));
+      for (const name of EXTRA) for (const x of bk[name] || []) await put(d(name, x.id), strip(x));
       for (const u of bk.users || []) if (u.role !== 'owner') await put(d('users', u.id), strip(u));
       if (bk.pbooks) for (const id in bk.pbooks) {
         const pb = bk.pbooks[id];

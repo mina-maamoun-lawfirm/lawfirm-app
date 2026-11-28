@@ -79,7 +79,7 @@ export function Ledger() {
 }
 
 /** Full entry form with the coding rules (التوجيه → مركز التكلفة / التحليلى). */
-export function EntryModal({ row, onClose, preset = {} }) {
+export function EntryModal({ row, onClose, preset = {}, onSaved, title }) {
   const { lists, idx, db, user, can, calc, closed, rows, settings, requests, isOwner } = useAdmin();
   const [pins, togglePin] = usePins('lf.apins.' + user.uid);
   const [ask, setAsk] = useState(false);
@@ -93,7 +93,7 @@ export function EntryModal({ row, onClose, preset = {} }) {
   const [d, setD] = useState(init.d);
   const [st, setSt] = useState(init.st || '');
   const [side, setSide] = useState(row ? (+row.i ? 'i' : 'o') : '');
-  const [amt, setAmt] = useState(row ? String(+row.o || +row.i) : '');
+  const [amt, setAmt] = useState(row ? String(+row.o || +row.i) : preset.o ? String(preset.o) : '');
   const sideNow = side || D?.side || KIND_SIDE[D?.kind] || 'o';
   const companions = row ? rows.filter((r) => r.of === row.id) : [];
   const [topOn, setTopOn] = useState(() => (row ? companions.length > 0 : true));
@@ -127,15 +127,15 @@ export function EntryModal({ row, onClose, preset = {} }) {
     const top = topOn ? travelTopUp(nr, lists, settings.travel) : null;
     const add = [nr, ...(top ? [{ ...top, id: companions[0]?.id || newId(), by: user.uid, ts: nr.ts + 1 }] : [])];
     const ok = await run(() => db.applyRows({ del: row ? [row, ...companions] : [], add }), row ? 'اتعدّلت' : top ? `اتسجّلت ومعاها استكمال انتقال ${money(top.o)}` : 'اتسجّلت');
-    if (ok) onClose();
+    if (ok) { if (onSaved) await onSaved(nr); onClose(); }
   };
   const del = async () => { if (await run(() => db.applyRows({ del: [row, ...companions] }), companions.length ? 'اتمسحت هي واستكمال الانتقال بتاعها' : 'اتمسحت')) onClose(); };
   const holders = lists.holders.filter((x) => !x.off || x.id === hh);
 
   return (
-    <Modal title={row ? (ro ? 'تفاصيل الحركة' : 'تعديل حركة') : 'حركة جديدة'} onClose={onClose} wide>
+    <Modal title={title || (row ? (ro ? 'تفاصيل الحركة' : 'تعديل حركة') : 'حركة جديدة')} onClose={onClose} wide>
       <fieldset disabled={ro} style={{ border: 0, padding: 0, margin: 0 }} class="form">
-        {!row && !ro && <Shortcuts combos={combos} idx={idx} onPick={useCombo} onPin={togglePin} last={last && { label: `${idx.ana[last.ana]?.name || ''} — ${idx.ent[last.cc]?.name || ''} — ${money(+last.o)}`, go: useLast }} />}
+        {!row && !ro && !onSaved && <Shortcuts combos={combos} idx={idx} onPick={useCombo} onPin={togglePin} last={last && { label: `${idx.ana[last.ana]?.name || ''} — ${idx.ent[last.cc]?.name || ''} — ${money(+last.o)}`, go: useLast }} />}
         <Field label="التوجيه">
           <div class="seg">{lists.dirs.filter((x) => !x.off || x.id === dir).map((x) => <button type="button" key={x.id} aria-pressed={dir === x.id} onClick={() => pickDir(x.id)}><span class="dot" style={{ background: x.color, marginInlineEnd: 6 }} />{x.name}</button>)}</div>
         </Field>

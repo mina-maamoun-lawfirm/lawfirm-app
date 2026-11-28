@@ -7,6 +7,7 @@ export const num = (v) => nf.format(+v || 0);
 const ad = '٠١٢٣٤٥٦٧٨٩';
 export const toArDigits = (s) => String(s).replace(/\d/g, (d) => ad[d]);
 /** parse user input that may contain Arabic digits / separators */
+export const toEnDigits = (s) => String(s ?? '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
 export const parseAmount = (s) => {
   const t = String(s ?? '').replace(/[٠-٩]/g, (d) => ad.indexOf(d)).replace(/[٬,\s]/g, '').replace('٫', '.');
   const v = parseFloat(t);

@@ -77,8 +77,9 @@ function MobileHome({ go }) {
           {!calc.check.ok && <div class="alert red"><Icon name="triangle-exclamation-point" />فحص الخزنة: {calc.check.diff ? `فرق ${money(calc.check.diff)}` : ''} {calc.check.bad.length ? `${toArDigits(calc.check.bad.length)} حركة فيها خطأ` : ''}</div>}
           {lowH.map((x) => <div class="alert amber" key={'l' + x.h}><Icon name="battery-low" /><span>عهدة <b>{idx.hol[x.h]?.name}</b> قربت تخلص: <Money v={x.bal} /></span></div>)}
           {staleH.map((x) => <div class="alert amber" key={'s' + x.h}><Icon name="clock" /><span><b>{idx.hol[x.h]?.name}</b> معاه <Money v={x.bal} /> ومسوّاش من {toArDigits(x.days)} يوم</span></div>)}
-          {calc.feeAlerts.map((f, i) => <div class={'alert ' + (f.overdue ? 'red' : 'amber')} key={'f' + i}><Icon name="hand-coins" /><span>قسط {money(f.inst.amt)} — {idx.ent[f.fee.cc]?.name} {f.overdue ? `متأخر ${toArDigits(-f.left)} يوم` : f.left === 0 ? 'النهارده' : `بعد ${toArDigits(f.left)} يوم`}</span></div>)}
-          {calc.check.ok && !lowH.length && !staleH.length && !calc.feeAlerts.length && <div class="alert green"><Icon name="circle-check" />مفيش تنبيهات</div>}
+          {calc.feeAlerts.map((f, i) => <div class={'alert ' + (f.overdue ? 'red' : 'amber')} key={'f' + i}><Icon name="hand-coins" /><span>{f.fee.type === 'sub' ? 'اشتراك' : 'قسط'} {money(f.inst.amt)} — {idx.ent[f.fee.cc]?.name} {f.overdue ? `متأخر ${toArDigits(-f.left)} يوم` : f.left === 0 ? 'النهارده' : `بعد ${toArDigits(f.left)} يوم`}</span></div>)}
+          {(calc.billAlerts || []).map((a) => <div class={'alert ' + (a.overdue ? 'red' : 'amber')} key={'b' + a.bill.id + a.ym}><Icon name="calendar-sync" /><span>{a.bill.name} ({toArDigits(a.label)}) {a.overdue ? `متأخر ${toArDigits(-a.left)} يوم` : a.left === 0 ? 'النهارده' : `بعد ${toArDigits(a.left)} يوم`}</span></div>)}
+          {calc.check.ok && !lowH.length && !staleH.length && !calc.feeAlerts.length && !(calc.billAlerts || []).length && <div class="alert green"><Icon name="circle-check" />مفيش تنبيهات</div>}
         </div>
       </section>
       <section class="card" style={{ padding: 0 }}>

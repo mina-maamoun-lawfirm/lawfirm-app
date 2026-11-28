@@ -23,6 +23,7 @@ export const PERMS = {
   settings: 'الإعدادات والقوايم',
   users: 'المستخدمين والصلاحيات',
   close_year: 'قفل السنة',
+  profit: 'يشوف ربحية الموكلين',
 };
 export const ROLES = {
   partner: { name: 'شريك', perms: Object.keys(PERMS) },
