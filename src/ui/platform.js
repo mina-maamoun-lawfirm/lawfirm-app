@@ -44,7 +44,7 @@ export const backupApi = E ? {
   folders: () => E.backupFolders(),
   setFolders: (f) => E.setBackupFolders(f),
   pick: () => E.pickFolder(),
-  write: (name, data) => E.writeBackup({ name, data: new Uint8Array(data) }),
+  write: (name, data) => E.writeBackup({ name, data: data instanceof Uint8Array ? data : new Uint8Array(data) }),
   lastRun: () => E.lastBackup(),
 } : null;
 

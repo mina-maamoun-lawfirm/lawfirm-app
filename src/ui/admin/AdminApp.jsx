@@ -30,6 +30,7 @@ export function AdminApp() {
   const [page, setPage] = useLocal('page', 'dash');
   const seenReq = useRef(null);
 
+  db.setActor({ uid: app.user.uid, name: me?.name || '' });
   const seeLedger = can('ledger_view') || can('approve') || can('custody') || can('fees');
   useEffect(() => {
     const offs = [];
@@ -72,7 +73,7 @@ export function AdminApp() {
 
   // daily Excel backup (desktop only, people who can see the ledger)
   useEffect(() => {
-    if (isElectron && rows && can('ledger_view')) runDailyBackup({ rows, lists, fees, settings, phones }).catch((e) => console.warn('backup', e));
+    if (isElectron && rows && can('ledger_view')) runDailyBackup({ rows, lists, fees, settings, phones, db, isOwner }).catch((e) => console.warn('backup', e));
   }, [!!rows]);
 
   const pend = requests.filter((r) => r.status === 'pending');

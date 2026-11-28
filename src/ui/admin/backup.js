@@ -19,10 +19,17 @@ export function fullWorkbook({ rows, lists, fees = [], phones = {} }) {
   return XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
 }
 
+/** Full JSON backup (everything, personal books too for the owner) — the file "استرجاع" reads. */
+export async function fullJson(db, isOwner) {
+  const bk = await db.backupAll({ withPersonal: !!isOwner });
+  return new TextEncoder().encode(JSON.stringify(bk));
+}
+
 export async function runDailyBackup(data, force = false) {
   if (!backupApi) return null;
   const last = await backupApi.lastRun();
   if (!force && last === today()) return null;
-  const buf = fullWorkbook(data);
-  return backupApi.write(`نسخة حسابات المكتب ${today()}.xlsx`, buf);
+  const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ').replace(':', '-');
+  if (data.db) { try { await backupApi.write(`نسخة كاملة ${stamp}.json`, (await fullJson(data.db, data.isOwner)).buffer); } catch (e) { console.warn('json backup', e); } }
+  return backupApi.write(`نسخة حسابات المكتب ${today()}.xlsx`, fullWorkbook(data));
 }

@@ -74,7 +74,7 @@ function MobileHome({ go }) {
       <section class="card">
         <h3><Icon name="bell" />التنبيهات</h3>
         <div class="list">
-          {!calc.check.ok && <div class="alert red"><Icon name="triangle-alert" />فحص الخزنة: {calc.check.diff ? `فرق ${money(calc.check.diff)}` : ''} {calc.check.bad.length ? `${toArDigits(calc.check.bad.length)} حركة فيها خطأ` : ''}</div>}
+          {!calc.check.ok && <div class="alert red"><Icon name="triangle-exclamation-point" />فحص الخزنة: {calc.check.diff ? `فرق ${money(calc.check.diff)}` : ''} {calc.check.bad.length ? `${toArDigits(calc.check.bad.length)} حركة فيها خطأ` : ''}</div>}
           {lowH.map((x) => <div class="alert amber" key={'l' + x.h}><Icon name="battery-low" /><span>عهدة <b>{idx.hol[x.h]?.name}</b> قربت تخلص: <Money v={x.bal} /></span></div>)}
           {staleH.map((x) => <div class="alert amber" key={'s' + x.h}><Icon name="clock" /><span><b>{idx.hol[x.h]?.name}</b> معاه <Money v={x.bal} /> ومسوّاش من {toArDigits(x.days)} يوم</span></div>)}
           {calc.feeAlerts.map((f, i) => <div class={'alert ' + (f.overdue ? 'red' : 'amber')} key={'f' + i}><Icon name="hand-coins" /><span>قسط {money(f.inst.amt)} — {idx.ent[f.fee.cc]?.name} {f.overdue ? `متأخر ${toArDigits(-f.left)} يوم` : f.left === 0 ? 'النهارده' : `بعد ${toArDigits(f.left)} يوم`}</span></div>)}

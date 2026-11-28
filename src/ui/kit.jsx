@@ -8,13 +8,14 @@ export const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
 
 const pascal = (s) => String(s || 'circle').split('-').map((p) => p[0]?.toUpperCase() + p.slice(1)).join('');
+const ALIAS = { history: 'rotate-ccw-clock', 'alert-triangle': 'triangle-exclamation-point', 'triangle-alert': 'triangle-exclamation-point' };
 export function Icon({ name, size = 18, ...p }) {
-  const C = icons[pascal(name)] || icons.Circle;
+  const C = icons[pascal(ALIAS[name] || name)] || icons.Circle;
   return <C size={size} {...p} />;
 }
 export const ICON_CHOICES = ['car', 'bus', 'train-front', 'fuel', 'landmark', 'scale', 'gavel', 'printer', 'copy', 'hand-coins', 'stamp', 'mail', 'phone', 'wifi', 'zap',
   'building', 'home', 'armchair', 'monitor', 'mouse', 'laptop', 'wallet', 'banknote', 'coins', 'receipt', 'gift', 'coffee', 'utensils', 'shopping-cart',
-  'shopping-bag', 'wrench', 'hammer', 'droplet', 'paperclip', 'file-text', 'folder', 'briefcase', 'badge-check', 'history', 'vault', 'shapes', 'circle', 'heart-pulse',
+  'shopping-bag', 'wrench', 'hammer', 'droplet', 'paperclip', 'file-text', 'folder', 'briefcase', 'badge-check', 'rotate-ccw-clock', 'vault', 'shapes', 'circle', 'heart-pulse',
   'graduation-cap', 'plane', 'shirt', 'baby', 'tv', 'book', 'calendar', 'users', 'user', 'shield', 'key', 'truck', 'package', 'sparkles', 'star', 'flag'];
 
 /** Coloured icon tile for an analytic item / direction. */

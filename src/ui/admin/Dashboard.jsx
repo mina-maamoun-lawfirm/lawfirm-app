@@ -44,7 +44,7 @@ export function Dashboard() {
           <section class="card">
             <h3><Icon name="bell" />التنبيهات</h3>
             <div class="list">
-              {!calc.check.ok && <div class="alert red"><Icon name="triangle-alert" />{calc.check.diff ? `فرق في الخزنة: ${money(calc.check.diff)}` : ''}{calc.check.bad.length ? ` ${toArDigits(calc.check.bad.length)} حركة فيها خطأ في صاحب العهدة أو مركز التكلفة` : ''}</div>}
+              {!calc.check.ok && <div class="alert red"><Icon name="triangle-exclamation-point" />{calc.check.diff ? `فرق في الخزنة: ${money(calc.check.diff)}` : ''}{calc.check.bad.length ? ` ${toArDigits(calc.check.bad.length)} حركة فيها خطأ في صاحب العهدة أو مركز التكلفة` : ''}</div>}
               {lowH.map((x) => <div class="alert amber" key={'l' + x.h}><Icon name="battery-low" /><span>عهدة <b>{idx.hol[x.h]?.name}</b> قربت تخلص: باقي <Money v={x.bal} /></span></div>)}
               {staleH.map((x) => <div class="alert amber" key={'s' + x.h}><Icon name="clock" /><span><b>{idx.hol[x.h]?.name}</b> معاه عهدة <Money v={x.bal} /> ومسوّاش من {toArDigits(x.days)} يوم</span></div>)}
               {calc.feeAlerts.map((f, i) => <div class={'alert ' + (f.overdue ? 'red' : 'amber')} key={'f' + i} style={{ cursor: 'pointer' }} onClick={() => setPage('fees')}><Icon name="hand-coins" /><span>قسط أتعاب <b>{idx.ent[f.fee.cc]?.name}</b> ({f.fee.case}) {money(f.inst.amt)} — {f.overdue ? `متأخر ${toArDigits(-f.left)} يوم` : f.left === 0 ? 'النهارده' : `بعد ${toArDigits(f.left)} يوم`}</span></div>)}

@@ -109,7 +109,7 @@ function AddClient({ onClose }) {
     const n = name.trim(); if (!n) return toast('اكتب الاسم');
     if (lists.entities.some((e) => loose(e.name) === loose(n))) return toast('الاسم ده موجود قبل كده');
     const id = 'e' + Date.now().toString(36);
-    const ok = await run(() => db.saveLists({ ...lists, entities: [...lists.entities, { id, name: n, type }] }));
+    const ok = await run(() => db.updateLists((cur) => ({ ...cur, entities: [...(cur.entities || []), { id, name: n, type }] })));
     if (ok && phone.trim()) await run(() => db.savePhones({ ...phones, [id]: phone.trim() }));
     if (ok) { toast('اتضاف'); onClose(); }
   };

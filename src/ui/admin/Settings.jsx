@@ -4,10 +4,10 @@ import { useAdmin, Top } from './AdminApp.jsx';
 import { Money, Modal, Field, Combo, Icon, Empty, run, toast, SureButton, Tile, ICON_CHOICES, useLocal } from '../kit.jsx';
 import { DIR_KINDS, SCOPES, ENT_TYPES, KIND_SIDE, loose } from '../../core/lists.js';
 import { allBalances, TREASURY } from '../../core/calc.js';
-import { parseAmount, toArDigits, today, fmtDate } from '../format.js';
+import { parseAmount, toArDigits, today, fmtDate, money } from '../format.js';
 import { THEME_COLORS, setMode } from '../theme.js';
 import { backupApi, isElectron, updater, appVersion } from '../platform.js';
-import { fullWorkbook, runDailyBackup } from './backup.js';
+import { fullWorkbook, runDailyBackup, fullJson } from './backup.js';
 import { saveFile } from '../platform.js';
 import { sheetFromAoA, saveWorkbook } from './common.jsx';
 import { LAWYER_MAIL_DOMAIN } from '../../data/firebaseConfig.js';
@@ -39,13 +39,14 @@ export function Settings() {
     ['lists', 'القوايم والتكويد', can('settings')],
     ['users', 'المستخدمين والصلاحيات', can('users')],
     ['data', 'البيانات والسنة', can('settings') || can('close_year') || isOwner],
+    ['audit', 'السجل وسلة المهملات', isOwner || can('ledger_edit') || can('settings')],
   ].filter((t) => t[2]);
   const [tab, setTab] = useLocal('setTab', 'office');
   const cur = tabs.find((t) => t[0] === tab) ? tab : tabs[0]?.[0];
   return (
     <>
       <Top title="الإعدادات"><div class="seg">{tabs.map(([k, l]) => <button key={k} aria-pressed={cur === k} onClick={() => setTab(k)}>{l}</button>)}</div></Top>
-      <div class="page">{cur === 'office' ? <Office /> : cur === 'lists' ? <Lists /> : cur === 'users' ? <Users /> : <Data />}</div>
+      <div class="page">{cur === 'office' ? <Office /> : cur === 'lists' ? <Lists /> : cur === 'users' ? <Users /> : cur === 'audit' ? <Audit /> : <Data />}</div>
     </>
   );
 }
@@ -56,6 +57,7 @@ function Office() {
   const [o, setO] = useState(() => ({ name: 'مكتب مينا للاستشارات القانونية', owner: 'الأستاذ مينا مأمون جرجس', title: 'المحامي بالاستئناف العالي ومجلس الدولة', address: '54 شارع عمار بن ياسر، مصر الجديدة', phone: '', ...(settings.office || {}) }));
   const [th, setTh] = useState(() => ({ primary: '#00463c', ink: '#e6f5c8', ...(settings.theme || {}) }));
   const [al, setAl] = useState(() => ({ low: 500, staleDays: 5, feeDays: 3, ...(settings.alerts || {}) }));
+  const [lockMin, setLockMin] = useState(String(settings.security?.lockMinutes ?? 15));
   const [mode, setM] = useState(localStorage.getItem('lf.mode') || 'auto');
   const set = (k) => (e) => setO({ ...o, [k]: e.target.value });
   const logo = (e) => {
@@ -68,7 +70,8 @@ function Office() {
   };
   const save = async () => {
     const alerts = { low: parseAmount(al.low) || 0, staleDays: parseInt(al.staleDays) || 0, feeDays: parseInt(al.feeDays) || 0 };
-    if (await run(() => db.saveSettings({ office: o, theme: th, alerts }), 'اتحفظ')) await run(() => db.saveLogin({ brand: { name: o.name, logo: o.logo || '' } }));
+    const lm = parseInt(lockMin); const security = { lockMinutes: Number.isFinite(lm) && lm >= 0 ? lm : 15 };
+    if (await run(() => db.saveSettings({ office: o, theme: th, alerts, security }), 'اتحفظ')) await run(() => db.saveLogin({ brand: { name: o.name, logo: o.logo || '' } }));
   };
   return (
     <>
@@ -100,6 +103,10 @@ function Office() {
           <Field label="تنبيه قسط الأتعاب قبلها بكام يوم"><input value={al.feeDays} onInput={(e) => setAl({ ...al, feeDays: e.target.value })} inputmode="numeric" /></Field>
         </div>
       </section>
+      <section class="card form">
+        <h3><Icon name="lock" />القفل التلقائي</h3>
+        <Field label="اقفل البرنامج بعد كام دقيقة من غير استخدام" hint="بيطلب الرقم السري اللي كل واحد اختاره على جهازه (المدير والمحامين). اكتب 0 علشان تلغي القفل."><input value={lockMin} onInput={(e) => setLockMin(e.target.value)} inputmode="numeric" style={{ maxWidth: 160 }} /></Field>
+      </section>
       <div><button class="btn pri" onClick={save}>حفظ الإعدادات</button></div>
     </>
   );
@@ -122,7 +129,7 @@ function Lists() {
       const names = L[k].map((x) => loose(x.name)); if (names.some((n) => !n)) return toast('فيه عنصر من غير اسم');
       if (new Set(names).size !== names.length) return toast('فيه اسمين مكررين في نفس القايمة');
     }
-    if (await run(() => db.saveLists(L), 'اتحفظت القوايم')) setDirty(false);
+    if (await run(() => db.saveLists(L, L.rev || 0), 'اتحفظت القوايم')) setDirty(false);
   };
   const UseTag = ({ n }) => (n ? <span class="tag">{toArDigits(n)} حركة</span> : null);
   const DelBtn = ({ k, i, n }) => (n ? <button class="btn sm" onClick={() => upd(k, i, { off: !L[k][i].off })}>{L[k][i].off ? 'تفعيل' : 'إيقاف'}</button> : <button class="btn sm bad" onClick={() => remove(k, i)}>مسح</button>);
@@ -276,7 +283,7 @@ function NewLawyer({ onClose, onCreate }) {
     if (h_) return onCreate(h_);
     const n = newName.trim(); if (!n) return toast('اختار المحامي أو اكتب اسم جديد');
     const id = 'h' + Date.now().toString(36);
-    if (await run(() => db.saveLists({ ...lists, holders: [...lists.holders, { id, name: n, color: PALETTE[(lists.holders.length * 3) % PALETTE.length] }] }))) setTimeout(() => onCreate(id), 400);
+    if (await run(() => db.updateLists((cur) => ({ ...cur, holders: [...(cur.holders || []), { id, name: n, color: PALETTE[((cur.holders || []).length * 3) % PALETTE.length] }] })))) setTimeout(() => onCreate(id), 400);
   };
   return (
     <Modal title="محامي جديد" onClose={onClose}>
@@ -324,6 +331,10 @@ export function ImportBox({ first }) {
   const { db, isOwner, rows } = useAdmin();
   const [prev, setPrev] = useState(null);
   const [busy, setBusy] = useState('');
+  const [unlock, setUnlock] = useState(false);
+  const [confirm, setConfirm] = useState('');
+  const hasData = rows.length > 0;
+  const PHRASE = 'امسح واستورد';
   const pick = async (e) => {
     const f = e.target.files[0]; if (!f) return;
     setBusy('بقرا الشيت…');
@@ -335,22 +346,36 @@ export function ImportBox({ first }) {
     } catch (x) { toast(x.message); } finally { setBusy(''); e.target.value = ''; }
   };
   const go = async () => {
+    if (hasData && confirm.trim() !== PHRASE) return toast(`اكتب «${PHRASE}» الأول`);
+    if (hasData) {
+      setBusy('بيعمل نسخة احتياطية كاملة من البيانات الحالية قبل ما يمسحها…');
+      const ok = await run(async () => saveFile(`نسخة كاملة قبل الاستيراد ${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`, (await fullJson(db, isOwner)).buffer, { folder: 'نسخ احتياطية' }));
+      if (!ok) { setBusy(''); return toast('النسخة الاحتياطية ما اتعملتش، فالاستيراد اتلغى'); }
+    }
     setBusy('بنقل البيانات…');
     const ok = await run(() => db.importAll(prev, (p) => setBusy('بنقل البيانات… ' + p)), 'خلص النقل');
-    setBusy(''); if (ok) setPrev(null);
+    setBusy(''); if (ok) { setPrev(null); setUnlock(false); setConfirm(''); }
   };
   if (!isOwner) return null;
+  if (hasData && !first && !unlock) return (
+    <section class="card form">
+      <h3><Icon name="lock" />استيراد شيت الحسابات (مقفول)</h3>
+      <p class="mute" style={{ margin: 0 }}>البيانات اتنقلت خلاص. إعادة الاستيراد بتمسح كل الحركات والأتعاب اللي في البرنامج وترجّع بيانات الشيت، فهي مقفولة علشان محدش يدوس عليها بالغلط.</p>
+      <div><button class="btn bad" onClick={() => setUnlock(true)}>عايز أستورد تاني</button></div>
+    </section>
+  );
   return (
     <section class="card form" style={first ? { maxWidth: 680 } : {}}>
       <h3><Icon name="file-up" />{first ? 'أهلًا بيك! أول خطوة: انقل حسابات المكتب من الشيت' : 'استيراد شيت الحسابات'}</h3>
       <p class="mute" style={{ margin: 0 }}>اختار ملف new_app_v28.xlsm (أو أي نسخة أحدث بنفس الشكل). البرنامج هينقل الحركات كلها، والتكويد، والموكلين، والمحامين، والأتعاب ودفعاتها، وحدود التنبيهات.</p>
-      {!first && rows.length > 0 && <div class="alert amber"><Icon name="triangle-alert" />الاستيراد بيمسح الحركات والأتعاب اللي في البرنامج دلوقتي ويحط مكانها اللي في الشيت.</div>}
+      {!first && rows.length > 0 && <div class="alert amber"><Icon name="triangle-exclamation-point" />الاستيراد بيمسح الحركات والأتعاب اللي في البرنامج دلوقتي ويحط مكانها اللي في الشيت.</div>}
       <input type="file" accept=".xlsm,.xlsx" onChange={pick} disabled={!!busy} />
       {busy && <div class="mute">{busy}</div>}
       {prev && <div class="list">
         <div class="alert green"><Icon name="check" />لقيت {toArDigits(prev.report.counts.rows)} حركة، و{toArDigits(prev.report.counts.entities)} موكل وشركة، و{toArDigits(prev.report.counts.holders)} أصحاب عهد، و{toArDigits(prev.report.counts.anas)} بند، و{toArDigits(prev.report.counts.fees)} اتفاق أتعاب. رصيد الخزنة: <Money v={prev.check.treasury} /></div>
         {prev.report.warnings.map((w, i) => <div key={i} class="alert amber" style={{ fontSize: 13 }}>{w}</div>)}
-        <button class="btn pri" onClick={go} disabled={!!busy}>انقل البيانات</button>
+        {hasData && <Field label={`للتأكيد اكتب: ${PHRASE}`} hint="قبل المسح هتتعمل نسخة احتياطية كاملة من البيانات الحالية في فولدر «نسخ احتياطية»"><input value={confirm} onInput={(e) => setConfirm(e.target.value)} /></Field>}
+        <button class="btn pri" onClick={go} disabled={!!busy || (hasData && confirm.trim() !== PHRASE)}>انقل البيانات</button>
       </div>}
     </section>
   );
@@ -378,10 +403,12 @@ function Data() {
           <p class="mute" style={{ margin: 0 }}>كل يوم أول ما تفتح البرنامج، بيتحفظ ملف إكسيل فيه كل الحسابات في الفولدرات دي. آخر نسخة: {last ? fmtDate(last) : 'لسه'}</p>
           {folders.map((f, i) => <div key={f} class="row"><span class="num" style={{ flex: 1, direction: 'ltr', textAlign: 'left' }}>{f}</span><button class="btn sm fixed bad" onClick={async () => { const n = folders.filter((_, j) => j !== i); await backupApi.setFolders(n); setFolders(n); }}>شيل</button></div>)}
           <div class="row"><button class="btn fixed" onClick={async () => { const p = await backupApi.pick(); if (p) { const n = [...new Set([...folders, p])]; await backupApi.setFolders(n); setFolders(n); } }}>+ فولدر (مثلًا فولدر OneDrive)</button>
-            <button class="btn pri fixed" onClick={() => run(async () => { await runDailyBackup({ rows, lists, fees, settings, phones }, true); setLast(today()); }, 'اتعملت نسخة')}>اعمل نسخة دلوقتي</button></div>
+            <button class="btn pri fixed" onClick={() => run(async () => { await runDailyBackup({ rows, lists, fees, settings, phones, db, isOwner }, true); setLast(today()); }, 'اتعملت نسخة')}>اعمل نسخة دلوقتي</button></div>
         </>) : <p class="mute" style={{ margin: 0 }}>النسخ التلقائي بيشتغل من برنامج الكمبيوتر.</p>}
         <div><button class="btn" onClick={() => saveFile(`حسابات المكتب ${today()}.xlsx`, fullWorkbook({ rows, lists, fees, phones }))}><Icon name="file-spreadsheet" />نزّل كل الحسابات إكسيل</button></div>
       </section>
+
+      {isOwner && <RestoreBox />}
 
       {(can('close_year') || isOwner) && <section class="card form">
         <h3><Icon name="lock" />قفل السنة وترحيل الأرصدة</h3>
@@ -407,4 +434,76 @@ function Data() {
       </section>
     </>
   );
+}
+
+// ---------------------------------------------------------------- restore from a full backup
+function RestoreBox() {
+  const { db, isOwner } = useAdmin();
+  const [bk, setBk] = useState(null);
+  const [busy, setBusy] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const PHRASE = 'استرجع النسخة';
+  const pick = async (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try {
+      const j = JSON.parse(await f.text());
+      if (j.app !== 'MINA MAAMOUN LAWFIRM' || !Array.isArray(j.ledger)) throw new Error('الملف ده مش نسخة كاملة من البرنامج (اختار ملف «نسخة كاملة … .json»)');
+      setBk(j);
+    } catch (x) { toast(x.message || 'مش قادر أقرا الملف'); }
+  };
+  const go = async () => {
+    if (confirm.trim() !== PHRASE) return toast(`اكتب «${PHRASE}» الأول`);
+    setBusy('بيعمل نسخة من البيانات الحالية قبل الاسترجاع…');
+    const saved = await run(async () => saveFile(`نسخة كاملة قبل الاسترجاع ${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`, (await fullJson(db, isOwner)).buffer, { folder: 'نسخ احتياطية', reveal: false }));
+    if (!saved) { setBusy(''); return toast('النسخة الحالية ما اتحفظتش، فالاسترجاع اتلغى'); }
+    const ok = await run(() => db.restoreAll(bk, setBusy), 'اترجعت النسخة');
+    setBusy(''); if (ok) { setBk(null); setConfirm(''); }
+  };
+  const rowsN = bk ? bk.ledger.reduce((a, m) => a + (m.rows || []).length, 0) : 0;
+  return (
+    <section class="card form">
+      <h3><Icon name="rotate-ccw-clock" />استرجاع من نسخة احتياطية كاملة</h3>
+      <p class="mute" style={{ margin: 0 }}>لو حصلت مصيبة واتمسحت بيانات، اختار ملف «نسخة كاملة … .json» من فولدر النسخ الاحتياطية. البرنامج هيحفظ نسخة من الوضع الحالي الأول، وبعدين يرجّع كل حاجة زي ما كانت وقت النسخة.</p>
+      <input type="file" accept=".json" onChange={pick} disabled={!!busy} />
+      {bk && <div class="list">
+        <div class="alert amber"><Icon name="triangle-exclamation-point" />النسخة دي اتعملت {fmtDate(bk.at.slice(0, 10))} الساعة {bk.at.slice(11, 16)}، وفيها {toArDigits(rowsN)} حركة و{toArDigits((bk.fees || []).length)} اتفاق أتعاب{bk.pbooks ? ' ودفاترك الشخصية' : ''}. أي حاجة اتسجلت بعد الوقت ده هتتمسح.</div>
+        <Field label={`للتأكيد اكتب: ${PHRASE}`}><input value={confirm} onInput={(e) => setConfirm(e.target.value)} /></Field>
+        <button class="btn pri" onClick={go} disabled={!!busy || confirm.trim() !== PHRASE}>استرجع</button>
+      </div>}
+      {busy && <div class="mute">{busy}</div>}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- audit log & recycle bin
+function Audit() {
+  const { db, idx, closed, can, rows } = useAdmin();
+  const [items, setItems] = useState(null);
+  const [f, setF] = useState('delete');
+  useEffect(() => db.watchAudit(setItems, () => setItems([])), []);
+  if (!items) return <Empty>جاري التحميل…</Empty>;
+  const list = items.filter((x) => f === 'all' || x.action === f);
+  const rowText = (r) => r ? `${fmtDate(r.d)} · ${idx.ana[r.ana]?.name || ''} · ${idx.ent[r.cc]?.name || ''} · ${idx.hol[r.h]?.name || ''} · ${r.st || ''} · ${+r.o ? 'منصرف ' + money(r.o) : 'وارد ' + money(r.i)}` : '';
+  const restore = (x) => {
+    if (x.kind === 'fee') return run(() => db.restoreFee(x.id, x.old), 'اترجع الاتفاق');
+    const r = x.old; if (closed.has(+r.d.slice(0, 4))) return toast('السنة دي مقفولة');
+    const current = rows.find((y) => y.id === r.id);
+    if (current && x.action === 'delete') return toast('الحركة دي موجودة بالفعل');
+    return current ? run(() => db.editRow(current, r), 'رجعت للنسخة القديمة') : run(() => db.addRow(r), 'اترجعت الحركة');
+  };
+  return (<>
+    <div class="row"><div class="seg fixed">{[['delete', 'اللي اتمسح (سلة المهملات)'], ['edit', 'اللي اتعدّل'], ['all', 'الكل']].map(([k, l]) => <button key={k} aria-pressed={f === k} onClick={() => setF(k)}>{l}</button>)}</div>
+      <span class="fixed mute" style={{ fontSize: 13 }}>آخر ٣٠٠ عملية. السجل ده محدش يقدر يمسحه أو يعدّله.</span></div>
+    {!list.length ? <Empty>مفيش حاجة هنا</Empty> : <div class="list">{list.map((x) => (
+      <div class="card" key={x.id} style={{ display: 'grid', gap: 6 }}>
+        <div class="row" style={{ justifyContent: 'space-between' }}>
+          <span class="fixed"><span class={'tag ' + (x.action === 'delete' ? 'red' : 'amber')}>{x.action === 'delete' ? 'اتمسح' : 'اتعدّل'}</span> <b>{x.kind === 'fee' ? 'اتفاق أتعاب' : 'حركة'}</b> · {x.byName || 'مستخدم'} · {fmtDate(new Date(x.at).toISOString().slice(0, 10))} {new Date(x.at).toTimeString().slice(0, 5)}</span>
+          {(can('ledger_edit') || x.kind === 'fee') && <button class="btn sm fixed" onClick={() => restore(x)}>{x.action === 'delete' ? 'استرجاع' : 'ارجع للقديم'}</button>}
+        </div>
+        {x.kind === 'fee' ? <div class="mute">{idx.ent[x.old?.cc]?.name} — {x.old?.case} — {money(x.old?.amt)}</div> : <>
+          <div class="mute" style={{ fontSize: 13 }}>{x.action === 'edit' ? 'قبل: ' : ''}{rowText(x.old)}</div>
+          {x.action === 'edit' && <div style={{ fontSize: 13 }}>بعد: {rowText(x.now)}</div>}
+        </>}
+      </div>))}</div>}
+  </>);
 }

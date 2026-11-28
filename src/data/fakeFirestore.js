@@ -7,9 +7,14 @@ export function createFakeFirestore() {
   const notify = () => queueMicrotask(() => listeners.forEach((l) => l()));
   const docSnap = (path) => ({ id: path.split('/').pop(), ref: { path, id: path.split('/').pop(), kind: 'doc' }, exists: () => store.has(path), data: () => clone(store.get(path)) });
   const inCol = (colPath, p) => p.startsWith(colPath + '/') && p.split('/').length === colPath.split('/').length + 1;
-  const match = (q, data) => (q.conds || []).every(([f, op, v]) => op === '==' ? data?.[f] === v : op === 'in' ? v.includes(data?.[f]) : true);
+  const match = (q, data) => (q.conds || []).filter((c) => Array.isArray(c)).every(([f, op, v]) => op === '==' ? data?.[f] === v : op === 'in' ? v.includes(data?.[f]) : true);
   const qSnap = (q) => {
-    const docs = [...store.keys()].filter((p) => inCol(q.path, p) && match(q, store.get(p))).sort().map(docSnap);
+    let keys = [...store.keys()].filter((p) => inCol(q.path, p) && match(q, store.get(p))).sort();
+    for (const c of q.conds || []) {
+      if (c?.orderBy) keys.sort((a, b) => { const x = store.get(a)?.[c.orderBy], y = store.get(b)?.[c.orderBy]; return (x < y ? -1 : x > y ? 1 : 0) * (c.dir === 'desc' ? -1 : 1); });
+      if (c?.limit) keys = keys.slice(0, c.limit);
+    }
+    const docs = keys.map(docSnap);
     return { docs, size: docs.length, empty: !docs.length, metadata: { fromCache: false, hasPendingWrites: false } };
   };
   const write = (path, data, opt) => { store.set(path, opt?.merge ? { ...(store.get(path) || {}), ...clone(data) } : clone(data)); };
@@ -19,6 +24,8 @@ export function createFakeFirestore() {
     collection: (_fs, ...p) => ({ path: p.join('/'), kind: 'col' }),
     query: (col, ...conds) => ({ ...col, conds: [...(col.conds || []), ...conds] }),
     where: (f, op, v) => [f, op, v],
+    orderBy: (f, dir = 'asc') => ({ orderBy: f, dir }),
+    limit: (n) => ({ limit: n }),
     onSnapshot(ref, next, _err) {
       let last = {};
       const run = () => {

@@ -22,7 +22,16 @@ service cloud.firestore {
       allow create: if signed() && request.resource.data.uid == request.auth.uid;
     }
     match /config/lists { allow read: if isOwner() || active(); allow write: if can('settings') || isOwner(); }
-    match /config/settings { allow read: if staff() || active(); allow write: if can('settings') || can('close_year'); }
+    // settings: closing a year needs close_year; re-opening a closed year is for the owner only
+    function closed(d) { return d.get('closedYears', []); }
+    match /config/settings {
+      allow read: if staff() || active();
+      allow create: if isOwner();
+      allow update: if isOwner()
+        || (can('settings') && closed(request.resource.data) == closed(resource.data))
+        || (can('close_year') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['closedYears'])
+            && closed(request.resource.data).hasAll(closed(resource.data)));
+    }
     match /config/phones { allow read: if staff(); allow write: if can('settings') || can('reports'); }
     match /public/login { allow read: if true; allow write: if can('users'); }
 
@@ -43,21 +52,35 @@ service cloud.firestore {
       allow write: if writesLedger();
     }
 
+    // a lawyer's request: only known fields, a positive sane amount, always 'pending'
+    function validRequest(r) {
+      return r.keys().hasOnly(['uid', 'h', 'type', 'd', 'cc', 'ana', 'dir', 'st', 'amt', 'status', 'ts', 'upd'])
+        && r.uid == request.auth.uid && r.h == me().h && r.status == 'pending'
+        && r.type in ['exp', 'cust']
+        && r.amt is number && r.amt > 0 && r.amt <= 1000000
+        && r.d is string && r.d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && (r.type == 'cust' || (r.cc is string && r.ana is string && r.dir is string))
+        && (!('st' in r) || (r.st is string && r.st.size() <= 500));
+    }
     match /requests/{id} {
       allow read: if can('approve') || can('custody') || (signed() && resource.data.uid == request.auth.uid);
-      allow create: if active() && request.resource.data.uid == request.auth.uid
-                    && request.resource.data.h == me().h && request.resource.data.status == 'pending';
+      allow create: if active() && validRequest(request.resource.data);
       allow update: if can('approve') || can('custody')
                     || (active() && resource.data.uid == request.auth.uid
                         && resource.data.status in ['pending', 'rejected']
-                        && request.resource.data.uid == request.auth.uid
-                        && request.resource.data.h == me().h
-                        && request.resource.data.status == 'pending');
+                        && validRequest(request.resource.data));
       allow delete: if can('approve') || (active() && resource.data.uid == request.auth.uid
                                           && resource.data.status in ['pending', 'rejected']);
     }
 
     match /fees/{id} { allow read, write: if can('fees'); }
+
+    // audit log of edited / deleted rows and fees: written with the change, never altered afterwards
+    match /audit/{id} {
+      allow read: if isOwner() || can('ledger_edit') || can('settings');
+      allow create: if (writesLedger() || can('fees')) && request.resource.data.by == request.auth.uid;
+      allow update, delete: if false;
+    }
 
     // personal and home books: the owner only
     match /pbooks/{path=**} { allow read, write: if isOwner(); }

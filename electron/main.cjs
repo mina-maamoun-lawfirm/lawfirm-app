@@ -69,8 +69,15 @@ ipcMain.handle('pdf', async (_e, { html, name }) => {
   return file;
 });
 ipcMain.handle('backupFolders', () => readCfg().backupFolders || defaultBackupFolders());
-ipcMain.handle('setBackupFolders', (_e, f) => { const c = readCfg(); c.backupFolders = f; writeCfg(c); });
-ipcMain.handle('pickFolder', async () => { const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] }); return r.canceled ? null : r.filePaths[0]; });
+// backup folders can only be ones the person picked in the folder dialog (or the defaults)
+ipcMain.handle('setBackupFolders', (_e, f) => {
+  const c = readCfg(); const allowed = new Set([...(c.pickedFolders || []), ...defaultBackupFolders()]);
+  c.backupFolders = (Array.isArray(f) ? f : []).filter((x) => typeof x === 'string' && allowed.has(x)); writeCfg(c); return c.backupFolders;
+});
+ipcMain.handle('pickFolder', async () => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] }); if (r.canceled) return null;
+  const c = readCfg(); c.pickedFolders = [...new Set([...(c.pickedFolders || []), r.filePaths[0]])]; writeCfg(c); return r.filePaths[0];
+});
 ipcMain.handle('lastBackup', () => readCfg().lastBackup || '');
 ipcMain.handle('writeBackup', (_e, { name, data }) => {
   const c = readCfg(); const folders = c.backupFolders || defaultBackupFolders(); const out = [];
@@ -79,11 +86,13 @@ ipcMain.handle('writeBackup', (_e, { name, data }) => {
       fs.mkdirSync(dir, { recursive: true });
       const file = path.join(dir, safe(name)); fs.writeFileSync(file, Buffer.from(data)); out.push(file);
       // keep the latest 60 backups in each folder
-      const old = fs.readdirSync(dir).filter((f) => f.startsWith('نسخة حسابات المكتب') && f.endsWith('.xlsx')).sort();
-      for (const f of old.slice(0, Math.max(0, old.length - 60))) fs.unlinkSync(path.join(dir, f));
+      for (const [pre, ext] of [['نسخة حسابات المكتب', '.xlsx'], ['نسخة كاملة', '.json']]) {
+        const old = fs.readdirSync(dir).filter((f) => f.startsWith(pre) && f.endsWith(ext)).sort();
+        for (const f of old.slice(0, Math.max(0, old.length - 60))) fs.unlinkSync(path.join(dir, f));
+      }
     } catch (err) { console.error('backup', dir, err); }
   }
-  const d = new Date(); c.lastBackup = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; writeCfg(c);
+  if (!String(name).startsWith('نسخة كاملة')) { const d = new Date(); c.lastBackup = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; writeCfg(c); }
   return out;
 });
 

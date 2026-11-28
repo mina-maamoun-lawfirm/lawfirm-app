@@ -79,13 +79,14 @@ export const statementAoA = (st, idx, title) => {
 // ---------- printable statement (PDF)
 export function statementHtml({ office = {}, title, subtitle, period, st, idx, showHolder = false, note }) {
   const N = names(idx);
-  const logo = office.logo ? `<img src="${office.logo}" style="width:70px;height:70px;object-fit:contain">` : '';
+  const logo = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(office.logo || '') ? `<img src="${office.logo}" style="width:70px;height:70px;object-fit:contain">` : '';
+  const color = /^#[0-9a-fA-F]{3,8}$/.test(office.color || '') ? office.color : '#00463c';
   const rows = st.rows.map((r) => `<tr><td>${esc(fmtDate(r.d))}</td><td>${esc(N.ana(r.ana))}</td><td>${esc(r.st || '')}</td>${showHolder ? `<td>${esc(N.hol(r.h))}</td>` : ''}<td class="n">${+r.o ? money2(r.o) : ''}</td><td class="n">${+r.i ? money2(r.i) : ''}</td><td class="n">${money2(r.bal)}</td></tr>`).join('');
   const bal = st.closing;
   return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
   @page{size:A4;margin:14mm 12mm}
   body{font-family:'IBM Plex Sans Arabic','Segoe UI',Tahoma,sans-serif;color:#111;font-size:12.5px;margin:0}
-  .hd{display:flex;align-items:center;gap:14px;border-bottom:3px solid ${office.color || '#00463c'};padding-bottom:10px;margin-bottom:14px}
+  .hd{display:flex;align-items:center;gap:14px;border-bottom:3px solid ${color};padding-bottom:10px;margin-bottom:14px}
   .hd h1{font-size:18px;margin:0}.hd div{line-height:1.5}.hd small{color:#555}
   h2{font-size:16px;margin:4px 0 2px}.meta{color:#555;margin-bottom:10px}
   table{width:100%;border-collapse:collapse}th,td{border:1px solid #cfd8d4;padding:5px 7px;text-align:right}

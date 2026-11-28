@@ -25,8 +25,11 @@ export function createDb(F, fs) {
   const d = (...p) => F.doc(fs, ...p);
   const c = (...p) => F.collection(fs, ...p);
   const data = (snap) => (snap.exists() ? snap.data() : null);
+  let actor = { uid: '', name: '' };
+  const auditEntry = (tx, entry) => tx.set(d('audit', newId()), JSON.parse(JSON.stringify({ at: Date.now(), by: actor.uid, byName: actor.name, ...entry })));
 
   const api = {
+    setActor: (a) => { actor = { uid: a?.uid || '', name: a?.name || '' }; },
     // ---------- owner / users
     watchOwner: (cb, err) => F.onSnapshot(d('config', 'owner'), (s) => cb(data(s)), err),
     claimOwner: (uid, name, email) => F.runTransaction(fs, async (tx) => {
@@ -43,7 +46,18 @@ export function createDb(F, fs) {
 
     // ---------- config
     watchLists: (cb, err) => F.onSnapshot(d('config', 'lists'), (s) => cb(data(s)), err),
-    saveLists: (lists) => F.setDoc(d('config', 'lists'), lists),
+    /** Save the whole coding lists, refusing if someone else saved since `baseRev`. */
+    saveLists: (lists, baseRev) => F.runTransaction(fs, async (tx) => {
+      const ref = d('config', 'lists'); const s = await tx.get(ref); const cur = s.exists() ? s.data() : null;
+      if (baseRev !== undefined && (cur?.rev || 0) !== (baseRev || 0)) throw new Error('حد تاني عدّل القوايم في نفس الوقت. دوس «تجاهل» علشان تشوف آخر نسخة وعدّل تاني');
+      tx.set(ref, JSON.parse(JSON.stringify({ ...lists, rev: (cur?.rev || 0) + 1 })));
+    }),
+    /** Change the latest lists with fn(lists) → lists, atomically (for quick adds). */
+    updateLists: (fn) => F.runTransaction(fs, async (tx) => {
+      const ref = d('config', 'lists'); const s = await tx.get(ref); const cur = s.exists() ? s.data() : {};
+      const next = fn(JSON.parse(JSON.stringify(cur)));
+      tx.set(ref, JSON.parse(JSON.stringify({ ...next, rev: (cur.rev || 0) + 1 })));
+    }),
     watchSettings: (cb, err) => F.onSnapshot(d('config', 'settings'), (s) => cb(data(s) || {}), err),
     saveSettings: (s) => F.setDoc(d('config', 'settings'), s, { merge: true }),
     watchPhones: (cb, err) => F.onSnapshot(d('config', 'phones'), (s) => cb(data(s)?.map || {}), err),
@@ -87,6 +101,8 @@ export function createDb(F, fs) {
         for (const m in mDocs) mDocs[m].length ? tx.set(d('ledger', m), { rows: mDocs[m] }) : tx.delete(d('ledger', m));
         for (const k in sDocs) { const [h, y] = k.split('_'); sDocs[k].length ? tx.set(d('lstmt', k), { h, year: +y, rows: sDocs[k] }) : tx.delete(d('lstmt', k)); }
         for (const e of extra) e.del ? tx.delete(e.ref) : tx.set(e.ref, e.data, { merge: !!e.merge });
+        const addIds = new Map(add.map((r) => [r.id, r]));
+        for (const r of del) auditEntry(tx, addIds.has(r.id) ? { kind: 'row', action: 'edit', old: cleanRow(r), now: cleanRow(addIds.get(r.id)) } : { kind: 'row', action: 'delete', old: cleanRow(r) });
       });
     },
     addRow: (row, extra) => api.applyRows({ add: [row] }, extra),
@@ -108,15 +124,32 @@ export function createDb(F, fs) {
     /** Approve an expense request / pay a custody request: post the ledger row and mark the request, atomically. */
     approveRequest: (req, row, by, status = 'approved') => api.applyRows({ add: [{ ...row, req: req.id, by, ts: Date.now() }] }, [{
       ref: d('requests', req.id),
-      guard: (cur) => { if (!cur) throw new Error('الطلب اتمسح'); if (cur.status !== 'pending') throw new Error('الطلب اتعالج قبل كده'); },
+      guard: (cur) => {
+        if (!cur) throw new Error('الطلب اتمسح');
+        if (cur.status !== 'pending') throw new Error('الطلب اتعالج قبل كده');
+        if ((cur.upd || 0) !== (req.upd || 0) || +cur.amt !== +req.amt) throw new Error('المحامي عدّل الطلب دلوقتي، راجعه تاني قبل ما تعتمده');
+        if (!(+row.o > 0 || +row.i > 0)) throw new Error('مبلغ الطلب غلط');
+      },
       data: { status, rowId: row.id, doneBy: by, doneAt: Date.now(), reason: '' }, merge: true,
     }]),
     rejectRequest: (id, reason, by) => F.updateDoc(d('requests', id), { status: 'rejected', reason, doneBy: by, doneAt: Date.now() }),
 
     // ---------- fees
     watchFees: (cb, err) => F.onSnapshot(c('fees'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
-    saveFee: (f) => { const { id, ...rest } = f; return F.setDoc(d('fees', id || newId()), JSON.parse(JSON.stringify(rest))); },
-    deleteFee: (id) => F.deleteDoc(d('fees', id)),
+    saveFee: (f) => F.runTransaction(fs, async (tx) => {
+      const { id, ...rest } = f; const ref = d('fees', id || newId());
+      const old = id ? await tx.get(ref) : null;
+      tx.set(ref, JSON.parse(JSON.stringify(rest)));
+      if (old?.exists()) auditEntry(tx, { kind: 'fee', action: 'edit', id: ref.id, old: old.data(), now: rest });
+    }),
+    deleteFee: (id) => F.runTransaction(fs, async (tx) => {
+      const ref = d('fees', id); const old = await tx.get(ref);
+      tx.delete(ref);
+      if (old.exists()) auditEntry(tx, { kind: 'fee', action: 'delete', id, old: old.data() });
+    }),
+    restoreFee: (id, body) => F.setDoc(d('fees', id), JSON.parse(JSON.stringify(body))),
+    watchAudit: (cb, err) => F.onSnapshot(F.query(c('audit'), F.orderBy('at', 'desc'), F.limit(300)), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    markAuditRestored: async () => {}, // audit entries are immutable by rule
 
     // ---------- bulk import (first run / re-import). Overwrites ledger, statements, lists and fees.
     async importAll({ lists, rows, fees, alerts }, onProgress = () => {}) {
@@ -139,6 +172,52 @@ export function createDb(F, fs) {
       for (const f of fees) { const { id, ...rest } = f; b.set(d('fees', id), JSON.parse(JSON.stringify(rest))); if (++n % 200 === 0) await flush(); }
       await flush();
       onProgress('done');
+    },
+
+    // ---------- full backup (everything) and restore
+    async backupAll({ withPersonal = false } = {}) {
+      const get = async (...p) => { try { const s = await F.getDoc(d(...p)); return s.exists() ? s.data() : null; } catch { return null; } };
+      const all = async (...p) => { try { return (await F.getDocs(c(...p))).docs.map((x) => ({ id: x.id, ...x.data() })); } catch { return []; } };
+      const out = { app: 'MINA MAAMOUN LAWFIRM', format: 1, at: new Date().toISOString(),
+        config: { lists: await get('config', 'lists'), settings: await get('config', 'settings'), phones: await get('config', 'phones') },
+        login: await get('public', 'login'), users: await all('users'), ledger: await all('ledger'), requests: await all('requests'), fees: await all('fees') };
+      if (withPersonal) {
+        out.pbooks = {};
+        for (const b of await all('pbooks')) {
+          const { id, ...book } = b;
+          out.pbooks[id] = { book, months: await all('pbooks', id, 'm'), meta: await all('pbooks', id, 'meta') };
+        }
+      }
+      return out;
+    },
+    async restoreAll(bk, onProgress = () => {}) {
+      if (!bk || bk.app !== 'MINA MAAMOUN LAWFIRM' || !Array.isArray(bk.ledger)) throw new Error('الملف ده مش نسخة احتياطية من البرنامج');
+      const strip = ({ id, ...rest }) => rest;
+      const wipe = async (...p) => { const s = await F.getDocs(c(...p)); let b = F.writeBatch(fs), n = 0; for (const x of s.docs) { b.delete(x.ref); if (++n % 400 === 0) { await b.commit(); b = F.writeBatch(fs); } } await b.commit(); };
+      onProgress('بيمسح البيانات الحالية…');
+      for (const name of ['ledger', 'lstmt', 'fees', 'requests']) await wipe(name);
+      onProgress('بيكتب القوايم والإعدادات…');
+      if (bk.config?.lists) await F.setDoc(d('config', 'lists'), bk.config.lists);
+      if (bk.config?.settings) await F.setDoc(d('config', 'settings'), bk.config.settings);
+      if (bk.config?.phones) await F.setDoc(d('config', 'phones'), bk.config.phones);
+      if (bk.login) await F.setDoc(d('public', 'login'), bk.login);
+      let b = F.writeBatch(fs), n = 0;
+      const put = async (ref, v) => { b.set(ref, v); if (++n % 100 === 0) { await b.commit(); b = F.writeBatch(fs); } };
+      onProgress('بيكتب الحركات…');
+      const stm = {};
+      for (const m of bk.ledger) { await put(d('ledger', m.id), strip(m)); for (const r of m.rows || []) if (r.h && r.h !== TREASURY) (stm[sKey(r.h, r.d)] ||= []).push(r); }
+      for (const k in stm) { const [h, y] = k.split('_'); await put(d('lstmt', k), { h, year: +y, rows: stm[k] }); }
+      for (const f of bk.fees || []) await put(d('fees', f.id), strip(f));
+      for (const r of bk.requests || []) await put(d('requests', r.id), strip(r));
+      for (const u of bk.users || []) if (u.role !== 'owner') await put(d('users', u.id), strip(u));
+      if (bk.pbooks) for (const id in bk.pbooks) {
+        const pb = bk.pbooks[id];
+        await put(d('pbooks', id), pb.book);
+        for (const m of pb.months || []) await put(d('pbooks', id, 'm', m.id), strip(m));
+        for (const m of pb.meta || []) await put(d('pbooks', id, 'meta', m.id), strip(m));
+      }
+      await b.commit();
+      onProgress('خلص');
     },
 
     // ---------- personal books (owner only)

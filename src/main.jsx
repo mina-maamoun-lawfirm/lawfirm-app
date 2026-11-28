@@ -14,6 +14,7 @@ import { Login, Setup } from './ui/Login.jsx';
 import { AdminApp } from './ui/admin/AdminApp.jsx';
 import { LawyerApp } from './ui/lawyer/LawyerApp.jsx';
 import { applyTheme } from './ui/theme.js';
+import { LockGate } from './ui/LockGate.jsx';
 
 const demo = new URLSearchParams(location.search).has('demo');
 
@@ -65,8 +66,8 @@ function Root() {
   if (!owner) return <Ctx.Provider value={ctx}><Setup signedIn /></Ctx.Provider>;
   if (me === undefined) return <div class="login"><div style={{ color: 'var(--p-ink)' }}>جاري التحميل…</div></div>;
   const staff = isOwner || (me?.active && Object.values(me.perms || {}).some(Boolean));
-  if (staff) return <Ctx.Provider value={ctx}><AdminApp /></Ctx.Provider>;
-  if (me?.active && me.h) return <Ctx.Provider value={ctx}><LawyerApp /></Ctx.Provider>;
+  if (staff) return <Ctx.Provider value={ctx}><LockGate><AdminApp /></LockGate></Ctx.Provider>;
+  if (me?.active && me.h) return <Ctx.Provider value={ctx}><LockGate><LawyerApp /></LockGate></Ctx.Provider>;
   return (
     <div class="login"><div class="box" style={{ textAlign: 'center' }}>
       <h2>الحساب ده موقوف أو مالوش صلاحيات</h2>
