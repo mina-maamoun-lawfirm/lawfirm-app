@@ -12,7 +12,7 @@ import { APP_NAME } from '../Login.jsx';
 import { UpdateBox } from '../UpdateBox.jsx';
 import { CheckInCard, MyAttendance, useDayStatus } from './Attendance.jsx';
 import { SessionsCard, MySessions } from './MySessions.jsx';
-import { missingDecisions } from '../../core/cases.js';
+import { missingDecisions, addDays } from '../../core/cases.js';
 import { TasksCard, RejectedCard, LowBalanceCard, MonthSummary, SettleCard, DisplayPrefs } from './Extras.jsx';
 import { LawyerHome, BalanceRing, StatPills, QuickAdd, Recent, useLawyerStats, greeting, dateLine } from './LawyerHome.jsx';
 
@@ -23,7 +23,7 @@ export function LawyerApp() {
   const [reqs, setReqs] = useState([]);
   const [checks, setChecks] = useState([]), [fixes, setFixes] = useState([]), [leaves, setLeaves] = useState([]), [slips, setSlips] = useState([]);
   const [outs, setOuts] = useState([]), [tasks, setTasks] = useState([]);
-  const [cases, setCases] = useState([]), [sessions, setSessions] = useState([]);
+  const [cases, setCases] = useState([]), [sessions, setSessions] = useState([]), [myClients, setMyClients] = useState([]);
   const [tab, setTab] = useState('home');
   const [edit, setEdit] = useState(null);
   const [upd, setUpd] = useState(null);
@@ -32,8 +32,8 @@ export function LawyerApp() {
     const offs = [db.watchStatement(me.h, setRows, () => setRows([])), db.watchRequests(setReqs, () => {}, { uid: user.uid }),
       db.watchChecks(setChecks, () => {}, { uid: user.uid }), db.watchFixes(setFixes, () => {}, { uid: user.uid }),
       db.watchLeaves(setLeaves, () => {}, { uid: user.uid }), db.watchPayslips(setSlips, () => {}, { uid: user.uid }),
-      db.watchOuts(setOuts, () => {}, { uid: user.uid }), db.watchTasks(setTasks, () => {}, { uid: user.uid }),
-      db.watchCases(setCases, () => {}, { h: me.h }), db.watchSessions(setSessions, () => {}, { h: me.h })];
+      db.watchOuts(setOuts, () => {}, { uid: user.uid }), db.watchTasks(setTasks, () => {}, { h: me.h }),
+      db.watchCases(setCases, () => {}, { h: me.h }), db.watchSessions(setSessions, () => {}), db.watchNewClients(setMyClients, () => {}, { uid: user.uid })];
     return () => offs.forEach((f) => f());
   }, [me.h, user.uid]);
   useEffect(() => { checkAndroidUpdate(app.settings?.updateRepo || 'mina-maamoun-lawfirm/lawfirm-updates').then(setUpd); }, []);
@@ -49,13 +49,21 @@ export function LawyerApp() {
     }
     prev.current = st;
   }, [reqs]);
-  const missN = missingDecisions(sessions, today()).length;
+  const missN = missingDecisions(sessions.filter((x) => x.h === me.h), today()).length;
   useEffect(() => {
     if (!missN) return;
     const k = 'lf.missNotified.' + today(); if (localStorage.getItem(k)) return;
     notify('سجّل قرار الجلسة', missN === 1 ? 'فيه جلسة عدّت ومتسجلش قرارها' : `فيه ${missN} جلسات عدّت ومتسجلش قرارها`);
     try { localStorage.setItem(k, '1'); } catch { /* ignore */ }
   }, [missN]);
+  // reminder of tomorrow's sessions (once a day)
+  const tomN = sessions.filter((x) => x.h === me.h && x.d === addDays(today(), 1) && x.status !== 'done');
+  useEffect(() => {
+    if (!tomN.length) return;
+    const k = 'lf.tomNotified.' + today(); if (localStorage.getItem(k)) return;
+    notify(tomN.length === 1 ? 'عندك جلسة بكرة' : `عندك ${tomN.length} جلسات بكرة`, tomN.map((x) => `${x.court}${x.circuit ? ' — دائرة ' + x.circuit : ''}: ${x.title}`).join('\n'));
+    try { localStorage.setItem(k, '1'); } catch { /* ignore */ }
+  }, [tomN.length]);
   const prevT = useRef(null);
   useEffect(() => {
     if (prevT.current) { const fresh = tasks.filter((x) => !prevT.current.has(x.id) && x.status !== 'done'); if (fresh.length) notify(fresh.length === 1 ? 'مهمة جديدة' : `${fresh.length} مهام جديدة`, fresh.map((x) => x.title + (x.due ? ` (لحد ${x.due})` : '')).join('\n')); }
@@ -87,7 +95,7 @@ export function LawyerApp() {
   const rejected = reqs.filter((r) => r.status === 'rejected');
   const logo = app.login?.brand?.logo;
   const go = (t, f) => { if (t === 'reqs') setReqFilter(f || 'all'); setTab(t); try { document.querySelector('.main')?.scrollTo(0, 0); scrollTo(0, 0); } catch { /* ignore */ } };
-  const todayCourts = [...new Set(sessions.filter((x) => x.d === today()).map((x) => x.court).filter(Boolean))];
+  const todayCourts = [...new Set(sessions.filter((x) => x.h === me.h && x.d === today()).map((x) => x.court).filter(Boolean))];
   const sessExp = (se) => { setPreset({ cc: se.cc, st: `${se.court}${se.circuit ? ' دائرة ' + se.circuit : ''} — جلسة ${se.title || ''}`.trim(), k: Date.now() }); go('new'); };
   const quick = (c) => { setPreset({ ...c, k: Date.now() }); if (!(desk && (tab === 'home' || !tab))) go('new'); };
   const lateBar = day.late && tab !== 'home' && <button class="alert red" style={{ width: '100%', border: 0, cursor: 'pointer', textAlign: 'start' }} onClick={() => go('home')}><Icon name="alarm-clock" />لسه ماسجلتش حضورك النهارده — دوس هنا وابدأ يومك</button>;
@@ -96,10 +104,11 @@ export function LawyerApp() {
     <RejectedCard reqs={reqs} onEdit={setEdit} />
     <LowBalanceCard bal={bal} loading={!rows} go={go} pendCust={pendCust} />
     <MonthSummary rows={rows} reqs={reqs} checks={checks} fixes={fixes} leaves={leaves} />
-    <SessionsCard sessions={sessions} cases={cases} onExp={sessExp} go={go} />
+    <SessionsCard sessions={sessions.filter((x) => x.h === me.h)} cases={cases} onExp={sessExp} go={go} />
     <TasksCard tasks={tasks} />
   </>;
-  const newForm = <NewExpense reqs={reqs} rows={rows} preset={preset} noShortcuts={desk && tab === 'home'} />;
+  const extraEnts = myClients.filter((x) => x.status === 'pending' && !lists.entities.some((e) => e.id === x.id)).map((x) => ({ id: x.id, name: x.name + ' (جديد)', type: x.type, pending: true }));
+  const newForm = <NewExpense extraEnts={extraEnts} reqs={reqs} rows={rows} preset={preset} noShortcuts={desk && tab === 'home'} />;
   const pages = {
     home: null,
     new: newForm,
@@ -107,12 +116,12 @@ export function LawyerApp() {
     stmt: <MyStatement rows={rows} />,
     cust: <><CustodyForm bal={bal} /><SettleCard rows={rows} reqs={reqs} /></>,
     tasks: <TasksCard tasks={tasks} all />,
-    sess: <MySessions sessions={sessions} cases={cases} onExp={sessExp} />,
+    sess: <MySessions extraEnts={extraEnts} sessions={sessions.filter((x) => x.h === me.h)} all={sessions} cases={cases} onExp={sessExp} me={me} />,
     att: <MyAttendance checks={checks} fixes={fixes} leaves={leaves} slips={slips} />,
     acct: <><DisplayPrefs /><Account /></>,
     me: <><button class="card row" style={{ justifyContent: 'space-between', cursor: 'pointer', border: '1px solid var(--line)', width: '100%' }} onClick={() => go('sess')}><span><Icon name="scale" /> جلساتي وقضاياي</span>{missN > 0 ? <span class="tag red">{toArDigits(missN)} من غير قرار</span> : <Icon name="chevron-left" />}</button><TasksCard tasks={tasks} all /><MyAttendance checks={checks} fixes={fixes} leaves={leaves} slips={slips} /><CustodyForm bal={bal} /><SettleCard rows={rows} reqs={reqs} /><DisplayPrefs /><Account /></>,
   };
-  const editModal = edit && <Modal title="تعديل الطلب" onClose={() => setEdit(null)}><NewExpense req={edit} reqs={reqs} rows={rows} onDone={() => setEdit(null)} /></Modal>;
+  const editModal = edit && <Modal title="تعديل الطلب" onClose={() => setEdit(null)}><NewExpense req={edit} extraEnts={extraEnts} reqs={reqs} rows={rows} onDone={() => setEdit(null)} /></Modal>;
   const updBar = upd && <div class="alert amber"><Icon name="download" />فيه نسخة جديدة ({upd.version}). <button class="lnk" onClick={() => openExternal(upd.url)}>نزّلها</button></div>;
 
   if (desk) {
@@ -124,7 +133,7 @@ export function LawyerApp() {
         <aside class="side">
           <div class="brand">{logo ? <img src={logo} alt="" /> : <span class="logo">م</span>}<b>{APP_NAME}</b></div>
           <nav class="nav">{NAV.map(([k, l, ic, b]) => <button key={k} aria-current={cur === k} onClick={() => go(k)}><Icon name={ic} />{l}{b ? <span class="badge">{k === 'att' ? '!' : toArDigits(b)}</span> : null}</button>)}</nav>
-          <div class="foot"><span>{me.name}</span><button onClick={() => auth.signOut()}>خروج</button></div>
+          <div class="foot"><span>{me.name}</span>{app.deputy && <button onClick={() => app.switchView('admin')}>واجهة الإدارة</button>}<button onClick={() => auth.signOut()}>خروج</button></div>
         </aside>
         <main class="main">
           <div class="topbar"><h1>{cur === 'home' ? `${greeting()}، ${(me.name || '').split(' ')[0]}` : NAV.find((x) => x[0] === cur)[1]}</h1><div class="sp" /><span class="mute">{dateLine()}</span><span class="tag" style={{ fontSize: 14 }}>عهدتك <b class="num">{rows ? money(bal) : '…'}</b></span></div>
@@ -183,8 +192,10 @@ function DeskHome({ rows, reqs, checks, leaves, outs, go, newForm, onQuick, extr
   </>);
 }
 
-function NewExpense({ req, onDone, reqs = [], rows = [], preset, noShortcuts }) {
-  const { db, me, user, lists, idx } = useApp();
+function NewExpense({ req, onDone, reqs = [], rows = [], preset, noShortcuts, extraEnts = [] }) {
+  const { db, me, user, lists: L0, idx } = useApp();
+  const lists = useMemo(() => (extraEnts.length ? { ...L0, entities: [...L0.entities, ...extraEnts] } : L0), [L0, extraEnts.map((x) => x.id).join()]);
+  const [newCl, setNewCl] = useState(false);
   const [pins, togglePin] = usePins('lf.pins.' + user.uid);
   const [dup, setDup] = useState(null);
   const dKey = 'lf.draft.' + user.uid;
@@ -229,6 +240,8 @@ function NewExpense({ req, onDone, reqs = [], rows = [], preset, noShortcuts }) 
       {req?.status === 'rejected' && <div class="alert red">تم رفضه: {req.reason}</div>}
       {!req && !noShortcuts && <Shortcuts combos={combos} idx={idx} allowed={allowed} onPick={useCombo} onPin={togglePin} last={last && { label: `${idx.ana[last.ana]?.name || ''} — ${idx.ent[last.cc]?.type === 'office' ? 'المكتب' : idx.ent[last.cc]?.name || ''} — ${money(last.amt)}`, go: useLast }} />}
       <Field label="على حساب"><Combo value={cc} onChange={setCc} options={ccs} placeholder="اكتب اسم الموكل أو اختار مصاريف المكتب" /></Field>
+      {!req && <button type="button" class="lnk" style={{ justifySelf: 'start', marginTop: -6 }} onClick={() => setNewCl(true)}>+ موكل جديد مش في القايمة</button>}
+      {newCl && <NewClientModal onClose={() => setNewCl(false)} onDone={(id) => { setNewCl(false); setTimeout(() => setCc(id), 300); }} />}
       <Field label="نوع المصروف">
         {cc ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(118px, 1fr))', gap: 8 }}>
           {anas.map((a) => <button type="button" key={a.id} onClick={() => setAna(a.id)} style={{ border: ana === a.id ? `2px solid ${a.color}` : '1px solid var(--line)', background: ana === a.id ? a.color + '18' : 'var(--card)', borderRadius: 12, padding: '10px 6px', display: 'grid', justifyItems: 'center', gap: 4, cursor: 'pointer', fontSize: 13 }}><Tile icon={a.icon} color={a.color} />{a.name}</button>)}
@@ -310,13 +323,14 @@ function CustodyForm({ bal }) {
 }
 
 function Account() {
-  const { auth } = useApp();
+  const { auth, deputy, switchView } = useApp();
   const [old, setOld] = useState(''), [n1, setN1] = useState(''), [n2, setN2] = useState('');
   const change = async (e) => {
     e.preventDefault(); if (!/^\d{6,}$/.test(n1)) return toast('الكود الجديد لازم يكون 6 أرقام على الأقل'); if (n1 !== n2) return toast('الكودين مش زي بعض');
     if (await run(() => auth.changePassword(old, n1), 'اتغيّر الكود')) { setOld(''); setN1(''); setN2(''); }
   };
   return (<>
+    {deputy && <button class="btn pri" onClick={() => switchView('admin')}><Icon name="shield" />واجهة الإدارة (نائب المدير)</button>}
     <form class="card form" onSubmit={change}>
       <h3><Icon name="key" />غيّر الكود السري</h3>
       <Field label="الكود الحالي"><input type="password" inputmode="numeric" value={old} onInput={(e) => setOld(e.target.value)} /></Field>
@@ -327,4 +341,28 @@ function Account() {
     <UpdateBox />
     <div class="row"><button class="btn bad" onClick={() => auth.signOut()}>خروج</button></div>
   </>);
+}
+
+/** A lawyer proposes a new client; it can be used right away and the office approves the name later. */
+export function NewClientModal({ onClose, onDone }) {
+  const { db, me, user, lists } = useApp();
+  const [name, setName] = useState(''), [type, setType] = useState('person');
+  const save = async () => {
+    const n = name.trim(); if (n.length < 3) return toast('اكتب اسم الموكل كامل');
+    const k = n.replace(/\s+/g, ' ');
+    const same = lists.entities.find((e) => e.name.replace(/\s+/g, ' ') === k);
+    if (same) { toast('الاسم ده موجود، اخترناه'); return onDone(same.id); }
+    const id = 'e' + Date.now().toString(36);
+    if (await run(() => db.proposeClient({ id, name: n, type, uid: user.uid, h: me.h }), 'اتضاف، وهيتراجع من المكتب')) onDone(id);
+  };
+  return (
+    <Modal title="موكل جديد" onClose={onClose}>
+      <div class="form">
+        <Field label="الاسم بالكامل"><input value={name} onInput={(e) => setName(e.target.value)} autofocus /></Field>
+        <Field label="النوع"><div class="seg"><button type="button" aria-pressed={type === 'person'} onClick={() => setType('person')}>شخص</button><button type="button" aria-pressed={type === 'company'} onClick={() => setType('company')}>شركة</button></div></Field>
+        <small class="mute">تقدر تسجل عليه مصاريف وقضايا على طول. المكتب هيراجع الاسم ويعتمده.</small>
+      </div>
+      <div class="acts"><button class="btn pri" onClick={save}>إضافة</button><button class="btn" onClick={onClose}>إلغاء</button></div>
+    </Modal>
+  );
 }

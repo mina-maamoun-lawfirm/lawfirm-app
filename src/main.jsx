@@ -54,11 +54,13 @@ function Root() {
   }, [svc, user]);
 
   useEffect(() => applyTheme(settings.theme), [settings.theme]);
+  const [view, setViewS] = useState(() => localStorage.getItem('lf.view') || 'lawyer');
+  const switchView = (v) => { try { localStorage.setItem('lf.view', v); } catch { /* ignore */ } setViewS(v); };
 
   const isOwner = !!(user && owner && owner.uid === user.uid);
   const can = useMemo(() => (p) => isOwner || !!(me?.active && me?.perms?.[p]), [isOwner, me]);
   const idx = useMemo(() => makeIndex(lists || {}), [lists]);
-  const ctx = svc && { ...svc, demo, user, me, owner, isOwner, can, lists: lists || { entities: [], dirs: [], anas: [], holders: [], officeCc: '' }, idx, settings, login };
+  const ctx = svc && { ...svc, demo, user, me, owner, isOwner, can, switchView, lists: lists || { entities: [], dirs: [], anas: [], holders: [], officeCc: '' }, idx, settings, login };
 
   if (!svc || user === undefined || owner === undefined) return <div class="login"><div style={{ color: 'var(--p-ink)' }}>جاري التحميل…</div></div>;
   if (!owner && !user) return <Ctx.Provider value={ctx}><Setup /></Ctx.Provider>;
@@ -66,7 +68,10 @@ function Root() {
   if (!owner) return <Ctx.Provider value={ctx}><Setup signedIn /></Ctx.Provider>;
   if (me === undefined) return <div class="login"><div style={{ color: 'var(--p-ink)' }}>جاري التحميل…</div></div>;
   const staff = isOwner || (me?.active && Object.values(me.perms || {}).some(Boolean));
-  if (staff) return <Ctx.Provider value={ctx}><LockGate><AdminApp /></LockGate></Ctx.Provider>;
+  // a lawyer who is also the deputy works in his lawyer screens and can switch to the office screens
+  const deputy = !isOwner && me?.role === 'lawyer' && me.h && staff;
+  if (deputy && view !== 'admin') return <Ctx.Provider value={{ ...ctx, deputy: true }}><LockGate><LawyerApp /></LockGate></Ctx.Provider>;
+  if (staff) return <Ctx.Provider value={{ ...ctx, deputy }}><LockGate><AdminApp /></LockGate></Ctx.Provider>;
   if (me?.active && me.h) return <Ctx.Provider value={ctx}><LockGate><LawyerApp /></LockGate></Ctx.Provider>;
   return (
     <div class="login"><div class="box" style={{ textAlign: 'center' }}>

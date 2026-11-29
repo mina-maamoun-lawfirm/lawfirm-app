@@ -1,4 +1,4 @@
-import { h } from 'preact';
+import { h, Fragment } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useApp, Icon, useLocal, toast } from '../kit.jsx';
 import { allBalances, treasuryCheck, holderAlerts, feeAlerts, TREASURY } from '../../core/calc.js';
@@ -19,7 +19,8 @@ import { Profit } from './Profit.jsx';
 import { Monthly } from './Monthly.jsx';
 import { Staff } from './Staff.jsx';
 import { Tasks } from './Tasks.jsx';
-import { Cases } from './Cases.jsx';
+import { Cases, clientMsgCount } from './Cases.jsx';
+import { Statements } from './Statements.jsx';
 import { openDeadlines, missingDecisions, caseTitle } from '../../core/cases.js';
 import { monthlyCandidates, prevMonth } from '../../core/monthly.js';
 import { Settings } from './Settings.jsx';
@@ -36,7 +37,7 @@ export function AdminApp() {
   const [bills, setBills] = useState([]);
   const [stMarks, setStMarks] = useState({});
   const [leaves, setLeaves] = useState([]);
-  const [cases, setCases] = useState([]), [sessions, setSessions] = useState([]);
+  const [cases, setCases] = useState([]), [sessions, setSessions] = useState([]), [newClients, setNewClients] = useState([]);
   const lastYm = prevMonth(today());
   const [fees, setFees] = useState([]);
   const [users, setUsers] = useState([]);
@@ -55,6 +56,7 @@ export function AdminApp() {
     if (can('ledger_view')) offs.push(db.watchStmtMarks(lastYm, setStMarks, () => {}));
     if (can('payroll')) offs.push(db.watchLeaves(setLeaves, () => {}));
     if (can('cases')) offs.push(db.watchCases(setCases, () => {}), db.watchSessions(setSessions, () => {}));
+    if (can('clients') || can('approve')) offs.push(db.watchNewClients(setNewClients, () => {}));
     if (can('users')) offs.push(db.watchUsers(setUsers, () => {}));
     if (seeLedger) offs.push(db.watchPhones(setPhones, () => {}));
     return () => offs.forEach((f) => f && f());
@@ -122,28 +124,42 @@ export function AdminApp() {
   }, [!!rows]);
 
   const pend = requests.filter((r) => r.status === 'pending');
-  const ctx = { ...app, rows: rows || [], loaded: !!rows, requests, fees, bills, cases, sessions, users, phones, calc, closed, setPage };
+  const ctx = { ...app, rows: rows || [], loaded: !!rows, requests, fees, bills, cases, sessions, newClients, users, phones, calc, closed, setPage };
   AdminCtx.current = ctx;
 
-  const NAV = [
-    ['dash', 'الرئيسية', 'layout-dashboard', true],
-    ['req', 'طلبات المحامين', 'inbox', can('approve') || can('custody'), pend.length],
-    ['ledger', 'الحركات', 'list', can('ledger_view')],
-    ['holders', 'المحامين والعهد', 'users', can('ledger_view') || can('custody')],
-    ['clients', 'الموكلين', 'briefcase', can('ledger_view')],
-    ['fees', 'الأتعاب', 'hand-coins', can('fees'), calc?.feeAlerts.length || 0],
-    ['monthly', 'كشوف الشهر', 'calendar-check', can('ledger_view'), calc?.monthly || 0],
-    ['bills', 'الثابت الشهري', 'calendar-sync', can('ledger_view'), calc?.billAlerts.length || 0],
-    ['reports', 'التقارير', 'chart-column', can('ledger_view')],
-    ['profit', 'ربحية الموكلين', 'trending-up', isOwner || (can('profit') && can('ledger_view') && can('fees'))],
-    ['cases', 'القضايا والجلسات', 'scale', can('cases'), missingDecisions(sessions, today()).length + openDeadlines(sessions, today()).filter((x) => x.left <= 3).length],
-    ['tasks', 'المهام', 'list-checks', can('tasks') && can('users')],
-    ['staff', 'الموظفين والمرتبات', 'id-card', can('payroll'), leaves.filter((l) => l.status === 'pending').length],
-    ['books', 'دفاتري', 'wallet', isOwner],
-    ['settings', 'الإعدادات', 'settings', can('settings') || can('users') || can('close_year') || isOwner],
-  ].filter((x) => x[3]);
+  const pendClients = newClients.filter((x) => x.status === 'pending').length;
+  const pendCases = cases.filter((x) => x.pending).length;
+  const msgs = clientMsgCount(sessions, cases);
+  // grouped navigation; each item: [key, label, icon, visible, badge]
+  const GROUPS = [
+    ['', [['dash', 'الرئيسية', 'layout-dashboard', true]]],
+    ['الشؤون القانونية', [
+      ['cases', 'القضايا والجلسات', 'scale', can('cases'), missingDecisions(sessions, today()).length + openDeadlines(sessions, today()).filter((x) => x.left <= 3).length + pendCases + msgs],
+      ['tasks', 'المهام', 'list-checks', can('tasks')],
+      ['clients', 'الموكلين', 'briefcase', can('ledger_view') || can('clients'), pendClients],
+    ]],
+    ['الشؤون المالية', [
+      ['req', 'طلبات المحامين', 'inbox', can('approve') || can('custody'), pend.length],
+      ['ledger', 'الحركات', 'list', can('ledger_view')],
+      ['stmts', 'كشوف الحساب', 'file-text', can('ledger_view') || can('reports')],
+      ['fees', 'الأتعاب', 'hand-coins', can('fees'), calc?.feeAlerts.length || 0],
+      ['holders', 'المحامين والعهد', 'users', can('ledger_view') || can('custody')],
+      ['bills', 'الثابت الشهري', 'calendar-sync', can('ledger_view'), calc?.billAlerts.length || 0],
+      ['monthly', 'كشوف الشهر', 'calendar-check', can('ledger_view'), calc?.monthly || 0],
+    ]],
+    ['الموارد البشرية', [['staff', 'الموظفين والمرتبات', 'id-card', can('payroll'), leaves.filter((l) => l.status === 'pending').length]]],
+    ['التقارير', [
+      ['reports', 'التقارير', 'chart-column', can('ledger_view')],
+      ['profit', 'ربحية الموكلين', 'trending-up', isOwner || (can('profit') && can('ledger_view') && can('fees'))],
+    ]],
+    ['النظام', [
+      ['books', 'دفاتري', 'wallet', isOwner],
+      ['settings', 'الإعدادات', 'settings', can('settings') || can('users') || can('close_year') || isOwner],
+    ]],
+  ].map(([g, items]) => [g, items.filter((x) => x[3])]).filter(([, items]) => items.length);
+  const NAV = GROUPS.flatMap(([, items]) => items);
   const cur = NAV.find((x) => x[0] === page) ? page : 'dash';
-  const P = { dash: Dashboard, req: Requests, ledger: Ledger, holders: Holders, clients: Clients, fees: Fees, reports: Reports, profit: Profit, bills: Bills, monthly: Monthly, staff: Staff, tasks: Tasks, cases: Cases, books: Books, settings: Settings }[cur];
+  const P = { stmts: Statements, dash: Dashboard, req: Requests, ledger: Ledger, holders: Holders, clients: Clients, fees: Fees, reports: Reports, profit: Profit, bills: Bills, monthly: Monthly, staff: Staff, tasks: Tasks, cases: Cases, books: Books, settings: Settings }[cur];
   const logo = settings.office?.logo;
   if (isAndroid || (!isElectron && matchMedia('(max-width: 700px)').matches)) return <AdminProvider value={ctx}><AdminMobile pendCount={pend.length} /></AdminProvider>;
 
@@ -152,12 +168,16 @@ export function AdminApp() {
       <aside class="side">
         <div class="brand">{logo ? <img src={logo} alt="" /> : <span class="logo">م</span>}<b>{APP_NAME}</b></div>
         <nav class="nav">
-          {NAV.map(([k, label, icon, , badge]) => (
-            <button key={k} aria-current={cur === k} onClick={() => setPage(k)}><Icon name={icon} />{label}{badge ? <span class="badge">{toArDigits(badge)}</span> : null}</button>
-          ))}
+          {GROUPS.map(([g, items]) => <Fragment key={g || 'top'}>
+            {g && <div class="nav-g">{g}</div>}
+            {items.map(([k, label, icon, , badge]) => (
+              <button key={k} aria-current={cur === k} onClick={() => setPage(k)}><Icon name={icon} />{label}{badge ? <span class="badge">{toArDigits(badge)}</span> : null}</button>
+            ))}
+          </Fragment>)}
         </nav>
         <div class="foot">
           <span>{me?.name || 'المدير'}</span>
+          {app.deputy && <button onClick={() => app.switchView('lawyer')}>واجهة المحامي</button>}
           <button onClick={() => auth.signOut()}>خروج</button>
         </div>
       </aside>

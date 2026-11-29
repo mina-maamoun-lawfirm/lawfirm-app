@@ -9,7 +9,9 @@ import { getMode, setMode, getZoom, setZoom } from '../theme.js';
 
 // ---------------------------------------------------------------- tasks
 export function TasksCard({ tasks, all }) {
-  const { db } = useApp();
+  const { db, me, user } = useApp();
+  const [nt, setNt] = useState({ title: '', due: '' });
+  const addSelf = () => { if (!nt.title.trim()) return toast('اكتب المهمة'); run(() => db.saveTask({ h: me.h, name: me.name, self: true, title: nt.title.trim(), note: '', due: nt.due, by: user.uid, ts: Date.now(), status: 'open', doneAt: 0, doneNote: '' }), 'اتضافت').then((ok) => ok && setNt({ title: '', due: '' })); };
   const t = today();
   const open = tasks.filter((x) => x.status !== 'done').sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : 1);
   const done = tasks.filter((x) => x.status === 'done').sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, all ? 20 : 0);
@@ -24,6 +26,7 @@ export function TasksCard({ tasks, all }) {
         <div style={{ flex: 1, minWidth: 0 }}>
           <b style={{ display: 'block', textDecoration: x.status === 'done' ? 'line-through' : 'none', opacity: x.status === 'done' ? .6 : 1 }}>{x.title}</b>
           {x.note && <div class="mute" style={{ fontSize: 13 }}>{x.note}</div>}
+          {x.self && <small class="mute">مهمة شخصية {all && <button class="lnk" style={{ fontSize: 12 }} onClick={() => run(() => db.deleteTask(x.id), 'اتمسحت')}>مسح</button>}</small>}
           <small class={late ? 'bad' : soon ? '' : 'mute'} style={{ display: 'block', color: soon ? '#b45309' : undefined }}>{x.status === 'done' ? `تم ${timeAgo(x.doneAt)}` : x.due ? (late ? `متأخرة — كانت ${fmtDate(x.due)}` : soon ? 'النهارده' : `لحد ${fmtDate(x.due)}`) : ''}</small>
           {all && x.status !== 'done' && <input value={note[x.id] || ''} onInput={(e) => setNote({ ...note, [x.id]: e.target.value })} placeholder="ملاحظة وانت بتقفلها (اختياري)" style={{ marginTop: 6, minHeight: 36 }} />}
         </div>
@@ -33,6 +36,7 @@ export function TasksCard({ tasks, all }) {
   return (
     <div class="card">
       <div class="row" style={{ justifyContent: 'space-between' }}><b><Icon name="list-checks" /> مهامي {open.length ? `(${toArDigits(open.length)})` : ''}</b></div>
+      {all && <div class="row" style={{ gap: 6, flexWrap: 'nowrap', margin: '8px 0' }}><input value={nt.title} onInput={(e) => setNt({ ...nt, title: e.target.value })} placeholder="مهمة لنفسي…" onKeyDown={(e) => e.key === 'Enter' && addSelf()} /><input type="date" value={nt.due} onInput={(e) => setNt({ ...nt, due: e.target.value })} style={{ width: 150, flex: 'none' }} /><button class="btn fixed" onClick={addSelf}>+</button></div>}
       {!open.length && <div class="mute" style={{ padding: 8 }}>مفيش مهام مفتوحة.</div>}
       {open.map((x) => <Row key={x.id} x={x} />)}
       {done.length > 0 && <><div class="mute" style={{ marginTop: 8, fontSize: 13 }}>اللي خلصت</div>{done.map((x) => <Row key={x.id} x={x} />)}</>}

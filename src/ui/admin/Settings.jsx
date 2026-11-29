@@ -27,12 +27,13 @@ export const PERMS = {
   payroll: 'المرتبات والحضور والإجازات',
   tasks: 'تكليف المحامين بمهام',
   cases: 'القضايا والجلسات',
+  clients: 'إضافة واعتماد الموكلين',
 };
 export const ROLES = {
   partner: { name: 'شريك', perms: Object.keys(PERMS).filter((p) => p !== 'payroll') },
   manager: { name: 'مدير', perms: ['ledger_view', 'ledger_edit', 'approve', 'custody', 'fees', 'reports', 'settings'] },
   accountant: { name: 'محاسب', perms: ['ledger_view', 'ledger_edit', 'approve', 'custody', 'fees', 'reports'] },
-  secretary: { name: 'سكرتارية', perms: ['cases'] },
+  deputy: { name: 'نائب المدير', perms: ['ledger_view', 'approve', 'custody', 'cases', 'tasks', 'clients', 'reports'] },
   lawyer: { name: 'محامي', perms: [] },
 };
 const PALETTE = ['#2563eb', '#7c3aed', '#db2777', '#ea580c', '#0891b2', '#65a30d', '#ca8a04', '#dc2626', '#0d9488', '#4f46e5', '#9333ea', '#c2410c', '#0a7a55', '#b45309', '#64748b', '#00463c'];
@@ -276,13 +277,16 @@ function Users() {
         <thead><tr><th>الاسم</th><th>الدور</th><th>الدخول</th><th>صاحب العهدة</th><th>الحالة</th><th /></tr></thead>
         <tbody>{list.map((u) => <tr key={u.uid} style={{ opacity: u.active ? 1 : 0.5 }}>
           <td>{u.name}</td>
-          <td>{u.role === 'owner' ? 'صاحب البرنامج' : ROLES[u.role]?.name || 'مخصص'}</td>
+          <td>{u.role === 'owner' ? 'صاحب البرنامج' : u.role === 'lawyer' && Object.values(u.perms || {}).some(Boolean) ? 'محامي + نائب المدير' : ROLES[u.role]?.name || 'مخصص'}</td>
           <td class="num" style={{ fontSize: 12 }}>{u.role === 'lawyer' ? 'الاسم + الكود' : u.email}</td>
           <td>{u.h ? lists.holders.find((x) => x.id === u.h)?.name : '—'}</td>
           <td>{u.active ? <span class="tag green">شغّال</span> : <span class="tag red">موقوف</span>}</td>
           <td><span class="row" style={{ gap: 4 }}>
             {u.role !== 'owner' && u.uid !== user.uid && <>
               {u.role === 'lawyer' && u.active && <button class="btn sm" onClick={() => makeLawyer(u.h)}>كود جديد</button>}
+              {u.role === 'lawyer' && u.active && (Object.values(u.perms || {}).some(Boolean)
+                ? <button class="btn sm" onClick={() => run(() => db.saveUser(u.uid, { perms: {} }), 'اتشالت صلاحيات النائب')}>شيل «نائب المدير»</button>
+                : <SureButton cls="btn sm" armed="دوس تاني للتأكيد" onClick={() => run(() => db.saveUser(u.uid, { perms: Object.fromEntries(ROLES.deputy.perms.map((p) => [p, true])) }), 'بقى نائب المدير')}>اعمله نائب المدير</SureButton>)}
               {u.role !== 'lawyer' && <button class="btn sm" onClick={() => setEdit(u)}>الصلاحيات</button>}
               <button class="btn sm" onClick={() => run(async () => { await db.saveUser(u.uid, { active: !u.active }); if (u.role === 'lawyer') await syncLogin(u.h, u.name, u.active ? '' : u.email); }, u.active ? 'اتوقف' : 'اتفعّل')}>{u.active ? 'إيقاف' : 'تفعيل'}</button>
             </>}

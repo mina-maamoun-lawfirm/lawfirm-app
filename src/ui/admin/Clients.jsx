@@ -5,6 +5,7 @@ import { Money, Modal, Field, Icon, Empty, run, toast } from '../kit.jsx';
 import { money2, toArDigits, today } from '../format.js';
 import { loose, ENT_TYPES } from '../../core/lists.js';
 import { StatementModal } from './Holders.jsx';
+import { ClientSheetPanel } from './Statements.jsx';
 import { printStatement, sheetFromAoA, saveWorkbook } from './common.jsx';
 import { openExternal, reveal, isAndroid } from '../platform.js';
 import { statement } from '../../core/calc.js';
@@ -34,6 +35,12 @@ export async function sendStatementWa({ ent, phone, st, period, settings, idx, s
   toast(p ? (file ? 'اتفتح واتساب على رقم الموكل، واسحب ملف الـPDF من الفولدر اللي اتفتح للشات' : 'اتفتح واتساب') : (file ? 'اختار الموكل من واتساب، وبعدين اسحب ملف الـPDF للشات' : 'اختار الموكل من واتساب'));
 }
 
+/** Opens WhatsApp with a ready message (on the client's number when known). */
+export function openWhatsApp(phone, text) {
+  const p = waPhone(phone), t = encodeURIComponent(text);
+  openExternal(isAndroid ? `https://api.whatsapp.com/send?${p ? `phone=${p}&` : ''}text=${t}` : `whatsapp://send?${p ? `phone=${p}&` : ''}text=${t}`);
+}
+
 export function Clients() {
   const A = useAdmin();
   const { lists, calc, phones, can, db } = A;
@@ -58,6 +65,7 @@ export function Clients() {
         {can('settings') && <button class="btn pri" onClick={() => setAdd(true)}><Icon name="user-plus" />موكل جديد</button>}
       </Top>
       <div class="page">
+        <PendingClients />
         <div class="card row">
           <input placeholder="دوّر بالاسم أو التليفون" value={q} onInput={(e) => setQ(e.target.value)} style={{ flex: '2 1 240px' }} />
           <div class="seg fixed"><button aria-pressed={!type} onClick={() => setType('')}>الكل</button><button aria-pressed={type === 'person'} onClick={() => setType('person')}>أشخاص</button><button aria-pressed={type === 'company'} onClick={() => setType('company')}>شركات</button></div>
@@ -85,25 +93,35 @@ export function Clients() {
 }
 
 function ClientStatement({ id, onClose }) {
-  const A = useAdmin();
-  const { idx, phones, db, settings, can } = A;
+  const { idx, phones, db, can } = useAdmin();
   const [phone, setPhone] = useState(phones[id] || '');
-  const ent = idx.ent[id];
   const savePhone = () => run(() => db.savePhones({ ...phones, [id]: phone.trim() }), 'اتحفظ التليفون');
-  const sendWa = async (st, period) => {
-    if (waPhone(phone) && phone !== (phones[id] || '') && (can('settings') || can('reports'))) await savePhone();
-    await sendStatementWa({ ent, phone, st, period, settings, idx });
-  };
-  const copyMsg = (st, period) => navigator.clipboard.writeText(statementMessage(ent, st, period, settings)).then(() => toast('اتنسخت الرسالة، الصقها في أي شات'), () => toast('مش قادر أنسخ'));
   return (
-    <StatementModal kind="cc" id={id} onClose={onClose} extra={(st, period) => (<>
-      <span class="row fixed" style={{ gap: 6 }}>
-        <input value={phone} onInput={(e) => setPhone(e.target.value)} placeholder="التليفون (اختياري)" style={{ width: 150 }} inputmode="tel" />
-        {can('settings') || can('reports') ? <button class="btn sm" onClick={savePhone}>حفظ</button> : null}
-      </span>
-      <button class="btn ok" onClick={() => sendWa(st, period)}><Icon name="message-circle" />واتساب</button>
-      <button class="btn" onClick={() => copyMsg(st, period)}><Icon name="copy" />انسخ الرسالة</button>
-    </>)} />
+    <Modal title={`كشف حساب ${idx.ent[id]?.name}`} onClose={onClose} wide>
+      {(can('settings') || can('reports')) && <div class="row" style={{ gap: 6, marginBottom: 10 }}><input value={phone} onInput={(e) => setPhone(e.target.value)} placeholder="تليفون الموكل (للواتساب)" style={{ width: 200 }} inputmode="tel" /><button class="btn sm" onClick={savePhone}>حفظ التليفون</button></div>}
+      <ClientSheetPanel cc={id} />
+    </Modal>
+  );
+}
+
+function PendingClients() {
+  const { newClients = [], db, can, idx } = useAdmin();
+  const [edit, setEdit] = useState({});
+  const list = newClients.filter((x) => x.status === 'pending');
+  if (!list.length || !can('clients')) return null;
+  return (
+    <div class="card" style={{ border: '2px solid #ef9f27' }}>
+      <b><Icon name="user-plus" /> موكلين جداد ضافهم المحامين ({toArDigits(list.length)})</b>
+      <div class="mute" style={{ fontSize: 13 }}>راجع الاسم والنوع واعتمده. المصاريف والقضايا اللي اتسجلت عليه مش هتتعتمد غير بعد اعتماده.</div>
+      {list.map((x) => { const e = edit[x.id] || { name: x.name, type: x.type }; return (
+        <div key={x.id} class="act" style={{ gap: 8 }}>
+          <input value={e.name} onInput={(ev) => setEdit({ ...edit, [x.id]: { ...e, name: ev.target.value } })} />
+          <select value={e.type} onChange={(ev) => setEdit({ ...edit, [x.id]: { ...e, type: ev.target.value } })} style={{ width: 'auto', flex: 'none' }}><option value="person">شخص</option><option value="company">شركة</option></select>
+          <small class="mute fixed">{idx.hol[x.h]?.name?.split(' ')[0]}</small>
+          <button class="btn sm ok fixed" onClick={() => run(() => db.approveClient(x, e), 'تم اعتماد الموكل')}>اعتماد</button>
+          <button class="btn sm fixed" onClick={() => run(() => db.rejectClient(x.id), 'اتشال')}>رفض</button>
+        </div>); })}
+    </div>
   );
 }
 

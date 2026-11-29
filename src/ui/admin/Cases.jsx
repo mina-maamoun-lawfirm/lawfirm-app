@@ -10,6 +10,7 @@ import { DecisionModal } from '../Decision.jsx';
 import { htmlToPdf } from '../platform.js';
 import { esc } from '../format.js';
 import { HolderName } from './common.jsx';
+import { openWhatsApp } from './Clients.jsx';
 
 const DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
 const dayName = (d) => DAYS[new Date(d + 'T12:00:00Z').getUTCDay()];
@@ -25,18 +26,74 @@ export function useCaseIndex() {
   }, [cases, sessions]);
 }
 
+// ---------------------------------------------------------------- messages to clients
+const RECENT = 14;
+export function clientMessages(sessions, cases, t = today()) {
+  const cIdx = Object.fromEntries(cases.map((c) => [c.id, c]));
+  const tm = addDays(t, 1);
+  const after = sessions.filter((s) => s.status === 'done' && s.decision && !s.msg && s.doneAt && (Date.now() - s.doneAt) < RECENT * 864e5 && cIdx[s.caseId] && !cIdx[s.caseId].pending);
+  const remind = []; // reminders before a session go to the lawyers as app notifications only
+  return { after, remind, cIdx };
+}
+export const clientMsgCount = (sessions, cases) => { const m = clientMessages(sessions, cases); return m.after.length + m.remind.length; };
+function msgText(kind, s, c, client, office) {
+  const no = caseTitle(c), court = `${s.court}${s.circuit ? ' — الدائرة ' + s.circuit : ''}`;
+  const sign = `\n\n${office?.name || 'مكتب مينا مأمون للاستشارات القانونية'}`;
+  if (kind === 'remind') return `السيد/ ${client}\nتحية طيبة وبعد،\nنذكّر سيادتكم بأن الدعوى رقم ${no} منظورة غدًا ${dayName(s.d)} الموافق ${fmtDate(s.d)} أمام ${court}.${sign}`;
+  if (s.decision === 'حكم') return `السيد/ ${client}\nتحية طيبة وبعد،\nنحيط سيادتكم علمًا بأنه بجلسة ${fmtDate(s.d)} صدر الحكم في الدعوى رقم ${no} المنظورة أمام ${court}${s.note ? `، وكان منطوقه: ${s.note}` : ''}.${s.deadline?.due ? `\nوآخر ميعاد لـ${s.deadline.name} هو ${fmtDate(s.deadline.due)}.` : ''}\nوسنتواصل مع سيادتكم لبحث الخطوات القادمة.${sign}`;
+  return `السيد/ ${client}\nتحية طيبة وبعد،\nنحيط سيادتكم علمًا بأنه بجلسة ${fmtDate(s.d)} في الدعوى رقم ${no} المنظورة أمام ${court}، قررت المحكمة: ${s.decision}${s.note ? ` (${s.note})` : ''}.${s.next ? `\nوموعد الجلسة القادمة ${dayName(s.next)} الموافق ${fmtDate(s.next)}.` : ''}${sign}`;
+}
+function ClientMessages() {
+  const { sessions = [], cases = [], idx, phones = {}, db, settings } = useAdmin();
+  const { after, remind, cIdx } = clientMessages(sessions, cases);
+  const Row = ({ s, kind }) => { const c = cIdx[s.caseId]; const client = idx.ent[c?.cc || s.cc]?.name || ''; const text = msgText(kind, s, c, client, settings.office); const field = kind === 'remind' ? 'remind' : 'msg'; return (
+    <div class="card" style={{ display: 'grid', gap: 6 }}>
+      <div class="row" style={{ justifyContent: 'space-between' }}><b>{client}</b><small class="mute">{caseTitle(c)} · {fmtDate(s.d)}</small></div>
+      <div style={{ whiteSpace: 'pre-wrap', fontSize: 14, background: 'var(--bg)', borderRadius: 10, padding: 10 }}>{text}</div>
+      <div class="row" style={{ gap: 6, justifyContent: 'flex-start' }}>
+        <button class="btn sm ok" onClick={() => { openWhatsApp(phones[c?.cc || s.cc] || '', text); run(() => db.markSessionMsg(s, field)); }}><Icon name="message-circle" size={16} />واتساب{phones[c?.cc || s.cc] ? '' : ' (اختار الرقم)'}</button>
+        <button class="btn sm" onClick={() => { navigator.clipboard.writeText(text); toast('اتنسخت'); }}>نسخ</button>
+        <button class="btn sm" onClick={() => run(() => db.markSessionMsg(s, field), 'اتشالت من القايمة')}>مش محتاجة</button>
+      </div>
+    </div>); };
+  return (<>
+    <div class="mute" style={{ fontSize: 13 }}>بعد كل جلسة بتتجهز رسالة للموكل بالقرار والجلسة الجاية، أو بالحكم لما يصدر. «واتساب» بيفتح المحادثة والرسالة جاهزة، وبيشيلها من القايمة.</div>
+    <h3>قرارات الجلسات ({toArDigits(after.length)})</h3>
+    {!after.length ? <div class="mute">مفيش</div> : after.map((s) => <Row key={'a' + s.id} s={s} kind="after" />)}
+  </>);
+}
+
+function PendingCases() {
+  const { cases = [], idx, db } = useAdmin();
+  const [open, setOpen] = useState(null);
+  const list = cases.filter((c) => c.pending);
+  if (!list.length) return null;
+  return (
+    <div class="card" style={{ border: '2px solid #ef9f27' }}>
+      <b><Icon name="file-plus" /> قضايا سجلها المحامين ومستنية اعتمادك ({toArDigits(list.length)})</b>
+      {list.map((c) => <div key={c.id} class="act"><span>{caseTitle(c)} · {c.court} · {idx.ent[c.cc]?.name || <span class="bad">موكل جديد — اعتمده من «الموكلين»</span>} · سجلها {(c.lawyers || []).map((x) => idx.hol[x]?.name).join('، ')}</span>
+        <span class="row fixed" style={{ gap: 6 }}><button class="btn sm" onClick={() => setOpen(c)}>راجع</button><button class="btn sm ok" disabled={!idx.ent[c.cc]} onClick={() => run(() => db.saveCase({ ...c, pending: false, approvedAt: Date.now() }), 'تم اعتماد القضية')}>اعتماد</button></span></div>)}
+      {open && <CaseModal c={open} onClose={() => setOpen(null)} />}
+    </div>
+  );
+}
+
 export function Cases() {
   const { sessions = [], settings } = useAdmin();
   const [tab, setTab] = useLocal('casesTab', 'agenda');
   const t = today();
   const miss = missingDecisions(sessions, t).length;
   const dls = openDeadlines(sessions, t).filter((x) => x.left <= 7).length;
-  const TABS = [['agenda', `الأجندة${miss ? ` (${toArDigits(miss)} من غير قرار)` : ''}`], ['cases', 'القضايا'], ['dl', `مواعيد الطعن${dls ? ` (${toArDigits(dls)})` : ''}`]];
+  const { cases = [] } = useAdmin();
+  const msgs = clientMsgCount(sessions, cases);
+  const TABS = [['agenda', `الأجندة${miss ? ` (${toArDigits(miss)} من غير قرار)` : ''}`], ['cases', 'القضايا'], ['dl', `مواعيد الطعن${dls ? ` (${toArDigits(dls)})` : ''}`], ['msg', `رسايل الموكلين${msgs ? ` (${toArDigits(msgs)})` : ''}`]];
   return (
     <>
       <Top title="القضايا والجلسات"><div class="seg">{TABS.map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div></Top>
       <div class="page">
+        <PendingCases />
         {tab === 'agenda' && <Agenda />}
+        {tab === 'msg' && <ClientMessages />}
         {tab === 'cases' && <CaseList />}
         {tab === 'dl' && <Deadlines />}
       </div>
@@ -132,7 +189,7 @@ function CaseList() {
             <td>{c.court}{c.circuit ? <><br /><small class="mute">دائرة {c.circuit}</small></> : ''}</td>
             <td>{(c.lawyers || []).map((x) => idx.hol[x]?.name?.split(' ')[0]).join('، ')}</td>
             <td class="num">{next ? <>{fmtDate(next.d)}<br /><small class="mute">بعد {toArDigits(daysBetween(t, next.d))} يوم</small></> : '—'}</td>
-            <td><span class={'tag ' + ST_TAG[status]}>{CASE_STATUS[status]}</span></td>
+            <td>{c.pending ? <span class="tag amber">مستنية اعتماد</span> : <span class={'tag ' + ST_TAG[status]}>{CASE_STATUS[status]}</span>}</td>
           </tr>))}</tbody>
       </table></div>
     )}

@@ -13,7 +13,7 @@ export const custodyDir = (lists) => lists.dirs.find((d) => d.kind === 'lawyerCu
 
 export function Requests() {
   const A = useAdmin();
-  const { requests, idx, lists, calc, db, user, can, closed, settings, rows } = A;
+  const { requests, idx, lists, calc, db, user, can, closed, settings, rows, newClients = [] } = A;
   const [open, setOpen] = useState(null);
   const dupOf = (r) => (r.type === 'exp' ? findDuplicates({ id: r.id, d: r.d, cc: r.cc, ana: r.ana, amt: r.amt }, { rows, reqs: requests, officeCc: lists.officeCc }) : { exact: [], soft: [] });
   const [tab, setTab] = useState('pending');
@@ -34,7 +34,7 @@ export function Requests() {
     return run(() => db.approveRequest(r, row, user.uid, 'approved', top ? [{ ...top, id: newId() }] : []), top ? `تم اعتماده، واتعمل استكمال انتقال ${money(top.o)}` : 'تم اعتماده وترحيله للحركات');
   };
   const approveAll = async () => {
-    const ok = pend.filter((r) => r.type === 'exp' && !dupOf(r).exact.length), held = pend.filter((r) => r.type === 'exp').length - ok.length;
+    const ok = pend.filter((r) => r.type === 'exp' && idx.ent[r.cc] && !dupOf(r).exact.length), held = pend.filter((r) => r.type === 'exp').length - ok.length;
     for (const r of ok) await approve(r);
     if (held) toast(`فيه ${toArDigits(held)} طلب عليهم «تكرار محتمل» لم يتم اعتمادها، راجعها بنفسك`);
   };
@@ -55,7 +55,7 @@ export function Requests() {
                 <div class="row" style={{ justifyContent: 'space-between' }}>
                   <span class="row fixed" style={{ gap: 10 }}>
                     {r.type === 'cust' ? <span class="ico" style={{ background: '#b4530922', color: '#b45309' }}><Icon name="wallet" /></span> : r.type === 'settle' ? <span class="ico" style={{ background: '#534ab722', color: '#534ab7' }}><Icon name="clipboard-check" /></span> : <Tile icon={ana?.icon} color={ana?.color} />}
-                    <span><b>{r.type === 'cust' ? 'طلب عهدة' : r.type === 'settle' ? 'طلب تسوية عهدة' : ana?.name || 'مصروف'}</b> {r.type === 'exp' && <span class="mute">— {idx.ent[r.cc]?.name}</span>}{r.type === 'settle' && <span class="mute">— من {fmtDate(r.from)} لـ {fmtDate(r.d)}</span>}<br /><small class="mute"><HolderName hol={hol} /> · {fmtDate(r.d)} · {timeAgo(r.upd || r.ts)}</small></span>
+                    <span><b>{r.type === 'cust' ? 'طلب عهدة' : r.type === 'settle' ? 'طلب تسوية عهدة' : ana?.name || 'مصروف'}</b> {r.type === 'exp' && <span class="mute">— {idx.ent[r.cc]?.name || (newClients.find((x) => x.id === r.cc)?.name || '') + ' (موكل جديد)'}</span>}{r.type === 'settle' && <span class="mute">— من {fmtDate(r.from)} لـ {fmtDate(r.d)}</span>}<br /><small class="mute"><HolderName hol={hol} /> · {fmtDate(r.d)} · {timeAgo(r.upd || r.ts)}</small></span>
                   </span>
                   <b style={{ fontSize: 20 }}><Money v={r.amt} cls={r.type === 'cust' ? 'inc' : 'exp'} /></b>
                 </div>
@@ -74,7 +74,8 @@ export function Requests() {
                 {tab === 'pending' && r.type === 'exp' && (() => { const t = travelTopUp({ id: 'x', d: r.d, dir: r.dir, ana: r.ana, cc: r.cc, h: r.h, o: +r.amt }, lists, settings.travel); return t ? <div class="tag amber" style={{ justifySelf: 'start' }}>هيتعمل استكمال انتقال {money(t.o)} على {idx.hol[t.h]?.name}</div> : null; })()}
                 {tab === 'pending' ? (
                   <div class="row" style={{ justifyContent: 'flex-start' }}>
-                    {r.type === 'exp' && can('approve') && <><button class="btn ok fixed" onClick={() => approve(r)}><Icon name="check" />اعتماد</button><button class="btn fixed" onClick={() => setEdit(r)}>تعديل واعتماد</button></>}
+                    {r.type === 'exp' && !idx.ent[r.cc] && <span class="tag amber fixed">الموكل جديد — اعتمده الأول من «الموكلين»</span>}
+                    {r.type === 'exp' && can('approve') && idx.ent[r.cc] && <><button class="btn ok fixed" onClick={() => approve(r)}><Icon name="check" />اعتماد</button><button class="btn fixed" onClick={() => setEdit(r)}>تعديل واعتماد</button></>}
                     {r.type === 'cust' && can('custody') && <button class="btn ok fixed" onClick={() => setPay(r)}><Icon name="banknote" />صرف العهدة</button>}
                     {r.type === 'settle' && (can('custody') || can('approve')) && <button class="btn ok fixed" onClick={() => run(() => db.decideSettle(r.id, true, '', user.uid), 'تم اعتماد التسوية')}><Icon name="check" />اعتماد التسوية</button>}
                     <button class="btn bad fixed" onClick={() => setRej(r)}>رفض</button>

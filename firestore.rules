@@ -21,7 +21,7 @@ service cloud.firestore {
       allow read: if true;
       allow create: if signed() && request.resource.data.uid == request.auth.uid;
     }
-    match /config/lists { allow read: if isOwner() || active(); allow write: if can('settings') || isOwner(); }
+    match /config/lists { allow read: if isOwner() || active(); allow write: if can('settings') || can('clients') || isOwner(); }
     // settings: closing a year needs close_year; re-opening a closed year is for the owner only
     function closed(d) { return d.get('closedYears', []); }
     match /config/settings {
@@ -104,19 +104,35 @@ service cloud.firestore {
       allow update, delete: if payroll();
     }
     // tasks: the office assigns, the lawyer can only mark his own done / not done
+    function myTask() { return active() && resource.data.h == me().h; }
     match /tasks/{id} {
-      allow read: if can('tasks') || mine();
-      allow create, delete: if can('tasks');
-      allow update: if can('tasks') || (mine() && active()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'doneAt', 'doneNote']));
+      allow read: if can('tasks') || myTask();
+      // a lawyer can also keep tasks for himself
+      allow create: if can('tasks') || (active() && request.resource.data.h == me().h && request.resource.data.self == true);
+      allow delete: if can('tasks') || (myTask() && resource.data.self == true);
+      allow update: if can('tasks') || (myTask() && request.resource.data.h == me().h
+        && (resource.data.self == true || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'doneAt', 'doneNote'])));
     }
+    // new clients added by a lawyer wait for the office to approve them
+    match /newclients/{id} {
+      allow read: if can('clients') || can('approve') || mine();
+      allow create: if active() && request.resource.data.uid == request.auth.uid && request.resource.data.h == me().h && request.resource.data.status == 'pending'
+        && request.resource.data.keys().hasOnly(['name', 'type', 'uid', 'h', 'status', 'ts']);
+      allow update, delete: if can('clients');
+    }
+    // closed periods of client statements
+    match /closings/{cc} { allow read: if can('reports') || can('ledger_view'); allow write: if can('reports') || can('ledger_edit'); }
     // ---- cases and sessions: the office manages them; a lawyer sees the cases he's on and records his sessions
     match /cases/{id} {
       allow read: if can('cases') || (active() && me().h in resource.data.lawyers);
       allow write: if can('cases');
+      // a lawyer can file a case he's on; it waits for the office's approval and he can fix it until then
+      allow create: if active() && me().h in request.resource.data.lawyers && request.resource.data.pending == true && request.resource.data.by == request.auth.uid;
+      allow update: if active() && resource.data.pending == true && resource.data.by == request.auth.uid
+        && request.resource.data.pending == true && me().h in request.resource.data.lawyers;
     }
     match /sessions/{id} {
-      allow read: if can('cases') || (active() && resource.data.h == me().h);
+      allow read: if can('cases') || active();
       allow create: if can('cases') || (active() && request.resource.data.h == me().h && request.resource.data.status == 'upcoming'
         && request.resource.data.keys().hasOnly(['caseId', 'd', 'h', 'court', 'circuit', 'cc', 'title', 'status', 'prevId', 'ts', 'by']));
       allow update: if can('cases') || (active() && resource.data.h == me().h && request.resource.data.h == me().h

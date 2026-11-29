@@ -22,7 +22,7 @@ const ROW_KEYS = ['id', 'd', 'dir', 'ana', 'cc', 'st', 'h', 'o', 'i', 'by', 'req
 export const cleanRow = (r) => { const o = {}; for (const k of ROW_KEYS) if (r[k] !== undefined && r[k] !== '' && r[k] !== null && !(k === 'o' || k === 'i') ) o[k] = r[k]; if (+r.o) o.o = Math.round(+r.o * 100) / 100; if (+r.i) o.i = Math.round(+r.i * 100) / 100; return o; };
 
 // extra collections included in full backups / restore
-export const EXTRA = ['bills', 'stmts', 'staff', 'att', 'attfix', 'leaves', 'advances', 'payroll', 'payslips', 'attout', 'tasks', 'cases', 'sessions'];
+export const EXTRA = ['bills', 'stmts', 'staff', 'att', 'attfix', 'leaves', 'advances', 'payroll', 'payslips', 'attout', 'tasks', 'cases', 'sessions', 'newclients', 'closings'];
 const tsMs = (v) => (typeof v === 'number' ? v : v?.toMillis ? v.toMillis() : v?.seconds ? v.seconds * 1000 : v ? +new Date(v) : 0);
 
 export function createDb(F, fs) {
@@ -200,7 +200,7 @@ export function createDb(F, fs) {
       const q = uid ? F.query(c('attout'), F.where('uid', '==', uid)) : F.query(c('attout'), F.where('d', '>=', `${ym}-01`), F.where('d', '<=', `${ym}-31`));
       return F.onSnapshot(q, (s) => cb(s.docs.map((x) => { const v = x.data({ serverTimestamps: 'estimate' }); return { id: x.id, ...v, at: tsMs(v.at) }; })), err);
     },
-    watchTasks: (cb, err, { uid } = {}) => F.onSnapshot(uid ? F.query(c('tasks'), F.where('uid', '==', uid)) : c('tasks'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    watchTasks: (cb, err, { h } = {}) => F.onSnapshot(h ? F.query(c('tasks'), F.where('h', '==', h)) : c('tasks'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
     saveTask: (t) => { const { id, ...rest } = t; return F.setDoc(d('tasks', id || newId()), JSON.parse(JSON.stringify(rest))); },
     deleteTask: (id) => F.deleteDoc(d('tasks', id)),
     setTaskDone: (id, done, note = '') => F.updateDoc(d('tasks', id), { status: done ? 'done' : 'open', doneAt: done ? Date.now() : 0, doneNote: note }),
@@ -223,6 +223,18 @@ export function createDb(F, fs) {
       await F.updateDoc(d('sessions', s.id), JSON.parse(JSON.stringify({ decision, note: note || '', next: next || '', status: 'done', doneAt: Date.now(), doneBy: by, nextId, deadline: deadline || null, judgment: judgment || null })));
     },
     markDeadline: (s, done) => F.updateDoc(d('sessions', s.id), { deadline: { ...s.deadline, done: done || null } }),
+
+    // ---------- new clients from lawyers, statement closings
+    watchNewClients: (cb, err, { uid } = {}) => F.onSnapshot(uid ? F.query(c('newclients'), F.where('uid', '==', uid)) : c('newclients'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    proposeClient: (v) => F.setDoc(d('newclients', v.id), JSON.parse(JSON.stringify({ name: v.name, type: v.type, uid: v.uid, h: v.h, status: 'pending', ts: Date.now() }))),
+    approveClient: async (nc, patch = {}) => {
+      await api.updateLists((cur) => (cur.entities || []).some((e) => e.id === nc.id) ? cur : { ...cur, entities: [...(cur.entities || []), { id: nc.id, name: (patch.name || nc.name).trim(), type: patch.type || nc.type }] });
+      await F.updateDoc(d('newclients', nc.id), { status: 'approved', name: patch.name || nc.name, type: patch.type || nc.type });
+    },
+    rejectClient: (id) => F.deleteDoc(d('newclients', id)),
+    watchClosings: (cb, err) => F.onSnapshot(c('closings'), (s) => cb(Object.fromEntries(s.docs.map((x) => [x.id, x.data().list || []]))), err),
+    closePeriod: (cc, list) => F.setDoc(d('closings', cc), { list: JSON.parse(JSON.stringify(list)) }),
+    markSessionMsg: (s, field) => F.updateDoc(d('sessions', s.id), { [field]: Date.now() }),
 
     // ---------- bulk import (first run / re-import). Overwrites ledger, statements, lists and fees.
     async importAll({ lists, rows, fees, alerts }, onProgress = () => {}) {

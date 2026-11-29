@@ -4,8 +4,9 @@ import { useAdmin, Top } from './AdminApp.jsx';
 import { Money, Icon, Empty, run, toast } from '../kit.jsx';
 import { fmtDate, today, toArDigits, ymLabel, timeAgo } from '../format.js';
 import { monthlyCandidates, monthBounds, prevMonth } from '../../core/monthly.js';
-import { printStatement } from './common.jsx';
-import { sendStatementWa } from './Clients.jsx';
+import { printClientStatement } from './common.jsx';
+import { sendClientSheet } from './Statements.jsx';
+import { clientSheet, carriedDirs } from '../../core/clientStmt.js';
 import { isElectron, reveal } from '../platform.js';
 
 export function Monthly() {
@@ -23,11 +24,12 @@ export function Monthly() {
   const sub = `كشوف ${ymLabel(ym)}`;
   const canMark = can('reports') || can('ledger_edit');
   const mark = (cc, on) => canMark && run(() => db.markSent(ym, cc, on, user.uid));
-  const pdf = (x) => printStatement({ office, title: `كشف حساب ${x.name}`, period, st: x.st, idx }, `كشف حساب ${x.name} ${ym}.pdf`, { sub });
-  const wa = async (x) => { await sendStatementWa({ ent: idx.ent[x.cc], phone: phones[x.cc] || '', st: x.st, period, settings, idx, sub }); if (!marks[x.cc]) mark(x.cc, true); };
+  const sheetOf = (x) => clientSheet(rows, x.cc, { from, to, carried: carriedDirs(lists) });
+  const pdf = (x) => printClientStatement({ office, client: x.name, period, sheet: sheetOf(x), idx }, `كشف حساب ${x.name} ${ym}.pdf`, { sub });
+  const wa = async (x) => { await sendClientSheet({ ent: idx.ent[x.cc], phone: phones[x.cc] || '', sheet: sheetOf(x), period, settings, idx, sub }); if (!marks[x.cc]) mark(x.cc, true); };
   const saveAll = async () => {
     setBusy(true); let last = null;
-    try { for (const x of list) last = await printStatement({ office, title: `كشف حساب ${x.name}`, period, st: x.st, idx }, `كشف حساب ${x.name} ${ym}.pdf`, { open: false, sub }); }
+    try { for (const x of list) last = await printClientStatement({ office, client: x.name, period, sheet: sheetOf(x), idx }, `كشف حساب ${x.name} ${ym}.pdf`, { open: false, sub }); }
     finally { setBusy(false); }
     if (last) { reveal(last); toast(`اتحفظ ${toArDigits(list.length)} كشف في فولدر «${sub}»`); }
   };

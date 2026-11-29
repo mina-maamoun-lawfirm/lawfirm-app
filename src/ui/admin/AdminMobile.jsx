@@ -11,6 +11,12 @@ import { EntryModal } from './Ledger.jsx';
 import { Holders } from './Holders.jsx';
 import { Clients } from './Clients.jsx';
 import { Books } from './Books.jsx';
+import { Cases } from './Cases.jsx';
+import { Tasks } from './Tasks.jsx';
+import { Staff } from './Staff.jsx';
+import { Statements } from './Statements.jsx';
+import { missingDecisions, openDeadlines } from '../../core/cases.js';
+import { today } from '../format.js';
 import { HolderName } from './common.jsx';
 import { APP_NAME } from '../Login.jsx';
 import { UpdateBox } from '../UpdateBox.jsx';
@@ -26,6 +32,7 @@ export function AdminMobile({ pendCount }) {
   useEffect(() => { checkAndroidUpdate(settings.updateRepo || 'mina-maamoun-lawfirm/lawfirm-updates').then(setUpd); }, []);
   const TABS = [
     ['home', 'الرئيسية', 'layout-dashboard', true],
+    ['cases', 'الأجندة', 'scale', can('cases'), missingDecisions(A.sessions || [], today()).length + openDeadlines(A.sessions || [], today()).filter((x) => x.left <= 3).length],
     ['req', 'الطلبات', 'inbox', can('approve') || can('custody'), pendCount],
     ['add', 'حركة', 'circle-plus', can('ledger_edit')],
     ['books', 'دفاتري', 'wallet', isOwner],
@@ -47,8 +54,9 @@ export function AdminMobile({ pendCount }) {
       <div class="mob-page">
         {tab === 'home' && <MobileHome go={go} />}
         {tab === 'req' && <Requests />}
+        {tab === 'cases' && <Cases />}
         {tab === 'books' && <Books />}
-        {tab === 'more' && (sub === 'holders' ? <Holders /> : sub === 'clients' ? <Clients /> : <More setSub={setSub} />)}
+        {tab === 'more' && (sub === 'holders' ? <Holders /> : sub === 'clients' ? <Clients /> : sub === 'tasks' ? <Tasks /> : sub === 'staff' ? <Staff /> : sub === 'stmts' ? <Statements /> : <More setSub={setSub} />)}
       </div>
       <nav class="tabbar"><div>{TABS.map(([k, l, ic, , b]) => <button key={k} aria-current={tab === k && k !== 'add'} onClick={() => go(k)}><Icon name={ic} />{l}{b ? <span class="badge">{toArDigits(b)}</span> : null}</button>)}</div></nav>
       {entry && <EntryModal onClose={() => setEntry(false)} />}
@@ -96,18 +104,23 @@ function MobileHome({ go }) {
 }
 
 function More({ setSub }) {
-  const { auth, can } = useAdmin();
+  const A = useAdmin();
+  const { auth, can } = A;
   const [mode, setM] = useState(localStorage.getItem('lf.mode') || 'auto');
   const Item = ({ icon, label, onClick }) => <button class="card row" style={{ border: '1px solid var(--line)', cursor: 'pointer', font: 'inherit', textAlign: 'start', justifyContent: 'space-between' }} onClick={onClick}><span class="fixed row" style={{ gap: 10 }}><Icon name={icon} />{label}</span><Icon name="chevron-left" /></button>;
   return (
     <div class="body">
       {(can('ledger_view') || can('custody')) && <Item icon="users" label="المحامين والعهد (الكشوف وصرف العهد)" onClick={() => setSub('holders')} />}
       {can('ledger_view') && <Item icon="briefcase" label="أرصدة الموكلين وكشوفهم" onClick={() => setSub('clients')} />}
+      {can('tasks') && <Item icon="list-checks" label="المهام" onClick={() => setSub('tasks')} />}
+      {can('payroll') && <Item icon="id-card" label="الحضور والإجازات والمرتبات" onClick={() => setSub('staff')} />}
+      {(can('ledger_view') || can('reports')) && <Item icon="file-text" label="كشوف الحساب" onClick={() => setSub('stmts')} />}
       <div class="card form">
         <h3><Icon name="palette" />الوضع</h3>
         <div class="seg">{[['auto', 'تلقائي'], ['light', 'فاتح'], ['dark', 'غامق']].map(([k, l]) => <button key={k} aria-pressed={mode === k} onClick={() => { setM(k); setMode(k); }}>{l}</button>)}</div>
       </div>
       <UpdateBox />
+      {A.deputy && <button class="btn" onClick={() => A.switchView('lawyer')}>واجهة المحامي</button>}
       <div class="mute" style={{ fontSize: 13 }}>الحركات والتقارير والأتعاب والإعدادات من برنامج الكمبيوتر.</div>
       <button class="btn bad" onClick={() => auth.signOut()}>خروج</button>
     </div>
