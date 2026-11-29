@@ -158,6 +158,8 @@ export function AdminApp() {
     ]],
   ].map(([g, items]) => [g, items.filter((x) => x[3])]).filter(([, items]) => items.length);
   const NAV = GROUPS.flatMap(([, items]) => items);
+  const [folded, setFolded] = useLocal('navFolded', []);
+  const toggleFold = (g) => setFolded(folded.includes(g) ? folded.filter((x) => x !== g) : [...folded, g]);
   const cur = NAV.find((x) => x[0] === page) ? page : 'dash';
   const P = { stmts: Statements, dash: Dashboard, req: Requests, ledger: Ledger, holders: Holders, clients: Clients, fees: Fees, reports: Reports, profit: Profit, bills: Bills, monthly: Monthly, staff: Staff, tasks: Tasks, cases: Cases, books: Books, settings: Settings }[cur];
   const logo = settings.office?.logo;
@@ -168,12 +170,12 @@ export function AdminApp() {
       <aside class="side">
         <div class="brand">{logo ? <img src={logo} alt="" /> : <span class="logo">م</span>}<b>{APP_NAME}</b></div>
         <nav class="nav">
-          {GROUPS.map(([g, items]) => <Fragment key={g || 'top'}>
-            {g && <div class="nav-g">{g}</div>}
-            {items.map(([k, label, icon, , badge]) => (
+          {GROUPS.map(([g, items]) => { const shut = g && folded.includes(g); const sum = items.reduce((a, x) => a + (+x[4] || 0), 0); return <Fragment key={g || 'top'}>
+            {g && <button class="nav-g" aria-expanded={!shut} onClick={() => toggleFold(g)}><span>{g}</span>{shut && sum ? <span class="badge">{toArDigits(sum)}</span> : null}<Icon name="chevron-down" size={16} style={{ transform: shut ? 'rotate(90deg)' : 'none', transition: 'transform .15s' }} /></button>}
+            {!shut && items.map(([k, label, icon, , badge]) => (
               <button key={k} aria-current={cur === k} onClick={() => setPage(k)}><Icon name={icon} />{label}{badge ? <span class="badge">{toArDigits(badge)}</span> : null}</button>
             ))}
-          </Fragment>)}
+          </Fragment>; })}
         </nav>
         <div class="foot">
           <span>{me?.name || 'المدير'}</span>

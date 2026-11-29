@@ -10,12 +10,12 @@ export function UpdateBox() {
   const [status, setStatus] = useState('');
   const [apk, setApk] = useState(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { updater?.onStatus((s) => { setStatus(s); if (s !== 'بيدوّر على تحديث…' && !s.startsWith('بينزّل')) setBusy(false); }); }, []);
+  useEffect(() => { updater?.onStatus((s) => { setStatus(s); if (s !== 'Checking for updates…' && !s.startsWith('بينزّل')) setBusy(false); }); }, []);
   if (!isElectron && !isAndroid) return null;
   const check = async () => {
     setBusy(true); setApk(null);
-    if (isElectron) { setStatus('بيدوّر على تحديث…'); try { await updater.check(); } catch { setStatus('مش قادر يوصل لسيرفر التحديثات، اتأكد من النت'); setBusy(false); } return; }
-    setStatus('بيدوّر على تحديث…');
+    if (isElectron) { setStatus('Checking for updates…'); try { await updater.check(); } catch { setStatus('مش قادر يوصل لسيرفر التحديثات، اتأكد من النت'); setBusy(false); } return; }
+    setStatus('Checking for updates…');
     const u = await checkAndroidUpdate(REPO);
     setBusy(false);
     if (u) { setApk(u); setStatus(`فيه نسخة جديدة ${u.version}`); } else setStatus('Updated (أو مفيش نت)');
