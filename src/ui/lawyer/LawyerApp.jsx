@@ -37,14 +37,14 @@ export function LawyerApp() {
       const was = prev.current[r.id];
       if (was === 'pending' && r.status !== 'pending') {
         const what = r.type === 'cust' ? 'طلب العهدة' : `مصروف ${money(r.amt)}`;
-        notify(r.status === 'rejected' ? 'اترفض طلب' : r.status === 'paid' ? 'اتصرفتلك عهدة' : 'تم اعتماد مصروف', r.status === 'rejected' ? `${what}: ${r.reason}` : what);
+        notify(r.status === 'rejected' ? 'تم رفض طلب' : r.status === 'paid' ? 'تم صرف عهدة ليك' : 'تم اعتماد مصروف', r.status === 'rejected' ? `${what}: ${r.reason}` : what);
       }
     }
     prev.current = st;
   }, [reqs]);
   const prevL = useRef(null);
   useEffect(() => {
-    if (prevL.current) for (const l of leaves) if (prevL.current[l.id] === 'pending' && l.status !== 'pending') notify(l.status === 'approved' ? 'اتوافق على إجازتك' : 'اترفضت الإجازة', `${l.from}${l.to !== l.from ? ' → ' + l.to : ''}${l.why ? ': ' + l.why : ''}`);
+    if (prevL.current) for (const l of leaves) if (prevL.current[l.id] === 'pending' && l.status !== 'pending') notify(l.status === 'approved' ? 'اتوافق على إجازتك' : 'تم رفض الإجازة', `${l.from}${l.to !== l.from ? ' → ' + l.to : ''}${l.why ? ': ' + l.why : ''}`);
     prevL.current = Object.fromEntries(leaves.map((l) => [l.id, l.status]));
   }, [leaves]);
 
@@ -179,14 +179,14 @@ function NewExpense({ req, onDone, reqs = [], rows = [], preset, noShortcuts }) 
     if (!sure) { const x = findDuplicates({ id: req?.id, d, cc, ana, amt: v }, { rows: rows || [], reqs }).exact[0]; if (x) return setDup(x); }
     setDup(null);
     setBusy(true);
-    const ok = await run(() => db.saveRequest(req?.id || newId(), { uid: user.uid, h: me.h, type: 'exp', d, cc, ana, dir, st: st.trim(), amt: v, status: 'pending', ts: req?.ts }), req ? 'اتعدّل الطلب' : 'اتبعت للمراجعة');
+    const ok = await run(() => db.saveRequest(req?.id || newId(), { uid: user.uid, h: me.h, type: 'exp', d, cc, ana, dir, st: st.trim(), amt: v, status: 'pending', ts: req?.ts }), req ? 'اتعدّل الطلب' : 'تم الإرسال للمراجعة');
     setBusy(false);
     if (ok) { localStorage.setItem('lf.lastCc', cc); if (onDone) onDone(); else { setAmt(''); setSt(''); setAna(''); } }
   };
   return (
     <form class="card form" onSubmit={save}>
       {!req && <h3><Icon name="receipt" />سجّل مصروف</h3>}
-      {req?.status === 'rejected' && <div class="alert red">اترفض: {req.reason}</div>}
+      {req?.status === 'rejected' && <div class="alert red">تم رفضه: {req.reason}</div>}
       {!req && !noShortcuts && <Shortcuts combos={combos} idx={idx} allowed={allowed} onPick={useCombo} onPin={togglePin} last={last && { label: `${idx.ana[last.ana]?.name || ''} — ${idx.ent[last.cc]?.type === 'office' ? 'المكتب' : idx.ent[last.cc]?.name || ''} — ${money(last.amt)}`, go: useLast }} />}
       <Field label="على حساب"><Combo value={cc} onChange={setCc} options={ccs} placeholder="اكتب اسم الموكل أو اختار مصاريف المكتب" /></Field>
       <Field label="نوع المصروف">
@@ -207,9 +207,9 @@ function MyRequests({ reqs, onEdit, initial = 'all' }) {
   const { db, idx } = useApp();
   const [f, setF] = useState(initial);
   const list = reqs.filter((r) => f === 'all' || r.status === f || (f === 'approved' && r.status === 'paid')).sort((a, b) => (b.upd || b.ts) - (a.upd || a.ts)).slice(0, 100);
-  const label = { pending: ['قيد المراجعة', 'amber'], approved: ['تم اعتماده', 'green'], paid: ['اتصرفت', 'green'], rejected: ['اترفض', 'red'] };
+  const label = { pending: ['قيد المراجعة', 'amber'], approved: ['تم اعتماده', 'green'], paid: ['تم صرفها', 'green'], rejected: ['تم رفضه', 'red'] };
   return (<>
-    <div class="seg" style={{ justifySelf: 'start' }}>{[['all', 'الكل'], ['pending', 'قيد المراجعة'], ['approved', 'تم اعتمادها'], ['rejected', 'اترفضت']].map(([k, l]) => <button key={k} aria-pressed={f === k} onClick={() => setF(k)}>{l}</button>)}</div>
+    <div class="seg" style={{ justifySelf: 'start' }}>{[['all', 'الكل'], ['pending', 'قيد المراجعة'], ['approved', 'تم اعتمادها'], ['rejected', 'تم رفضها']].map(([k, l]) => <button key={k} aria-pressed={f === k} onClick={() => setF(k)}>{l}</button>)}</div>
     {!list.length && <Empty>مفيش طلبات</Empty>}
     {list.map((r) => { const ana = idx.ana[r.ana]; const [l, c] = label[r.status] || ['', '']; return (
       <div class="card" key={r.id} style={{ display: 'grid', gap: 6 }}>

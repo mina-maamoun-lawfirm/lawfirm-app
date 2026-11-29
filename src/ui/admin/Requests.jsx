@@ -80,7 +80,7 @@ export function Requests() {
                   </div>
                 ) : (
                   <div class="row" style={{ justifyContent: 'flex-start' }}>
-                    {r.status === 'rejected' ? <span class="tag red fixed">اترفض: {r.reason}</span> : <span class="tag green fixed">{r.type === 'cust' ? 'اتصرفت' : 'تم اعتماده'}</span>}
+                    {r.status === 'rejected' ? <span class="tag red fixed">تم رفضه: {r.reason}</span> : <span class="tag green fixed">{r.type === 'cust' ? 'تم صرفها' : 'تم اعتماده'}</span>}
                     <span class="mute fixed" style={{ fontSize: 13 }}>{r.doneAt ? timeAgo(r.doneAt) : ''}</span>
                   </div>
                 )}
@@ -102,7 +102,7 @@ function RejectModal({ r, onClose }) {
   return (
     <Modal title="رفض الطلب" onClose={onClose}>
       <Field label="سبب الرفض (المحامي هيشوفه)"><textarea value={reason} onInput={(e) => setReason(e.target.value)} autofocus /></Field>
-      <div class="acts"><button class="btn pri" onClick={async () => { if (!reason.trim()) return toast('لازم تكتب سبب الرفض'); if (await run(() => db.rejectRequest(r.id, reason.trim(), user.uid), 'اترفض')) onClose(); }}>رفض</button><button class="btn" onClick={onClose}>إلغاء</button></div>
+      <div class="acts"><button class="btn pri" onClick={async () => { if (!reason.trim()) return toast('لازم تكتب سبب الرفض'); if (await run(() => db.rejectRequest(r.id, reason.trim(), user.uid), 'تم الرفض')) onClose(); }}>رفض</button><button class="btn" onClick={onClose}>إلغاء</button></div>
     </Modal>
   );
 }
@@ -136,7 +136,7 @@ export function PayCustody({ r, holder, onClose }) {
     if (!h_) return toast('اختار المحامي'); if (!(v > 0)) return toast('مبلغ غلط'); if (closed.has(+d.slice(0, 4))) return toast('السنة دي مقفولة');
     const dir = custodyDir(lists); if (!dir) return toast('مفيش توجيه «عهد محامين» في القوايم');
     const row = { id: newId(), d, dir, ana: treasuryAna(lists), cc: lists.officeCc, st, h: h_, i: v };
-    const ok = r ? await run(() => db.approveRequest({ ...r, h: h_ }, row, user.uid, 'paid'), 'اتصرفت العهدة') : await run(() => db.addRow({ ...row, by: user.uid, ts: Date.now() }), 'اتصرفت العهدة');
+    const ok = r ? await run(() => db.approveRequest({ ...r, h: h_ }, row, user.uid, 'paid'), 'تم صرف العهدة') : await run(() => db.addRow({ ...row, by: user.uid, ts: Date.now() }), 'تم صرف العهدة');
     if (ok) onClose();
   };
   return (

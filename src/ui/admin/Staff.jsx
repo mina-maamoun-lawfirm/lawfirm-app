@@ -134,12 +134,12 @@ function Leaves({ leaves, staff }) {
       <div>{fmtDate(l.from)}{l.to !== l.from ? ` ← ${fmtDate(l.to)}` : ''} · <b>{toArDigits(l.days || 0)}</b> يوم شغل · {l.reason}</div>
       {bal(l.h) && <small class="mute">رصيده قبل الطلب ده: {bal(l.h)}</small>}
       {act ? <div class="row" style={{ justifyContent: 'flex-start' }}><button class="btn ok" onClick={() => run(() => db.decideLeave(l.id, 'approved', '', user.uid), 'اتوافق')}>موافقة</button><button class="btn bad" onClick={() => { setRej(l); setWhy(''); }}>رفض</button></div>
-        : <span>{l.status === 'approved' ? <span class="tag green">اتوافق</span> : <span class="tag red">اترفض{l.why ? `: ${l.why}` : ''}</span>}</span>}
+        : <span>{l.status === 'approved' ? <span class="tag green">اتوافق</span> : <span class="tag red">تم رفضها{l.why ? `: ${l.why}` : ''}</span>}</span>}
     </div>);
   return (<>
     {!pend.length ? <Empty>مفيش طلبات إجازة جديدة</Empty> : <div class="list">{pend.map((l) => <Row key={l.id} l={l} act />)}</div>}
     {done.length > 0 && <><h3>اللي اتعالجت</h3><div class="list">{done.map((l) => <Row key={l.id} l={l} />)}</div></>}
-    {rej && <Modal title="سبب الرفض" onClose={() => setRej(null)}><div class="form"><input value={why} onInput={(e) => setWhy(e.target.value)} /><div class="acts"><button class="btn bad" onClick={async () => { if (!why.trim()) return toast('اكتب السبب'); if (await run(() => db.decideLeave(rej.id, 'rejected', why.trim(), user.uid), 'اترفض')) setRej(null); }}>رفض</button></div></div></Modal>}
+    {rej && <Modal title="سبب الرفض" onClose={() => setRej(null)}><div class="form"><input value={why} onInput={(e) => setWhy(e.target.value)} /><div class="acts"><button class="btn bad" onClick={async () => { if (!why.trim()) return toast('اكتب السبب'); if (await run(() => db.decideLeave(rej.id, 'rejected', why.trim(), user.uid), 'تم الرفض')) setRej(null); }}>رفض</button></div></div></Modal>}
   </>);
 }
 
@@ -191,14 +191,14 @@ function Payroll({ ym, staff, checks, fixes, leaves, advances, payrolls }) {
         if (x.m.uid) await db.savePayslip(`${x.m.h}_${ym}`, { uid: x.m.uid, h: x.m.h, name: x.m.name, ym, ...final, at: Date.now() });
       }
       await db.savePayroll(ym, out);
-    }, `اتصرفت المرتبات (${money(total)}) واتسجلت في الحركات`);
+    }, `تم صرف المرتبات (${money(total)}) واتسجلت في الحركات`);
     return ok;
   };
   return (<>
     <div class="figs">
       <div class="fig"><span>عدد الموظفين</span><b>{toArDigits(members.length)}</b></div>
       <div class="fig"><span>أيام محتاجة تأكيد</span><b class={missing ? 'bad' : ''}>{toArDigits(missing)}</b></div>
-      <div class="fig hero"><span>صافي المرتبات {paid ? '— اتصرفت' : ''}</span><b><Money v={total} /></b></div>
+      <div class="fig hero"><span>صافي المرتبات {paid ? '— تم صرفها' : ''}</span><b><Money v={total} /></b></div>
     </div>
     {!paid && missing > 0 && <div class="alert amber"><Icon name="circle-question-mark" />فيه {toArDigits(missing)} يوم شغل مش متسجل فيهم حضور ولا غياب. راجعهم من «الحضور» قبل الصرف، لأن الغياب بيتخصم بس لما تأكده.</div>}
     {!members.length ? <Empty>ضيف الموظفين الأول من «بيانات الموظفين»</Empty> : (
@@ -218,7 +218,7 @@ function Payroll({ ym, staff, checks, fixes, leaves, advances, payrolls }) {
     )}
     <div class="acts" style={{ justifyContent: 'flex-start' }}>
       {!paid && members.length > 0 && <SureButton cls="btn pri" armed={`دوس تاني: هيتسجل صرف ${money(total)} من الخزنة`} onClick={pay}><Icon name="banknote" />اعتمد واصرف المرتبات</SureButton>}
-      {paid && <span class="tag green">اتصرفت {fmtDate(new Date(doc.paidAt).toISOString().slice(0, 10))} — واتبعت القسايم للمحامين في البرنامج</span>}
+      {paid && <span class="tag green">تم الصرف {fmtDate(new Date(doc.paidAt).toISOString().slice(0, 10))} — واتبعت القسايم للمحامين في البرنامج</span>}
     </div>
     <div class="mute" style={{ fontSize: 13 }}>يوم الغياب = الأساسي ÷ ٣٠. «اعتمد واصرف» بيسجل حركة صرف مرتب لكل موظف من الخزنة على بند {idx.ana[acc.ana]?.name || '؟'}، وبيبعت قسيمة لكل محامي تظهرله في البرنامج. لو حصل غلط بعد الصرف، امسح حركات المرتبات من «الحركات» وعدّل.</div>
     {edit && <LineModal x={edit} onClose={() => setEdit(null)} save={(p) => saveLine(edit.m.h, p)} advances={advances.filter((a) => a.h === edit.m.h)} />}
@@ -269,7 +269,7 @@ function Advances({ advances, staff, payrolls }) {
     const ok = await run(async () => {
       if (f.now) { if (!acc.dir || !acc.ana) throw new Error('حدد بند المرتبات من «بيانات الموظفين»'); await db.applyRows({ add: [{ id: newId(), d: today(), dir: acc.dir, ana: acc.ana, cc: lists.officeCc, h: TREASURY, o: v, st: `سلفة ${name}${f.note ? ' — ' + f.note : ''}`, by: user.uid, ts: Date.now() }] }); }
       await db.saveAdvance({ id, h: f.h, amt: v, months, start: f.start, note: f.note.trim(), d: today() });
-    }, f.now ? 'اتسجلت السلفة واتصرفت من الخزنة' : 'اتسجلت السلفة');
+    }, f.now ? 'اتسجلت السلفة وتم صرفها من الخزنة' : 'اتسجلت السلفة');
     if (ok) setF({ ...f, amt: '', note: '' });
   };
   return (<>
@@ -282,7 +282,7 @@ function Advances({ advances, staff, payrolls }) {
         <Field label="أول شهر يتخصم منه"><input type="month" value={f.start} onInput={(e) => setF({ ...f, start: e.target.value })} /></Field>
       </div>
       <Field label="ملاحظة"><input value={f.note} onInput={(e) => setF({ ...f, note: e.target.value })} /></Field>
-      <label class="row" style={{ gap: 8 }}><input type="checkbox" checked={f.now} onChange={(e) => setF({ ...f, now: e.target.checked })} style={{ width: 20, minHeight: 20, flex: 'none' }} /><span>اتصرفت من الخزنة دلوقتي (تتسجل حركة صرف)</span></label>
+      <label class="row" style={{ gap: 8 }}><input type="checkbox" checked={f.now} onChange={(e) => setF({ ...f, now: e.target.checked })} style={{ width: 20, minHeight: 20, flex: 'none' }} /><span>تم صرفها من الخزنة دلوقتي (تتسجل حركة صرف)</span></label>
       <button class="btn pri" onClick={add}>سجّل السلفة</button>
     </section>
     {!advances.length ? <Empty>مفيش سلف</Empty> : <div class="tbl-wrap"><table class="tbl">

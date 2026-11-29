@@ -10,7 +10,7 @@ import { CheckInCard } from './Attendance.jsx';
 const DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
 export function greeting() { const hr = new Date().getHours(); return hr < 12 ? 'صباح الخير' : hr < 18 ? 'مساء النور' : 'مساء الخير'; }
 export function dateLine() { const d = new Date(); return `${DAYS[d.getDay()]} ${d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' })}`; }
-export const STATUS = { pending: ['مستني', 'hourglass', '#854f0b', '#faeeda'], approved: ['تم اعتماده', 'check', '#0f6e56', '#e1f5ee'], paid: ['اتصرف', 'check', '#0f6e56', '#e1f5ee'], rejected: ['اترفض', 'x', '#a32d2d', '#fcebeb'] };
+export const STATUS = { pending: ['مستني', 'hourglass', '#854f0b', '#faeeda'], approved: ['تم اعتماده', 'check', '#0f6e56', '#e1f5ee'], paid: ['تم صرفها', 'check', '#0f6e56', '#e1f5ee'], rejected: ['تم رفضه', 'x', '#a32d2d', '#fcebeb'] };
 
 export function useLawyerStats({ rows, reqs, leaves }) {
   const { me } = useApp();

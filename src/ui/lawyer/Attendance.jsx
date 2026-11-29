@@ -109,7 +109,7 @@ export function MyAttendance({ checks, fixes, leaves, slips }) {
       <button class="btn">اطلب إجازة ({toArDigits(workDaysBetween(lf.from, lf.to >= lf.from ? lf.to : lf.from, me.workDays || DEFAULT_WORKDAYS))} يوم شغل)</button>
       {[...leaves].sort((x, y) => (y.ts || 0) - (x.ts || 0)).slice(0, 10).map((l) => <div key={l.id} class="row" style={{ justifyContent: 'space-between', borderTop: '1px solid var(--line)', paddingTop: 6 }}>
         <span>{fmtDate(l.from)}{l.to !== l.from ? ' ← ' + fmtDate(l.to) : ''} · {l.reason}{l.status === 'rejected' && l.why ? <><br /><small class="bad">سبب الرفض: {l.why}</small></> : ''}</span>
-        <span class="row" style={{ gap: 6 }}>{l.status === 'pending' ? <><span class="tag">مستني</span><SureButton cls="btn sm bad" onClick={() => run(() => db.deleteLeave(l.id), 'اتلغى')}>إلغاء</SureButton></> : l.status === 'approved' ? <span class="tag green">اتوافق</span> : <span class="tag red">اترفض</span>}</span>
+        <span class="row" style={{ gap: 6 }}>{l.status === 'pending' ? <><span class="tag">مستني</span><SureButton cls="btn sm bad" onClick={() => run(() => db.deleteLeave(l.id), 'اتلغى')}>إلغاء</SureButton></> : l.status === 'approved' ? <span class="tag green">اتوافق</span> : <span class="tag red">تم رفضها</span>}</span>
       </div>)}
     </form>
     {slips.length > 0 && <div class="card form">
