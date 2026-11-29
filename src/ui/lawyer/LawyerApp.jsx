@@ -29,11 +29,11 @@ export function LawyerApp() {
   const [upd, setUpd] = useState(null);
   const prev = useRef(null);
   useEffect(() => {
-    const offs = [db.watchStatement(me.h, setRows, () => setRows([])), db.watchRequests(setReqs, () => {}, { uid: user.uid }),
-      db.watchChecks(setChecks, () => {}, { uid: user.uid }), db.watchFixes(setFixes, () => {}, { uid: user.uid }),
-      db.watchLeaves(setLeaves, () => {}, { uid: user.uid }), db.watchPayslips(setSlips, () => {}, { uid: user.uid }),
-      db.watchOuts(setOuts, () => {}, { uid: user.uid }), db.watchTasks(setTasks, () => {}, { h: me.h }),
-      db.watchCases(setCases, () => {}, { h: me.h }), db.watchSessions(setSessions, () => {}), db.watchNewClients(setMyClients, () => {}, { uid: user.uid })];
+    const offs = [db.watchStatement(me.h, setRows, () => setRows([])), db.watchRequests(setReqs, () => {}, { h: me.h }),
+      db.watchChecks(setChecks, () => {}, { h: me.h }), db.watchFixes(setFixes, () => {}, { h: me.h }),
+      db.watchLeaves(setLeaves, () => {}, { h: me.h }), db.watchPayslips(setSlips, () => {}, { h: me.h }),
+      db.watchOuts(setOuts, () => {}, { h: me.h }), db.watchTasks(setTasks, () => {}, { h: me.h }),
+      db.watchCases(setCases, () => {}, { h: me.h }), db.watchSessions(setSessions, () => {}), db.watchNewClients(setMyClients, () => {}, { h: me.h })];
     return () => offs.forEach((f) => f());
   }, [me.h, user.uid]);
   useEffect(() => { checkAndroidUpdate(app.settings?.updateRepo || 'mina-maamoun-lawfirm/lawfirm-updates').then(setUpd); }, []);

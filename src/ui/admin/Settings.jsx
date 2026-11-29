@@ -262,17 +262,21 @@ function Users() {
     const code = genCode(); const email = `${h_}.${Math.random().toString(36).slice(2, 6)}@${LAWYER_MAIL_DOMAIN}`;
     return run(async () => {
       const uid = await auth.createOther(email, code);
-      // deactivate any older account of the same lawyer
-      for (const u of users.filter((x) => x.h === h_ && x.role === 'lawyer' && x.active)) await db.saveUser(u.uid, { active: false });
+      // the old login of the same lawyer is removed (his movements stay, they're tied to his name, not his login)
+      for (const u of users.filter((x) => x.h === h_ && x.role === 'lawyer')) await db.deleteUser(u.uid);
       await db.saveUser(uid, { name: hol.name, email, role: 'lawyer', perms: {}, h: h_, active: true });
       await syncLogin(h_, hol.name, email);
       setShown({ name: hol.name, code });
     });
   };
   const list = [...users].sort((a, b) => (b.active === true) - (a.active === true));
+  // stopped logins of a lawyer who has another active login are leftovers of «كود جديد»
+  const dupes = users.filter((u) => !u.active && u.role !== 'owner' && u.h && users.some((v) => v.active && v.h === u.h && v.uid !== u.uid));
+  const cleanDupes = () => run(async () => { for (const u of dupes) await db.deleteUser(u.uid); }, `اتمسح ${dupes.length} حساب مكرر`);
   return (
     <>
       <div class="row"><button class="btn pri fixed" onClick={() => setAdd('lawyer')}><Icon name="user-plus" />محامي جديد</button><button class="btn fixed" onClick={() => setAdd('staff')}><Icon name="shield" />شريك / مدير / محاسب</button></div>
+      {dupes.length > 0 && <div class="alert amber" style={{ justifyContent: 'space-between' }}><span>فيه {toArDigits(dupes.length)} حساب موقوف مكرر لمحامين ليهم حساب شغّال (من «كود جديد» قبل كده).</span><SureButton cls="btn sm fixed" onClick={cleanDupes}>امسح المكرر</SureButton></div>}
       <div class="tbl-wrap"><table class="tbl">
         <thead><tr><th>الاسم</th><th>الدور</th><th>الدخول</th><th>صاحب العهدة</th><th>الحالة</th><th /></tr></thead>
         <tbody>{list.map((u) => <tr key={u.uid} style={{ opacity: u.active ? 1 : 0.5 }}>
@@ -288,6 +292,7 @@ function Users() {
                 ? <button class="btn sm" onClick={() => run(() => db.saveUser(u.uid, { perms: {} }), 'اتشالت صلاحيات النائب')}>شيل «نائب المدير»</button>
                 : <SureButton cls="btn sm" armed="دوس تاني للتأكيد" onClick={() => run(() => db.saveUser(u.uid, { perms: Object.fromEntries(ROLES.deputy.perms.map((p) => [p, true])) }), 'بقى نائب المدير')}>اعمله نائب المدير</SureButton>)}
               {u.role !== 'lawyer' && <button class="btn sm" onClick={() => setEdit(u)}>الصلاحيات</button>}
+              {!u.active && <SureButton cls="btn sm bad" armed="متأكد؟ مسح نهائي" onClick={() => run(() => db.deleteUser(u.uid), 'اتمسح الحساب')}>مسح</SureButton>}
               <button class="btn sm" onClick={() => run(async () => {
                 await db.saveUser(u.uid, { active: !u.active });
                 if (u.role === 'lawyer') {

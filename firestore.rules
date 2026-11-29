@@ -63,13 +63,13 @@ service cloud.firestore {
         && (!('st' in r) || (r.st is string && r.st.size() <= 500));
     }
     match /requests/{id} {
-      allow read: if can('approve') || can('custody') || (signed() && resource.data.uid == request.auth.uid);
+      allow read: if can('approve') || can('custody') || (signed() && resource.data.uid == request.auth.uid) || (active() && resource.data.h == me().h);
       allow create: if active() && validRequest(request.resource.data);
       allow update: if can('approve') || can('custody')
-                    || (active() && resource.data.uid == request.auth.uid
+                    || (active() && resource.data.h == me().h
                         && resource.data.status in ['pending', 'rejected']
                         && validRequest(request.resource.data));
-      allow delete: if can('approve') || (active() && resource.data.uid == request.auth.uid
+      allow delete: if can('approve') || (active() && resource.data.h == me().h
                                           && resource.data.status in ['pending', 'rejected']);
     }
 
@@ -77,7 +77,8 @@ service cloud.firestore {
     match /bills/{id} { allow read: if can('ledger_view'); allow write: if can('ledger_edit'); }
     // ---- staff, attendance, leave, advances, payroll (owner / payroll permission only; lawyers see their own)
     function payroll() { return can('payroll'); }
-    function mine() { return signed() && resource.data.uid == request.auth.uid; }
+    // «mine» goes by the lawyer (h), so a new code (= new login) still sees his old records
+    function mine() { return signed() && (resource.data.uid == request.auth.uid || (active() && resource.data.h == me().h)); }
     match /staff/{h} { allow read, write: if payroll(); }
     match /advances/{id} { allow read, write: if payroll(); }
     match /payroll/{ym} { allow read, write: if payroll(); }
