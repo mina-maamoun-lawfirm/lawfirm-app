@@ -26,11 +26,13 @@ export const PERMS = {
   profit: 'يشوف ربحية الموكلين',
   payroll: 'المرتبات والحضور والإجازات',
   tasks: 'تكليف المحامين بمهام',
+  cases: 'القضايا والجلسات',
 };
 export const ROLES = {
   partner: { name: 'شريك', perms: Object.keys(PERMS).filter((p) => p !== 'payroll') },
   manager: { name: 'مدير', perms: ['ledger_view', 'ledger_edit', 'approve', 'custody', 'fees', 'reports', 'settings'] },
   accountant: { name: 'محاسب', perms: ['ledger_view', 'ledger_edit', 'approve', 'custody', 'fees', 'reports'] },
+  secretary: { name: 'سكرتارية', perms: ['cases'] },
   lawyer: { name: 'محامي', perms: [] },
 };
 const PALETTE = ['#2563eb', '#7c3aed', '#db2777', '#ea580c', '#0891b2', '#65a30d', '#ca8a04', '#dc2626', '#0d9488', '#4f46e5', '#9333ea', '#c2410c', '#0a7a55', '#b45309', '#64748b', '#00463c'];

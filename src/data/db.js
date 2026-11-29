@@ -22,7 +22,7 @@ const ROW_KEYS = ['id', 'd', 'dir', 'ana', 'cc', 'st', 'h', 'o', 'i', 'by', 'req
 export const cleanRow = (r) => { const o = {}; for (const k of ROW_KEYS) if (r[k] !== undefined && r[k] !== '' && r[k] !== null && !(k === 'o' || k === 'i') ) o[k] = r[k]; if (+r.o) o.o = Math.round(+r.o * 100) / 100; if (+r.i) o.i = Math.round(+r.i * 100) / 100; return o; };
 
 // extra collections included in full backups / restore
-export const EXTRA = ['bills', 'stmts', 'staff', 'att', 'attfix', 'leaves', 'advances', 'payroll', 'payslips', 'attout', 'tasks'];
+export const EXTRA = ['bills', 'stmts', 'staff', 'att', 'attfix', 'leaves', 'advances', 'payroll', 'payslips', 'attout', 'tasks', 'cases', 'sessions'];
 const tsMs = (v) => (typeof v === 'number' ? v : v?.toMillis ? v.toMillis() : v?.seconds ? v.seconds * 1000 : v ? +new Date(v) : 0);
 
 export function createDb(F, fs) {
@@ -205,6 +205,24 @@ export function createDb(F, fs) {
     deleteTask: (id) => F.deleteDoc(d('tasks', id)),
     setTaskDone: (id, done, note = '') => F.updateDoc(d('tasks', id), { status: done ? 'done' : 'open', doneAt: done ? Date.now() : 0, doneNote: note }),
     decideSettle: (id, ok, reason, by) => F.updateDoc(d('requests', id), { status: ok ? 'approved' : 'rejected', reason: reason || '', doneBy: by, doneAt: Date.now() }),
+
+    // ---------- cases and sessions
+    watchCases: (cb, err, { h } = {}) => F.onSnapshot(h ? F.query(c('cases'), F.where('lawyers', 'array-contains', h)) : c('cases'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    saveCase: (v) => { const { id, ...rest } = v; const ref = d('cases', id || newId()); return F.setDoc(ref, JSON.parse(JSON.stringify(rest))).then(() => ref.id); },
+    deleteCase: async (id) => { const s = await F.getDocs(F.query(c('sessions'), F.where('caseId', '==', id))); for (const x of s.docs) await F.deleteDoc(d('sessions', x.id)); await F.deleteDoc(d('cases', id)); },
+    watchSessions: (cb, err, { h } = {}) => F.onSnapshot(h ? F.query(c('sessions'), F.where('h', '==', h)) : c('sessions'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    saveSession: (v) => { const { id, ...rest } = v; return F.setDoc(d('sessions', id || newId()), JSON.parse(JSON.stringify(rest))); },
+    deleteSession: (id) => F.deleteDoc(d('sessions', id)),
+    /** Records what happened at a session and, if given, creates the next one (assigned to the same lawyer). */
+    recordDecision: async (s, { decision, note, next, deadline, judgment }, by) => {
+      let nextId = s.nextId || '';
+      if (next && !nextId) {
+        nextId = newId();
+        await F.setDoc(d('sessions', nextId), JSON.parse(JSON.stringify({ caseId: s.caseId, d: next, h: s.h, court: s.court || '', circuit: s.circuit || '', cc: s.cc || '', title: s.title || '', status: 'upcoming', prevId: s.id, ts: Date.now(), by })));
+      }
+      await F.updateDoc(d('sessions', s.id), JSON.parse(JSON.stringify({ decision, note: note || '', next: next || '', status: 'done', doneAt: Date.now(), doneBy: by, nextId, deadline: deadline || null, judgment: judgment || null })));
+    },
+    markDeadline: (s, done) => F.updateDoc(d('sessions', s.id), { deadline: { ...s.deadline, done: done || null } }),
 
     // ---------- bulk import (first run / re-import). Overwrites ledger, statements, lists and fees.
     async importAll({ lists, rows, fees, alerts }, onProgress = () => {}) {

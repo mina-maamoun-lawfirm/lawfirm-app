@@ -7,7 +7,7 @@ export function createFakeFirestore() {
   const notify = () => queueMicrotask(() => listeners.forEach((l) => l()));
   const docSnap = (path) => ({ id: path.split('/').pop(), ref: { path, id: path.split('/').pop(), kind: 'doc' }, exists: () => store.has(path), data: () => clone(store.get(path)) });
   const inCol = (colPath, p) => p.startsWith(colPath + '/') && p.split('/').length === colPath.split('/').length + 1;
-  const match = (q, data) => (q.conds || []).filter((c) => Array.isArray(c)).every(([f, op, v]) => op === '==' ? data?.[f] === v : op === 'in' ? v.includes(data?.[f]) : true);
+  const match = (q, data) => (q.conds || []).filter((c) => Array.isArray(c)).every(([f, op, v]) => op === '==' ? data?.[f] === v : op === 'in' ? v.includes(data?.[f]) : op === 'array-contains' ? (data?.[f] || []).includes(v) : true);
   const qSnap = (q) => {
     let keys = [...store.keys()].filter((p) => inCol(q.path, p) && match(q, store.get(p))).sort();
     for (const c of q.conds || []) {

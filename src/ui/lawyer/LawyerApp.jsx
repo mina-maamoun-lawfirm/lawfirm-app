@@ -11,6 +11,8 @@ import { notify, checkAndroidUpdate, openExternal, appVersion, isElectron } from
 import { APP_NAME } from '../Login.jsx';
 import { UpdateBox } from '../UpdateBox.jsx';
 import { CheckInCard, MyAttendance, useDayStatus } from './Attendance.jsx';
+import { SessionsCard, MySessions } from './MySessions.jsx';
+import { missingDecisions } from '../../core/cases.js';
 import { TasksCard, RejectedCard, LowBalanceCard, MonthSummary, SettleCard, DisplayPrefs } from './Extras.jsx';
 import { LawyerHome, BalanceRing, StatPills, QuickAdd, Recent, useLawyerStats, greeting, dateLine } from './LawyerHome.jsx';
 
@@ -21,6 +23,7 @@ export function LawyerApp() {
   const [reqs, setReqs] = useState([]);
   const [checks, setChecks] = useState([]), [fixes, setFixes] = useState([]), [leaves, setLeaves] = useState([]), [slips, setSlips] = useState([]);
   const [outs, setOuts] = useState([]), [tasks, setTasks] = useState([]);
+  const [cases, setCases] = useState([]), [sessions, setSessions] = useState([]);
   const [tab, setTab] = useState('home');
   const [edit, setEdit] = useState(null);
   const [upd, setUpd] = useState(null);
@@ -29,7 +32,8 @@ export function LawyerApp() {
     const offs = [db.watchStatement(me.h, setRows, () => setRows([])), db.watchRequests(setReqs, () => {}, { uid: user.uid }),
       db.watchChecks(setChecks, () => {}, { uid: user.uid }), db.watchFixes(setFixes, () => {}, { uid: user.uid }),
       db.watchLeaves(setLeaves, () => {}, { uid: user.uid }), db.watchPayslips(setSlips, () => {}, { uid: user.uid }),
-      db.watchOuts(setOuts, () => {}, { uid: user.uid }), db.watchTasks(setTasks, () => {}, { uid: user.uid })];
+      db.watchOuts(setOuts, () => {}, { uid: user.uid }), db.watchTasks(setTasks, () => {}, { uid: user.uid }),
+      db.watchCases(setCases, () => {}, { h: me.h }), db.watchSessions(setSessions, () => {}, { h: me.h })];
     return () => offs.forEach((f) => f());
   }, [me.h, user.uid]);
   useEffect(() => { checkAndroidUpdate(app.settings?.updateRepo || 'mina-maamoun-lawfirm/lawfirm-updates').then(setUpd); }, []);
@@ -45,6 +49,13 @@ export function LawyerApp() {
     }
     prev.current = st;
   }, [reqs]);
+  const missN = missingDecisions(sessions, today()).length;
+  useEffect(() => {
+    if (!missN) return;
+    const k = 'lf.missNotified.' + today(); if (localStorage.getItem(k)) return;
+    notify('سجّل قرار الجلسة', missN === 1 ? 'فيه جلسة عدّت ومتسجلش قرارها' : `فيه ${missN} جلسات عدّت ومتسجلش قرارها`);
+    try { localStorage.setItem(k, '1'); } catch { /* ignore */ }
+  }, [missN]);
   const prevT = useRef(null);
   useEffect(() => {
     if (prevT.current) { const fresh = tasks.filter((x) => !prevT.current.has(x.id) && x.status !== 'done'); if (fresh.length) notify(fresh.length === 1 ? 'مهمة جديدة' : `${fresh.length} مهام جديدة`, fresh.map((x) => x.title + (x.due ? ` (لحد ${x.due})` : '')).join('\n')); }
@@ -76,6 +87,8 @@ export function LawyerApp() {
   const rejected = reqs.filter((r) => r.status === 'rejected');
   const logo = app.login?.brand?.logo;
   const go = (t, f) => { if (t === 'reqs') setReqFilter(f || 'all'); setTab(t); try { document.querySelector('.main')?.scrollTo(0, 0); scrollTo(0, 0); } catch { /* ignore */ } };
+  const todayCourts = [...new Set(sessions.filter((x) => x.d === today()).map((x) => x.court).filter(Boolean))];
+  const sessExp = (se) => { setPreset({ cc: se.cc, st: `${se.court}${se.circuit ? ' دائرة ' + se.circuit : ''} — جلسة ${se.title || ''}`.trim(), k: Date.now() }); go('new'); };
   const quick = (c) => { setPreset({ ...c, k: Date.now() }); if (!(desk && (tab === 'home' || !tab))) go('new'); };
   const lateBar = day.late && tab !== 'home' && <button class="alert red" style={{ width: '100%', border: 0, cursor: 'pointer', textAlign: 'start' }} onClick={() => go('home')}><Icon name="alarm-clock" />لسه ماسجلتش حضورك النهارده — دوس هنا وابدأ يومك</button>;
   const pendCust = reqs.some((r) => r.type === 'cust' && r.status === 'pending');
@@ -83,6 +96,7 @@ export function LawyerApp() {
     <RejectedCard reqs={reqs} onEdit={setEdit} />
     <LowBalanceCard bal={bal} loading={!rows} go={go} pendCust={pendCust} />
     <MonthSummary rows={rows} reqs={reqs} checks={checks} fixes={fixes} leaves={leaves} />
+    <SessionsCard sessions={sessions} cases={cases} onExp={sessExp} go={go} />
     <TasksCard tasks={tasks} />
   </>;
   const newForm = <NewExpense reqs={reqs} rows={rows} preset={preset} noShortcuts={desk && tab === 'home'} />;
@@ -93,16 +107,17 @@ export function LawyerApp() {
     stmt: <MyStatement rows={rows} />,
     cust: <><CustodyForm bal={bal} /><SettleCard rows={rows} reqs={reqs} /></>,
     tasks: <TasksCard tasks={tasks} all />,
+    sess: <MySessions sessions={sessions} cases={cases} onExp={sessExp} />,
     att: <MyAttendance checks={checks} fixes={fixes} leaves={leaves} slips={slips} />,
     acct: <><DisplayPrefs /><Account /></>,
-    me: <><TasksCard tasks={tasks} all /><MyAttendance checks={checks} fixes={fixes} leaves={leaves} slips={slips} /><CustodyForm bal={bal} /><SettleCard rows={rows} reqs={reqs} /><DisplayPrefs /><Account /></>,
+    me: <><button class="card row" style={{ justifyContent: 'space-between', cursor: 'pointer', border: '1px solid var(--line)', width: '100%' }} onClick={() => go('sess')}><span><Icon name="scale" /> جلساتي وقضاياي</span>{missN > 0 ? <span class="tag red">{toArDigits(missN)} من غير قرار</span> : <Icon name="chevron-left" />}</button><TasksCard tasks={tasks} all /><MyAttendance checks={checks} fixes={fixes} leaves={leaves} slips={slips} /><CustodyForm bal={bal} /><SettleCard rows={rows} reqs={reqs} /><DisplayPrefs /><Account /></>,
   };
   const editModal = edit && <Modal title="تعديل الطلب" onClose={() => setEdit(null)}><NewExpense req={edit} reqs={reqs} rows={rows} onDone={() => setEdit(null)} /></Modal>;
   const updBar = upd && <div class="alert amber"><Icon name="download" />فيه نسخة جديدة ({upd.version}). <button class="lnk" onClick={() => openExternal(upd.url)}>نزّلها</button></div>;
 
   if (desk) {
     const openTasks = tasks.filter((x) => x.status !== 'done').length;
-    const NAV = [['home', 'الرئيسية', 'house'], ['new', 'مصروف جديد', 'circle-plus'], ['reqs', 'طلباتي', 'inbox', rejected.length], ['tasks', 'مهامي', 'list-checks', openTasks], ['stmt', 'كشف حسابي', 'file-text'], ['cust', 'العهدة والتسوية', 'wallet'], ['att', 'حضوري وإجازاتي', 'calendar-days', day.need ? 1 : 0], ['acct', 'حسابي', 'user-round']];
+    const NAV = [['home', 'الرئيسية', 'house'], ['new', 'مصروف جديد', 'circle-plus'], ['reqs', 'طلباتي', 'inbox', rejected.length], ['sess', 'جلساتي وقضاياي', 'scale', missN], ['tasks', 'مهامي', 'list-checks', openTasks], ['stmt', 'كشف حسابي', 'file-text'], ['cust', 'العهدة والتسوية', 'wallet'], ['att', 'حضوري وإجازاتي', 'calendar-days', day.need ? 1 : 0], ['acct', 'حسابي', 'user-round']];
     const cur = NAV.some((x) => x[0] === tab) ? tab : 'home';
     return (
       <div class="shell law-desk">
@@ -115,7 +130,7 @@ export function LawyerApp() {
           <div class="topbar"><h1>{cur === 'home' ? `${greeting()}، ${(me.name || '').split(' ')[0]}` : NAV.find((x) => x[0] === cur)[1]}</h1><div class="sp" /><span class="mute">{dateLine()}</span><span class="tag" style={{ fontSize: 14 }}>عهدتك <b class="num">{rows ? money(bal) : '…'}</b></span></div>
           <div class="page page-in" key={cur}>
             {updBar}{lateBar}
-            {cur === 'home' ? <DeskHome rows={rows} reqs={reqs} checks={checks} leaves={leaves} outs={outs} go={go} newForm={newForm} onQuick={quick} extras={homeExtras} /> : pages[cur]}
+            {cur === 'home' ? <DeskHome rows={rows} reqs={reqs} checks={checks} leaves={leaves} outs={outs} go={go} newForm={newForm} onQuick={quick} extras={homeExtras} todayCourts={todayCourts} /> : pages[cur]}
           </div>
         </main>
         {editModal}
@@ -123,13 +138,13 @@ export function LawyerApp() {
     );
   }
   const TABS = [['home', 'الرئيسية', 'house'], ['reqs', 'طلباتي', 'inbox', rejected.length], ['new', '', 'plus'], ['stmt', 'كشفي', 'file-text'], ['me', 'أنا', 'user-round', day.need ? '!' : tasks.filter((x) => x.status !== 'done').length]];
-  const cur = TABS.some((x) => x[0] === tab) ? tab : 'home';
+  const cur = TABS.some((x) => x[0] === tab) || tab === 'sess' || tab === 'cust' ? tab : 'home';
   return (
     <div class="mob">
-      {cur === 'home' ? <LawyerHome rows={rows} reqs={reqs} checks={checks} leaves={leaves} outs={outs} go={go} onQuick={quick} extras={homeExtras} /> : (
+      {cur === 'home' ? <LawyerHome rows={rows} reqs={reqs} checks={checks} leaves={leaves} outs={outs} go={go} onQuick={quick} extras={homeExtras} todayCourts={todayCourts} /> : (
         <header style={{ paddingBottom: 14 }}>
           <div class="row" style={{ justifyContent: 'space-between' }}>
-            <b style={{ fontSize: 17 }}>{{ new: 'مصروف جديد', reqs: 'طلباتي', stmt: 'كشف حسابي', me: me.name }[cur]}</b>
+            <b style={{ fontSize: 17 }}>{{ new: 'مصروف جديد', reqs: 'طلباتي', stmt: 'كشف حسابي', me: me.name, sess: 'جلساتي وقضاياي' }[cur]}</b>
             <span class="fixed" style={{ fontSize: 13, opacity: .9 }}>عهدتك <b class="num">{rows ? money(bal) : '…'}</b></span>
           </div>
         </header>
@@ -144,11 +159,11 @@ export function LawyerApp() {
   );
 }
 
-function DeskHome({ rows, reqs, checks, leaves, outs, go, newForm, onQuick, extras }) {
+function DeskHome({ rows, reqs, checks, leaves, outs, go, newForm, onQuick, extras, todayCourts }) {
   const s = useLawyerStats({ rows, reqs, leaves });
   return (<>
     <div class="law-top">
-      <CheckInCard checks={checks} leaves={leaves} outs={outs} compact />
+      <CheckInCard checks={checks} leaves={leaves} outs={outs} compact todayCourts={todayCourts} />
       <div class="card" style={{ display: 'grid', placeItems: 'center' }}><BalanceRing s={s} loading={!rows} /></div>
       <div class="card" style={{ display: 'grid', gap: 10, alignContent: 'center' }}>
         <div class="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}><span class="mute">استلمت الشهر ده</span><b class="num inc">{money(s.got)}</b></div>
@@ -191,7 +206,7 @@ function NewExpense({ req, onDone, reqs = [], rows = [], preset, noShortcuts }) 
   const combos = useMemo(() => (req ? [] : frequentCombos(mine, { pins, today: today() })), [mine, pins, req]);
   const last = useMemo(() => (req ? null : [...mine].sort((a, b) => (b.ts || 0) - (a.ts || 0))[0]), [mine, req]);
   const allowed = (a) => !cc || anas.some((x) => x.id === a);
-  useEffect(() => { if (preset && !req) { setAna(preset.ana); setSt(preset.st || ''); setAmt(preset.amt ? String(preset.amt) : ''); } }, [preset?.k]);
+  useEffect(() => { if (preset && !req) { if (preset.cc) setCc(preset.cc); if (preset.ana) setAna(preset.ana); setSt(preset.st || ''); setAmt(preset.amt ? String(preset.amt) : ''); } }, [preset?.k]);
   const useCombo = (c) => { if (!allowed(c.ana)) return toast('البند ده مش متاح للحساب اللي اخترته'); setAna(c.ana); setSt(c.st); setAmt(String(c.amt)); setDup(null); };
   const useLast = () => { setCc(last.cc); setAna(last.ana); setSt(last.st || ''); setAmt(String(last.amt)); setD(today()); setDup(null); };
   const save = async (e, sure = false) => {

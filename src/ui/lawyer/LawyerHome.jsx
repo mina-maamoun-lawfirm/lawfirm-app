@@ -81,7 +81,7 @@ export function Recent({ reqs, go, n = 5 }) {
 }
 
 /** Phone home (design C). */
-export function LawyerHome({ rows, reqs, checks, leaves, outs, go, onQuick, extras }) {
+export function LawyerHome({ rows, reqs, checks, leaves, outs, go, onQuick, extras, todayCourts }) {
   const { me } = useApp();
   const s = useLawyerStats({ rows, reqs, leaves });
   return (<>
@@ -90,7 +90,7 @@ export function LawyerHome({ rows, reqs, checks, leaves, outs, go, onQuick, extr
       <button class="lh-av" style={{ border: 0, cursor: 'pointer' }} onClick={() => go('me')}>{(me.name || '؟').trim()[0]}</button>
     </div>
     <div class="body page-in">
-      <CheckInCard checks={checks} leaves={leaves} outs={outs} />
+      <CheckInCard checks={checks} leaves={leaves} outs={outs} todayCourts={todayCourts} />
       {extras}
       <BalanceRing s={s} loading={!rows} />
       {s.pendOut > 0 && <div class="mute" style={{ textAlign: 'center', fontSize: 13, marginTop: -4 }}>بعد اعتماد اللي مستني ({money(s.pendOut)}) هيبقى {money(s.bal - s.pendOut)}</div>}

@@ -110,6 +110,19 @@ service cloud.firestore {
       allow update: if can('tasks') || (mine() && active()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'doneAt', 'doneNote']));
     }
+    // ---- cases and sessions: the office manages them; a lawyer sees the cases he's on and records his sessions
+    match /cases/{id} {
+      allow read: if can('cases') || (active() && me().h in resource.data.lawyers);
+      allow write: if can('cases');
+    }
+    match /sessions/{id} {
+      allow read: if can('cases') || (active() && resource.data.h == me().h);
+      allow create: if can('cases') || (active() && request.resource.data.h == me().h && request.resource.data.status == 'upcoming'
+        && request.resource.data.keys().hasOnly(['caseId', 'd', 'h', 'court', 'circuit', 'cc', 'title', 'status', 'prevId', 'ts', 'by']));
+      allow update: if can('cases') || (active() && resource.data.h == me().h && request.resource.data.h == me().h
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['decision', 'note', 'next', 'status', 'doneAt', 'doneBy', 'nextId', 'deadline', 'judgment']));
+      allow delete: if can('cases');
+    }
     match /leaves/{id} {
       allow read: if payroll() || mine();
       allow create: if active() && request.resource.data.uid == request.auth.uid && request.resource.data.h == me().h

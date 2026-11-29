@@ -30,12 +30,13 @@ export function useDayStatus(checks, leaves) {
 }
 
 /** "Start your day": big button + warning until the lawyer checks in. */
-export function CheckInCard({ checks, leaves = [], outs = [], compact }) {
+export function CheckInCard({ checks, leaves = [], outs = [], compact, todayCourts = [] }) {
   const { db, me, user } = useApp();
   const t = today();
   const s = useDayStatus(checks, leaves);
   const [open, setOpen] = useState(false);
-  const [place, setPlace] = useState('office'), [where, setWhere] = useState(''), [busy, setBusy] = useState(false);
+  const [place, setPlace] = useState(todayCourts.length ? 'court' : 'office'), [where, setWhere] = useState(todayCourts.join(' + ')), [busy, setBusy] = useState(false);
+  useEffect(() => { if (todayCourts.length && !where) { setPlace('court'); setWhere(todayCourts.join(' + ')); } }, [todayCourts.join()]);
   const out = outs.find((o) => o.d === t);
   const [outBusy, setOutBusy] = useState(false);
   const endDay = async () => {
