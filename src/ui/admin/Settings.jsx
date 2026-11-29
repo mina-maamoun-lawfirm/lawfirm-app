@@ -25,6 +25,7 @@ export const PERMS = {
   close_year: 'قفل السنة',
   profit: 'يشوف ربحية الموكلين',
   payroll: 'المرتبات والحضور والإجازات',
+  tasks: 'تكليف المحامين بمهام',
 };
 export const ROLES = {
   partner: { name: 'شريك', perms: Object.keys(PERMS).filter((p) => p !== 'payroll') },

@@ -18,6 +18,7 @@ import { Bills } from './Bills.jsx';
 import { Profit } from './Profit.jsx';
 import { Monthly } from './Monthly.jsx';
 import { Staff } from './Staff.jsx';
+import { Tasks } from './Tasks.jsx';
 import { monthlyCandidates, prevMonth } from '../../core/monthly.js';
 import { Settings } from './Settings.jsx';
 import { runDailyBackup } from './backup.js';
@@ -63,7 +64,7 @@ export function AdminApp() {
       const fresh = pend.filter((r) => !seenReq.current.has(r.id));
       if (fresh.length) {
         const hn = (x) => lists.holders.find((y) => y.id === x.h)?.name || 'محامي';
-        notify(fresh.length === 1 ? `طلب جديد من ${hn(fresh[0])}` : `${fresh.length} طلبات جديدة`, fresh.map((r) => `${r.type === 'cust' ? 'طلب عهدة' : r.st || 'مصروف'} — ${r.amt}`).join('\n'));
+        notify(fresh.length === 1 ? `طلب جديد من ${hn(fresh[0])}` : `${fresh.length} طلبات جديدة`, fresh.map((r) => `${r.type === 'cust' ? 'طلب عهدة' : r.type === 'settle' ? 'طلب تسوية عهدة' : r.st || 'مصروف'} — ${r.amt}`).join('\n'));
       }
     }
     seenReq.current = ids;
@@ -130,12 +131,13 @@ export function AdminApp() {
     ['bills', 'الثابت الشهري', 'calendar-sync', can('ledger_view'), calc?.billAlerts.length || 0],
     ['reports', 'التقارير', 'chart-column', can('ledger_view')],
     ['profit', 'ربحية الموكلين', 'trending-up', isOwner || (can('profit') && can('ledger_view') && can('fees'))],
+    ['tasks', 'المهام', 'list-checks', can('tasks') && can('users')],
     ['staff', 'الموظفين والمرتبات', 'id-card', can('payroll'), leaves.filter((l) => l.status === 'pending').length],
     ['books', 'دفاتري', 'wallet', isOwner],
     ['settings', 'الإعدادات', 'settings', can('settings') || can('users') || can('close_year') || isOwner],
   ].filter((x) => x[3]);
   const cur = NAV.find((x) => x[0] === page) ? page : 'dash';
-  const P = { dash: Dashboard, req: Requests, ledger: Ledger, holders: Holders, clients: Clients, fees: Fees, reports: Reports, profit: Profit, bills: Bills, monthly: Monthly, staff: Staff, books: Books, settings: Settings }[cur];
+  const P = { dash: Dashboard, req: Requests, ledger: Ledger, holders: Holders, clients: Clients, fees: Fees, reports: Reports, profit: Profit, bills: Bills, monthly: Monthly, staff: Staff, tasks: Tasks, books: Books, settings: Settings }[cur];
   const logo = settings.office?.logo;
   if (isAndroid || (!isElectron && matchMedia('(max-width: 700px)').matches)) return <AdminProvider value={ctx}><AdminMobile pendCount={pend.length} /></AdminProvider>;
 

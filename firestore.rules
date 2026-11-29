@@ -54,12 +54,12 @@ service cloud.firestore {
 
     // a lawyer's request: only known fields, a positive sane amount, always 'pending'
     function validRequest(r) {
-      return r.keys().hasOnly(['uid', 'h', 'type', 'd', 'cc', 'ana', 'dir', 'st', 'amt', 'status', 'ts', 'upd'])
+      return r.keys().hasOnly(['uid', 'h', 'type', 'd', 'cc', 'ana', 'dir', 'st', 'amt', 'status', 'ts', 'upd', 'from'])
         && r.uid == request.auth.uid && r.h == me().h && r.status == 'pending'
-        && r.type in ['exp', 'cust']
+        && r.type in ['exp', 'cust', 'settle']
         && r.amt is number && r.amt > 0 && r.amt <= 1000000
         && r.d is string && r.d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-        && (r.type == 'cust' || (r.cc is string && r.ana is string && r.dir is string))
+        && (r.type != 'exp' || (r.cc is string && r.ana is string && r.dir is string))
         && (!('st' in r) || (r.st is string && r.st.size() <= 500));
     }
     match /requests/{id} {
@@ -92,6 +92,23 @@ service cloud.firestore {
         && request.resource.data.at == request.time
         && request.resource.data.keys().hasOnly(['uid', 'h', 'd', 'at', 'place', 'where', 'lat', 'lng', 'acc', 'dev', 'note']));
       allow update, delete: if payroll();
+    }
+    // check-out at the end of the day: same rules as the check-in
+    match /attout/{id} {
+      allow read: if payroll() || mine();
+      allow create: if payroll() || (active()
+        && request.resource.data.uid == request.auth.uid && request.resource.data.h == me().h
+        && id == request.auth.uid + '_' + request.resource.data.d
+        && request.resource.data.at == request.time
+        && request.resource.data.keys().hasOnly(['uid', 'h', 'd', 'at', 'lat', 'lng', 'acc', 'dev', 'note']));
+      allow update, delete: if payroll();
+    }
+    // tasks: the office assigns, the lawyer can only mark his own done / not done
+    match /tasks/{id} {
+      allow read: if can('tasks') || mine();
+      allow create, delete: if can('tasks');
+      allow update: if can('tasks') || (mine() && active()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'doneAt', 'doneNote']));
     }
     match /leaves/{id} {
       allow read: if payroll() || mine();

@@ -11,6 +11,7 @@ import { notify, checkAndroidUpdate, openExternal, appVersion, isElectron } from
 import { APP_NAME } from '../Login.jsx';
 import { UpdateBox } from '../UpdateBox.jsx';
 import { CheckInCard, MyAttendance, useDayStatus } from './Attendance.jsx';
+import { TasksCard, RejectedCard, LowBalanceCard, MonthSummary, SettleCard, DisplayPrefs } from './Extras.jsx';
 import { LawyerHome, BalanceRing, StatPills, QuickAdd, Recent, useLawyerStats, greeting, dateLine } from './LawyerHome.jsx';
 
 export function LawyerApp() {
@@ -19,6 +20,7 @@ export function LawyerApp() {
   const [rows, setRows] = useState(null);
   const [reqs, setReqs] = useState([]);
   const [checks, setChecks] = useState([]), [fixes, setFixes] = useState([]), [leaves, setLeaves] = useState([]), [slips, setSlips] = useState([]);
+  const [outs, setOuts] = useState([]), [tasks, setTasks] = useState([]);
   const [tab, setTab] = useState('home');
   const [edit, setEdit] = useState(null);
   const [upd, setUpd] = useState(null);
@@ -26,7 +28,8 @@ export function LawyerApp() {
   useEffect(() => {
     const offs = [db.watchStatement(me.h, setRows, () => setRows([])), db.watchRequests(setReqs, () => {}, { uid: user.uid }),
       db.watchChecks(setChecks, () => {}, { uid: user.uid }), db.watchFixes(setFixes, () => {}, { uid: user.uid }),
-      db.watchLeaves(setLeaves, () => {}, { uid: user.uid }), db.watchPayslips(setSlips, () => {}, { uid: user.uid })];
+      db.watchLeaves(setLeaves, () => {}, { uid: user.uid }), db.watchPayslips(setSlips, () => {}, { uid: user.uid }),
+      db.watchOuts(setOuts, () => {}, { uid: user.uid }), db.watchTasks(setTasks, () => {}, { uid: user.uid })];
     return () => offs.forEach((f) => f());
   }, [me.h, user.uid]);
   useEffect(() => { checkAndroidUpdate(app.settings?.updateRepo || 'mina-maamoun-lawfirm/lawfirm-updates').then(setUpd); }, []);
@@ -42,6 +45,11 @@ export function LawyerApp() {
     }
     prev.current = st;
   }, [reqs]);
+  const prevT = useRef(null);
+  useEffect(() => {
+    if (prevT.current) { const fresh = tasks.filter((x) => !prevT.current.has(x.id) && x.status !== 'done'); if (fresh.length) notify(fresh.length === 1 ? 'مهمة جديدة' : `${fresh.length} مهام جديدة`, fresh.map((x) => x.title + (x.due ? ` (لحد ${x.due})` : '')).join('\n')); }
+    prevT.current = new Set(tasks.map((x) => x.id));
+  }, [tasks]);
   const prevL = useRef(null);
   useEffect(() => {
     if (prevL.current) for (const l of leaves) if (prevL.current[l.id] === 'pending' && l.status !== 'pending') notify(l.status === 'approved' ? 'اتوافق على إجازتك' : 'تم رفض الإجازة', `${l.from}${l.to !== l.from ? ' → ' + l.to : ''}${l.why ? ': ' + l.why : ''}`);
@@ -70,22 +78,31 @@ export function LawyerApp() {
   const go = (t, f) => { if (t === 'reqs') setReqFilter(f || 'all'); setTab(t); try { document.querySelector('.main')?.scrollTo(0, 0); scrollTo(0, 0); } catch { /* ignore */ } };
   const quick = (c) => { setPreset({ ...c, k: Date.now() }); if (!(desk && (tab === 'home' || !tab))) go('new'); };
   const lateBar = day.late && tab !== 'home' && <button class="alert red" style={{ width: '100%', border: 0, cursor: 'pointer', textAlign: 'start' }} onClick={() => go('home')}><Icon name="alarm-clock" />لسه ماسجلتش حضورك النهارده — دوس هنا وابدأ يومك</button>;
+  const pendCust = reqs.some((r) => r.type === 'cust' && r.status === 'pending');
+  const homeExtras = <>
+    <RejectedCard reqs={reqs} onEdit={setEdit} />
+    <LowBalanceCard bal={bal} loading={!rows} go={go} pendCust={pendCust} />
+    <MonthSummary rows={rows} reqs={reqs} checks={checks} fixes={fixes} leaves={leaves} />
+    <TasksCard tasks={tasks} />
+  </>;
   const newForm = <NewExpense reqs={reqs} rows={rows} preset={preset} noShortcuts={desk && tab === 'home'} />;
   const pages = {
     home: null,
     new: newForm,
     reqs: <MyRequests key={reqFilter} initial={reqFilter} reqs={reqs} onEdit={setEdit} />,
     stmt: <MyStatement rows={rows} />,
-    cust: <CustodyForm bal={bal} />,
+    cust: <><CustodyForm bal={bal} /><SettleCard rows={rows} reqs={reqs} /></>,
+    tasks: <TasksCard tasks={tasks} all />,
     att: <MyAttendance checks={checks} fixes={fixes} leaves={leaves} slips={slips} />,
-    acct: <Account />,
-    me: <><MyAttendance checks={checks} fixes={fixes} leaves={leaves} slips={slips} /><CustodyForm bal={bal} /><Account /></>,
+    acct: <><DisplayPrefs /><Account /></>,
+    me: <><TasksCard tasks={tasks} all /><MyAttendance checks={checks} fixes={fixes} leaves={leaves} slips={slips} /><CustodyForm bal={bal} /><SettleCard rows={rows} reqs={reqs} /><DisplayPrefs /><Account /></>,
   };
   const editModal = edit && <Modal title="تعديل الطلب" onClose={() => setEdit(null)}><NewExpense req={edit} reqs={reqs} rows={rows} onDone={() => setEdit(null)} /></Modal>;
   const updBar = upd && <div class="alert amber"><Icon name="download" />فيه نسخة جديدة ({upd.version}). <button class="lnk" onClick={() => openExternal(upd.url)}>نزّلها</button></div>;
 
   if (desk) {
-    const NAV = [['home', 'الرئيسية', 'house'], ['new', 'مصروف جديد', 'circle-plus'], ['reqs', 'طلباتي', 'inbox', rejected.length], ['stmt', 'كشف حسابي', 'file-text'], ['cust', 'طلب عهدة', 'wallet'], ['att', 'حضوري وإجازاتي', 'calendar-days', day.need ? 1 : 0], ['acct', 'حسابي', 'user-round']];
+    const openTasks = tasks.filter((x) => x.status !== 'done').length;
+    const NAV = [['home', 'الرئيسية', 'house'], ['new', 'مصروف جديد', 'circle-plus'], ['reqs', 'طلباتي', 'inbox', rejected.length], ['tasks', 'مهامي', 'list-checks', openTasks], ['stmt', 'كشف حسابي', 'file-text'], ['cust', 'العهدة والتسوية', 'wallet'], ['att', 'حضوري وإجازاتي', 'calendar-days', day.need ? 1 : 0], ['acct', 'حسابي', 'user-round']];
     const cur = NAV.some((x) => x[0] === tab) ? tab : 'home';
     return (
       <div class="shell law-desk">
@@ -98,18 +115,18 @@ export function LawyerApp() {
           <div class="topbar"><h1>{cur === 'home' ? `${greeting()}، ${(me.name || '').split(' ')[0]}` : NAV.find((x) => x[0] === cur)[1]}</h1><div class="sp" /><span class="mute">{dateLine()}</span><span class="tag" style={{ fontSize: 14 }}>عهدتك <b class="num">{rows ? money(bal) : '…'}</b></span></div>
           <div class="page page-in" key={cur}>
             {updBar}{lateBar}
-            {cur === 'home' ? <DeskHome rows={rows} reqs={reqs} checks={checks} leaves={leaves} go={go} newForm={newForm} onQuick={quick} /> : pages[cur]}
+            {cur === 'home' ? <DeskHome rows={rows} reqs={reqs} checks={checks} leaves={leaves} outs={outs} go={go} newForm={newForm} onQuick={quick} extras={homeExtras} /> : pages[cur]}
           </div>
         </main>
         {editModal}
       </div>
     );
   }
-  const TABS = [['home', 'الرئيسية', 'house'], ['reqs', 'طلباتي', 'inbox', rejected.length], ['new', '', 'plus'], ['stmt', 'كشفي', 'file-text'], ['me', 'أنا', 'user-round', day.need ? '!' : 0]];
+  const TABS = [['home', 'الرئيسية', 'house'], ['reqs', 'طلباتي', 'inbox', rejected.length], ['new', '', 'plus'], ['stmt', 'كشفي', 'file-text'], ['me', 'أنا', 'user-round', day.need ? '!' : tasks.filter((x) => x.status !== 'done').length]];
   const cur = TABS.some((x) => x[0] === tab) ? tab : 'home';
   return (
     <div class="mob">
-      {cur === 'home' ? <LawyerHome rows={rows} reqs={reqs} checks={checks} leaves={leaves} go={go} onQuick={quick} /> : (
+      {cur === 'home' ? <LawyerHome rows={rows} reqs={reqs} checks={checks} leaves={leaves} outs={outs} go={go} onQuick={quick} extras={homeExtras} /> : (
         <header style={{ paddingBottom: 14 }}>
           <div class="row" style={{ justifyContent: 'space-between' }}>
             <b style={{ fontSize: 17 }}>{{ new: 'مصروف جديد', reqs: 'طلباتي', stmt: 'كشف حسابي', me: me.name }[cur]}</b>
@@ -127,11 +144,11 @@ export function LawyerApp() {
   );
 }
 
-function DeskHome({ rows, reqs, checks, leaves, go, newForm, onQuick }) {
+function DeskHome({ rows, reqs, checks, leaves, outs, go, newForm, onQuick, extras }) {
   const s = useLawyerStats({ rows, reqs, leaves });
   return (<>
     <div class="law-top">
-      <CheckInCard checks={checks} leaves={leaves} compact />
+      <CheckInCard checks={checks} leaves={leaves} outs={outs} compact />
       <div class="card" style={{ display: 'grid', placeItems: 'center' }}><BalanceRing s={s} loading={!rows} /></div>
       <div class="card" style={{ display: 'grid', gap: 10, alignContent: 'center' }}>
         <div class="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}><span class="mute">استلمت الشهر ده</span><b class="num inc">{money(s.got)}</b></div>
@@ -143,6 +160,7 @@ function DeskHome({ rows, reqs, checks, leaves, go, newForm, onQuick }) {
     <div class="law-grid" style={{ marginTop: 14 }}>
       {newForm}
       <div style={{ display: 'grid', gap: 14 }}>
+        {extras}
         <div class="card"><QuickAdd reqs={reqs} onPick={onQuick} /></div>
         <div class="card"><div class="row" style={{ justifyContent: 'space-between' }}><b>آخر الطلبات</b><button class="lnk" onClick={() => go('reqs')}>الكل</button></div><Recent reqs={reqs} go={go} n={8} /></div>
       </div>
@@ -154,11 +172,17 @@ function NewExpense({ req, onDone, reqs = [], rows = [], preset, noShortcuts }) 
   const { db, me, user, lists, idx } = useApp();
   const [pins, togglePin] = usePins('lf.pins.' + user.uid);
   const [dup, setDup] = useState(null);
-  const [cc, setCc] = useState(req?.cc || localStorage.getItem('lf.lastCc') || '');
-  const [ana, setAna] = useState(req?.ana || '');
-  const [st, setSt] = useState(req?.st || '');
-  const [amt, setAmt] = useState(req ? String(req.amt) : '');
-  const [d, setD] = useState(req?.d || today());
+  const dKey = 'lf.draft.' + user.uid;
+  const draft0 = useMemo(() => { if (req) return null; try { return JSON.parse(localStorage.getItem(dKey) || 'null'); } catch { return null; } }, []);
+  const [cc, setCc] = useState(req?.cc || draft0?.cc || localStorage.getItem('lf.lastCc') || '');
+  const [ana, setAna] = useState(req?.ana || draft0?.ana || '');
+  const [st, setSt] = useState(req?.st || draft0?.st || '');
+  const [amt, setAmt] = useState(req ? String(req.amt) : draft0?.amt || '');
+  const [d, setD] = useState(req?.d || (draft0?.d && draft0.d <= today() ? draft0.d : today()));
+  // keep what the lawyer is typing, so closing the app or losing the network loses nothing
+  useEffect(() => { if (req) return; try { if (amt || st || ana) localStorage.setItem(dKey, JSON.stringify({ cc, ana, st, amt, d })); else localStorage.removeItem(dKey); } catch { /* ignore */ } }, [cc, ana, st, amt, d]);
+  const hasDraft = !req && !!(draft0 && (draft0.amt || draft0.st || draft0.ana));
+  const clearDraft = () => { setAna(''); setSt(''); setAmt(''); setD(today()); try { localStorage.removeItem(dKey); } catch { /* ignore */ } };
   const [busy, setBusy] = useState(false);
   const ccs = useMemo(() => [...lists.entities.filter((e) => e.type === 'office'), ...lists.entities.filter((e) => e.type !== 'office' && !e.off)].map((e) => e.type === 'office' ? { ...e, name: 'مصاريف المكتب' } : e), [lists]);
   const anas = useMemo(() => lawyerAnaOptions(lists, cc), [lists, cc]);
@@ -181,11 +205,12 @@ function NewExpense({ req, onDone, reqs = [], rows = [], preset, noShortcuts }) 
     setBusy(true);
     const ok = await run(() => db.saveRequest(req?.id || newId(), { uid: user.uid, h: me.h, type: 'exp', d, cc, ana, dir, st: st.trim(), amt: v, status: 'pending', ts: req?.ts }), req ? 'اتعدّل الطلب' : 'تم الإرسال للمراجعة');
     setBusy(false);
-    if (ok) { localStorage.setItem('lf.lastCc', cc); if (onDone) onDone(); else { setAmt(''); setSt(''); setAna(''); } }
+    if (ok) { localStorage.setItem('lf.lastCc', cc); try { localStorage.removeItem(dKey); } catch { /* ignore */ } if (onDone) onDone(); else { setAmt(''); setSt(''); setAna(''); } }
   };
   return (
     <form class="card form" onSubmit={save}>
       {!req && <h3><Icon name="receipt" />سجّل مصروف</h3>}
+      {hasDraft && (amt || st || ana) && <div class="row mute" style={{ justifyContent: 'space-between', fontSize: 13 }}><span><Icon name="save" size={14} /> كمّلت من المسودة اللي كانت محفوظة</span><button type="button" class="lnk" onClick={clearDraft}>ابدأ من جديد</button></div>}
       {req?.status === 'rejected' && <div class="alert red">تم رفضه: {req.reason}</div>}
       {!req && !noShortcuts && <Shortcuts combos={combos} idx={idx} allowed={allowed} onPick={useCombo} onPin={togglePin} last={last && { label: `${idx.ana[last.ana]?.name || ''} — ${idx.ent[last.cc]?.type === 'office' ? 'المكتب' : idx.ent[last.cc]?.name || ''} — ${money(last.amt)}`, go: useLast }} />}
       <Field label="على حساب"><Combo value={cc} onChange={setCc} options={ccs} placeholder="اكتب اسم الموكل أو اختار مصاريف المكتب" /></Field>

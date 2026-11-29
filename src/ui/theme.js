@@ -9,5 +9,12 @@ export function applyTheme(theme = {}) {
   let mode = localStorage.getItem('lf.mode') || 'auto';
   if (mode === 'auto') mode = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   r.dataset.mode = mode;
+  const z = +localStorage.getItem('lf.zoom') || 1;
+  r.style.zoom = z === 1 ? '' : String(z);
 }
+export const getMode = () => localStorage.getItem('lf.mode') || 'auto';
+export const getZoom = () => +localStorage.getItem('lf.zoom') || 1;
+export function setZoom(z) { localStorage.setItem('lf.zoom', String(z)); applyTheme(window.__lfTheme); }
+// follow the phone's setting live when on auto
+try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (getMode() === 'auto') applyTheme(window.__lfTheme); }); } catch { /* old webview */ }
 export function setMode(m) { localStorage.setItem('lf.mode', m); applyTheme(window.__lfTheme); }

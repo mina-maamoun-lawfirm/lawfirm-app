@@ -22,7 +22,7 @@ const ROW_KEYS = ['id', 'd', 'dir', 'ana', 'cc', 'st', 'h', 'o', 'i', 'by', 'req
 export const cleanRow = (r) => { const o = {}; for (const k of ROW_KEYS) if (r[k] !== undefined && r[k] !== '' && r[k] !== null && !(k === 'o' || k === 'i') ) o[k] = r[k]; if (+r.o) o.o = Math.round(+r.o * 100) / 100; if (+r.i) o.i = Math.round(+r.i * 100) / 100; return o; };
 
 // extra collections included in full backups / restore
-export const EXTRA = ['bills', 'stmts', 'staff', 'att', 'attfix', 'leaves', 'advances', 'payroll', 'payslips'];
+export const EXTRA = ['bills', 'stmts', 'staff', 'att', 'attfix', 'leaves', 'advances', 'payroll', 'payslips', 'attout', 'tasks'];
 const tsMs = (v) => (typeof v === 'number' ? v : v?.toMillis ? v.toMillis() : v?.seconds ? v.seconds * 1000 : v ? +new Date(v) : 0);
 
 export function createDb(F, fs) {
@@ -193,6 +193,18 @@ export function createDb(F, fs) {
     savePayroll: (ym, v) => F.setDoc(d('payroll', ym), JSON.parse(JSON.stringify(v))),
     savePayslip: (id, v) => F.setDoc(d('payslips', id), JSON.parse(JSON.stringify(v))),
     watchPayslips: (cb, err, { uid } = {}) => F.onSnapshot(uid ? F.query(c('payslips'), F.where('uid', '==', uid)) : c('payslips'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+
+    // ---------- check-out, tasks, settlements
+    checkOut: ({ uid, ...v }) => F.setDoc(d('attout', `${uid}_${v.d}`), { ...JSON.parse(JSON.stringify({ uid, ...v })), at: F.serverTimestamp() }),
+    watchOuts: (cb, err, { uid, ym } = {}) => {
+      const q = uid ? F.query(c('attout'), F.where('uid', '==', uid)) : F.query(c('attout'), F.where('d', '>=', `${ym}-01`), F.where('d', '<=', `${ym}-31`));
+      return F.onSnapshot(q, (s) => cb(s.docs.map((x) => { const v = x.data({ serverTimestamps: 'estimate' }); return { id: x.id, ...v, at: tsMs(v.at) }; })), err);
+    },
+    watchTasks: (cb, err, { uid } = {}) => F.onSnapshot(uid ? F.query(c('tasks'), F.where('uid', '==', uid)) : c('tasks'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    saveTask: (t) => { const { id, ...rest } = t; return F.setDoc(d('tasks', id || newId()), JSON.parse(JSON.stringify(rest))); },
+    deleteTask: (id) => F.deleteDoc(d('tasks', id)),
+    setTaskDone: (id, done, note = '') => F.updateDoc(d('tasks', id), { status: done ? 'done' : 'open', doneAt: done ? Date.now() : 0, doneNote: note }),
+    decideSettle: (id, ok, reason, by) => F.updateDoc(d('requests', id), { status: ok ? 'approved' : 'rejected', reason: reason || '', doneBy: by, doneAt: Date.now() }),
 
     // ---------- bulk import (first run / re-import). Overwrites ledger, statements, lists and fees.
     async importAll({ lists, rows, fees, alerts }, onProgress = () => {}) {

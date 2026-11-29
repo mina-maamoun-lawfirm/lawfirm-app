@@ -18,10 +18,10 @@ const hhmm = (ms) => (ms ? new Date(ms).toLocaleTimeString('ar-EG', { hour: 'num
 function useStaffData(ym) {
   const { db } = useAdmin();
   const [staff, setStaff] = useState({}), [checks, setChecks] = useState([]), [fixes, setFixes] = useState([]);
-  const [leaves, setLeaves] = useState([]), [advances, setAdvances] = useState([]), [payrolls, setPayrolls] = useState({});
+  const [leaves, setLeaves] = useState([]), [advances, setAdvances] = useState([]), [payrolls, setPayrolls] = useState({}), [outs, setOuts] = useState([]);
   useEffect(() => { const o = [db.watchStaff(setStaff, () => {}), db.watchLeaves(setLeaves, () => {}), db.watchAdvances(setAdvances, () => {}), db.watchPayrolls(setPayrolls, () => {})]; return () => o.forEach((f) => f()); }, []);
-  useEffect(() => { const o = [db.watchChecks((x) => setChecks(x.filter((c) => c.d.startsWith(ym))), () => {}, { ym }), db.watchFixes(setFixes, () => {}, { ym })]; return () => o.forEach((f) => f()); }, [ym]);
-  return { staff, checks, fixes, leaves, advances, payrolls };
+  useEffect(() => { const o = [db.watchChecks((x) => setChecks(x.filter((c) => c.d.startsWith(ym))), () => {}, { ym }), db.watchFixes(setFixes, () => {}, { ym }), db.watchOuts((x) => setOuts(x.filter((c) => c.d.startsWith(ym))), () => {}, { ym })]; return () => o.forEach((f) => f()); }, [ym]);
+  return { staff, checks, fixes, leaves, advances, payrolls, outs };
 }
 
 export function Staff() {
@@ -63,7 +63,7 @@ function monthOf(m, ym, { checks, fixes, leaves }) {
 }
 
 // ------------------------------------------------------------------ attendance grid
-function AttendanceGrid({ ym, staff, checks, fixes, leaves }) {
+function AttendanceGrid({ ym, staff, checks, fixes, leaves, outs = [] }) {
   const members = useMembers(staff);
   const [cell, setCell] = useState(null);
   const { settings } = useAdmin();
@@ -84,11 +84,11 @@ function AttendanceGrid({ ym, staff, checks, fixes, leaves }) {
         </tr>); })}</tbody>
     </table></div>
     <div class="mute" style={{ fontSize: 13 }}>دوس على أي يوم علشان تشوف التفاصيل والموقع، أو تعدّل الحالة. «مش مسجل» يعني يوم شغل من غير حضور ولا إجازة: لازم تحدده (غياب ولا نسي يسجل) — الغياب بيتخصم بس لما تأكده.</div>
-    {cell && <DayModal {...cell} ym={ym} onClose={() => setCell(null)} />}
+    {cell && <DayModal {...cell} out={outs.find((o) => o.h === cell.m.h && o.d === cell.x.d)} ym={ym} onClose={() => setCell(null)} />}
   </>);
 }
 
-function DayModal({ m, x, ym, onClose }) {
+function DayModal({ m, x, ym, out, onClose }) {
   const { db, user, settings, can } = useAdmin();
   const ck = x.check, kp = ck && ck.lat != null ? knownPlace(settings.places, ck) : null;
   const [note, setNote] = useState(x.fix?.note || '');
@@ -103,6 +103,7 @@ function DayModal({ m, x, ym, onClose }) {
             <span>{kp ? <><Icon name="map-pin" color="#059669" /> عند <b>{kp.name}</b> (على بعد {toArDigits(kp.dist)} متر)</> : <span class="bad"><Icon name="map-pin" /> خارج الأماكن المعروفة</span>}{ck.acc ? <small class="mute"> · دقة الموقع ±{toArDigits(ck.acc)} متر</small> : ''}</span>
             <button class="btn sm" style={{ justifySelf: 'start' }} onClick={() => openExternal(mapsLink(ck.lat, ck.lng))}><Icon name="map" />افتح على الخريطة</button>
           </> : <span class="bad">سجّل من {ck.dev === 'pc' ? 'الكمبيوتر' : 'جهاز'} من غير موقع</span>}
+          {out ? <span><Icon name="log-out" /> انصرف الساعة <b>{hhmm(out.at)}</b> — اشتغل {toArDigits(Math.floor((out.at - ck.at) / 36e5))} ساعة و{toArDigits(Math.round(((out.at - ck.at) / 6e4) % 60))} دقيقة{out.lat != null && <> · <button class="lnk" onClick={() => openExternal(mapsLink(out.lat, out.lng))}>مكان الانصراف</button></>}</span> : <span class="mute">ماسجلش انصراف</span>}
         </div> : <div class="mute">مافيش تسجيل حضور في اليوم ده.</div>}
         <Field label="ملاحظة"><input value={note} onInput={(e) => setNote(e.target.value)} placeholder="اختياري" /></Field>
         {can('payroll') && <div class="row" style={{ gap: 6 }}>

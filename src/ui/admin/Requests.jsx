@@ -54,12 +54,13 @@ export function Requests() {
               <div class="card" key={r.id} style={{ display: 'grid', gap: 8, borderInlineStart: `4px solid ${hol?.color || '#64748b'}` }}>
                 <div class="row" style={{ justifyContent: 'space-between' }}>
                   <span class="row fixed" style={{ gap: 10 }}>
-                    {r.type === 'cust' ? <span class="ico" style={{ background: '#b4530922', color: '#b45309' }}><Icon name="wallet" /></span> : <Tile icon={ana?.icon} color={ana?.color} />}
-                    <span><b>{r.type === 'cust' ? 'طلب عهدة' : ana?.name || 'مصروف'}</b> {r.type !== 'cust' && <span class="mute">— {idx.ent[r.cc]?.name}</span>}<br /><small class="mute"><HolderName hol={hol} /> · {fmtDate(r.d)} · {timeAgo(r.upd || r.ts)}</small></span>
+                    {r.type === 'cust' ? <span class="ico" style={{ background: '#b4530922', color: '#b45309' }}><Icon name="wallet" /></span> : r.type === 'settle' ? <span class="ico" style={{ background: '#534ab722', color: '#534ab7' }}><Icon name="clipboard-check" /></span> : <Tile icon={ana?.icon} color={ana?.color} />}
+                    <span><b>{r.type === 'cust' ? 'طلب عهدة' : r.type === 'settle' ? 'طلب تسوية عهدة' : ana?.name || 'مصروف'}</b> {r.type === 'exp' && <span class="mute">— {idx.ent[r.cc]?.name}</span>}{r.type === 'settle' && <span class="mute">— من {fmtDate(r.from)} لـ {fmtDate(r.d)}</span>}<br /><small class="mute"><HolderName hol={hol} /> · {fmtDate(r.d)} · {timeAgo(r.upd || r.ts)}</small></span>
                   </span>
                   <b style={{ fontSize: 20 }}><Money v={r.amt} cls={r.type === 'cust' ? 'inc' : 'exp'} /></b>
                 </div>
                 {r.st && <div>{r.st}</div>}
+                {r.type === 'settle' && <SettleList r={r} open={open === r.id} toggle={() => setOpen(open === r.id ? null : r.id)} />}
                 {tab === 'pending' && r.type === 'exp' && (() => { const dd = dupOf(r); if (!dd.exact.length && !dd.soft.length) return null; const list = [...dd.exact, ...dd.soft]; return (
                   <div style={{ display: 'grid', gap: 6 }}>
                     <span class="row" style={{ justifyContent: 'flex-start', gap: 6 }}>
@@ -75,12 +76,13 @@ export function Requests() {
                   <div class="row" style={{ justifyContent: 'flex-start' }}>
                     {r.type === 'exp' && can('approve') && <><button class="btn ok fixed" onClick={() => approve(r)}><Icon name="check" />اعتماد</button><button class="btn fixed" onClick={() => setEdit(r)}>تعديل واعتماد</button></>}
                     {r.type === 'cust' && can('custody') && <button class="btn ok fixed" onClick={() => setPay(r)}><Icon name="banknote" />صرف العهدة</button>}
+                    {r.type === 'settle' && (can('custody') || can('approve')) && <button class="btn ok fixed" onClick={() => run(() => db.decideSettle(r.id, true, '', user.uid), 'تم اعتماد التسوية')}><Icon name="check" />اعتماد التسوية</button>}
                     <button class="btn bad fixed" onClick={() => setRej(r)}>رفض</button>
                     <span class="mute fixed" style={{ fontSize: 13 }}>رصيد عهدته دلوقتي: <Money v={bal} sign /></span>
                   </div>
                 ) : (
                   <div class="row" style={{ justifyContent: 'flex-start' }}>
-                    {r.status === 'rejected' ? <span class="tag red fixed">تم رفضه: {r.reason}</span> : <span class="tag green fixed">{r.type === 'cust' ? 'تم صرفها' : 'تم اعتماده'}</span>}
+                    {r.status === 'rejected' ? <span class="tag red fixed">تم رفضه: {r.reason}</span> : <span class="tag green fixed">{r.type === 'cust' ? 'تم صرفها' : r.type === 'settle' ? 'تم اعتماد التسوية' : 'تم اعتماده'}</span>}
                     <span class="mute fixed" style={{ fontSize: 13 }}>{r.doneAt ? timeAgo(r.doneAt) : ''}</span>
                   </div>
                 )}
@@ -93,6 +95,22 @@ export function Requests() {
       {edit && <EditApprove r={edit} onClose={() => setEdit(null)} onApprove={async (over) => { if (await approve(edit, over)) setEdit(null); }} />}
       {pay && <PayCustody r={pay} onClose={() => setPay(null)} />}
     </>
+  );
+}
+
+/** Expenses of the lawyer in the settlement period, read from the ledger. */
+function SettleList({ r, open, toggle }) {
+  const { rows, idx } = useAdmin();
+  const list = rows.filter((x) => x.h === r.h && +x.o > 0 && x.d > (r.from || '0000') && x.d <= r.d).sort((a, b) => (a.d < b.d ? -1 : 1));
+  const tot = list.reduce((a, x) => a + (+x.o || 0), 0);
+  const byAna = {}; for (const x of list) byAna[x.ana] = (byAna[x.ana] || 0) + (+x.o || 0);
+  return (
+    <div style={{ display: 'grid', gap: 6 }}>
+      <div class="row" style={{ gap: 6, justifyContent: 'flex-start' }}>{Object.entries(byAna).sort((a, b) => b[1] - a[1]).map(([a, v]) => <span key={a} class="tag fixed">{idx.ana[a]?.name}: {money(v)}</span>)}</div>
+      {Math.abs(tot - r.amt) > 0.5 && <div class="alert amber">المجموع في الحسابات دلوقتي {money(tot)} — مختلف عن اللي في الطلب ({money(r.amt)})، يمكن فيه حركات اتعدلت.</div>}
+      <button type="button" class="lnk" style={{ justifySelf: 'start' }} onClick={toggle}>{open ? 'اخفي التفاصيل' : `اعرض الـ${toArDigits(list.length)} مصروف`}</button>
+      {open && <div class="tbl-wrap"><table class="tbl" style={{ fontSize: 14 }}><tbody>{list.map((x) => <tr key={x.id}><td class="num">{fmtDate(x.d)}</td><td>{idx.ana[x.ana]?.name}</td><td>{idx.ent[x.cc]?.name}</td><td>{x.st}</td><td class="n"><Money v={x.o} /></td></tr>)}</tbody></table></div>}
+    </div>
   );
 }
 

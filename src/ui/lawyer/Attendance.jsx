@@ -1,5 +1,5 @@
 import { h } from 'preact';
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useApp, Icon, Field, Money, run, toast, Empty, SureButton } from '../kit.jsx';
 import { fmtDate, today, toArDigits, ymLabel, thisMonth } from '../format.js';
 import { currentPosition, isElectron } from '../platform.js';
@@ -30,15 +30,33 @@ export function useDayStatus(checks, leaves) {
 }
 
 /** "Start your day": big button + warning until the lawyer checks in. */
-export function CheckInCard({ checks, leaves = [], compact }) {
+export function CheckInCard({ checks, leaves = [], outs = [], compact }) {
   const { db, me, user } = useApp();
   const t = today();
   const s = useDayStatus(checks, leaves);
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState('office'), [where, setWhere] = useState(''), [busy, setBusy] = useState(false);
-  if (s.mine) return (
-    <div class="ci ci-ok"><Icon name="circle-check" /><div><b>حاضر من {hhmm(s.mine.at)}</b><small>{PLACES[s.mine.place]}{s.mine.where ? ` — ${s.mine.where}` : ''}</small></div></div>
-  );
+  const out = outs.find((o) => o.d === t);
+  const [outBusy, setOutBusy] = useState(false);
+  const endDay = async () => {
+    setOutBusy(true);
+    const pos = await currentPosition();
+    const v = { uid: user.uid, h: me.h, d: t, dev: isElectron || pos.error === 'pc' ? 'pc' : 'phone' };
+    if (!pos.error) Object.assign(v, { lat: pos.lat, lng: pos.lng, acc: pos.acc });
+    await run(() => db.checkOut(v), 'تم تسجيل الانصراف، تصبح على خير');
+    setOutBusy(false);
+  };
+  if (s.mine) {
+    const hrs = out ? Math.max(0, (out.at - s.mine.at) / 36e5) : 0;
+    return (
+      <div class="ci ci-ok">
+        <Icon name="circle-check" />
+        <div style={{ flex: 1 }}><b>{out ? `اشتغلت ${toArDigits(Math.floor(hrs))} ساعة${hrs % 1 >= .25 ? ` و${toArDigits(Math.round((hrs % 1) * 60))} دقيقة` : ''}` : `حاضر من ${hhmm(s.mine.at)}`}</b>
+          <small>{out ? `من ${hhmm(s.mine.at)} لحد ${hhmm(out.at)}` : PLACES[s.mine.place]}{!out && s.mine.where ? ` — ${s.mine.where}` : ''}</small></div>
+        {!out && <SureLite busy={outBusy} onGo={endDay} />}
+      </div>
+    );
+  }
   if (s.onLeave) return <div class="ci ci-off"><Icon name="tree-palm" /><div><b>إنت في إجازة النهارده</b><small>إجازة سعيدة</small></div></div>;
   const go = async () => {
     if (place !== 'office' && !where.trim()) return toast(place === 'court' ? 'اكتب اسم المحكمة' : 'اكتب المأمورية فين');
@@ -69,6 +87,12 @@ export function CheckInCard({ checks, leaves = [], compact }) {
   );
 }
 
+function SureLite({ busy, onGo }) {
+  const [a, setA] = useState(false);
+  useEffect(() => { if (!a) return; const x = setTimeout(() => setA(false), 4000); return () => clearTimeout(x); }, [a]);
+  return <button class="btn sm fixed" style={{ background: a ? '#085041' : 'transparent', color: a ? '#fff' : 'inherit', borderColor: 'currentColor' }} disabled={busy} onClick={() => (a ? (setA(false), onGo()) : setA(true))}><Icon name="log-out" size={16} />{busy ? 'لحظة…' : a ? 'متأكد؟ دوس تاني' : 'أنهيت يومي'}</button>;
+}
+
 /** Lawyer's own attendance, leave and payslips (in "المزيد"). */
 export function MyAttendance({ checks, fixes, leaves, slips }) {
   const { db, me, user } = useApp();
@@ -92,8 +116,8 @@ export function MyAttendance({ checks, fixes, leaves, slips }) {
       <div class="row" style={{ justifyContent: 'space-between' }}><h3 style={{ margin: 0 }}><Icon name="calendar-days" />حضوري</h3>
         <select value={ym} onChange={(e) => setYm(e.target.value)} style={{ width: 'auto' }}>{months.map((m) => <option value={m}>{ymLabel(m)}</option>)}</select></div>
       <div class="row" style={{ gap: 6 }}>
-        <span class="tag green">حاضر {toArDigits(a.present)}</span><span class="tag amber">إجازة {toArDigits(a.leave)}</span><span class="tag red">غياب {toArDigits(a.absent)}</span>
-        {a.missing > 0 && <span class="tag">مش مسجل {toArDigits(a.missing)}</span>}
+        <span class="tag green fixed">حاضر {toArDigits(a.present)}</span><span class="tag amber fixed">إجازة {toArDigits(a.leave)}</span><span class="tag red fixed">غياب {toArDigits(a.absent)}</span>
+        {a.missing > 0 && <span class="tag fixed">مش مسجل {toArDigits(a.missing)}</span>}
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4 }}>
         {[6, 0, 1, 2, 3, 4, 5].map((w) => <b key={'h' + w} style={{ textAlign: 'center', fontSize: 12 }} class="mute">{DAY_SHORT[w]}</b>)}
