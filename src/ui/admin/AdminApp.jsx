@@ -76,6 +76,12 @@ export function AdminApp() {
     seenReq.current = ids;
   }, [requests]);
 
+  // lawyers stopped before this rule existed: hide them from the lawyer lists once
+  useEffect(() => {
+    if (!(isOwner || can('settings')) || !users.length) return;
+    const stop = new Set(users.filter((u) => u.role === 'lawyer' && !u.active && u.h && !users.some((v) => v.h === u.h && v.active)).map((u) => u.h));
+    if ([...stop].some((h_) => lists.holders.some((x) => x.id === h_ && !x.off))) db.updateLists((cur) => ({ ...cur, holders: (cur.holders || []).map((x) => (stop.has(x.id) ? { ...x, off: true } : x)) })).catch(() => {});
+  }, [users.length, users.filter((u) => !u.active).length]);
   const seenLeave = useRef(null);
   useEffect(() => {
     const pend = leaves.filter((l) => l.status === 'pending');

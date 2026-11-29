@@ -288,7 +288,14 @@ function Users() {
                 ? <button class="btn sm" onClick={() => run(() => db.saveUser(u.uid, { perms: {} }), 'اتشالت صلاحيات النائب')}>شيل «نائب المدير»</button>
                 : <SureButton cls="btn sm" armed="دوس تاني للتأكيد" onClick={() => run(() => db.saveUser(u.uid, { perms: Object.fromEntries(ROLES.deputy.perms.map((p) => [p, true])) }), 'بقى نائب المدير')}>اعمله نائب المدير</SureButton>)}
               {u.role !== 'lawyer' && <button class="btn sm" onClick={() => setEdit(u)}>الصلاحيات</button>}
-              <button class="btn sm" onClick={() => run(async () => { await db.saveUser(u.uid, { active: !u.active }); if (u.role === 'lawyer') await syncLogin(u.h, u.name, u.active ? '' : u.email); }, u.active ? 'اتوقف' : 'اتفعّل')}>{u.active ? 'إيقاف' : 'تفعيل'}</button>
+              <button class="btn sm" onClick={() => run(async () => {
+                await db.saveUser(u.uid, { active: !u.active });
+                if (u.role === 'lawyer') {
+                  await syncLogin(u.h, u.name, u.active ? '' : u.email);
+                  // a stopped lawyer disappears from every lawyer list (his past movements and balance stay in the accounts)
+                  if (u.h) await db.updateLists((cur) => ({ ...cur, holders: (cur.holders || []).map((x) => (x.id === u.h ? { ...x, off: !!u.active } : x)) }));
+                }
+              }, u.active ? 'اتوقف، ومش هيظهر في قوايم المحامين' : 'اتفعّل ورجع للقوايم')}>{u.active ? 'إيقاف' : 'تفعيل'}</button>
             </>}
           </span></td>
         </tr>)}</tbody>

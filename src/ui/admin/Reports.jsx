@@ -43,7 +43,7 @@ function ByAna() {
     <>
       <div class="card row">
         <Scope value={scope} onChange={setScope} />
-        <Combo value={hol} onChange={setHol} options={lists.holders} placeholder="صاحب العهدة (الكل)" allowEmpty />
+        <Combo value={hol} onChange={setHol} options={lists.holders.filter((x) => !x.off)} placeholder="صاحب العهدة (الكل)" allowEmpty />
         <label class="f fixed"><span>من</span><input type="date" value={from} onInput={(e) => setFrom(e.target.value)} /></label>
         <label class="f fixed"><span>إلى</span><input type="date" value={to} onInput={(e) => setTo(e.target.value)} /></label>
         <button class="btn fixed" onClick={() => saveWorkbook([['حسب البند', sheetFromAoA([[title], [`من ${from} إلى ${to}`], [], ['م', 'البند', 'المبلغ', 'النسبة'], ...items.map(([a, v], i) => [i + 1, idx.ana[a]?.name, v, Math.round((v / total) * 1000) / 10 + '%']), ['', 'الإجمالي', total]], [5, 30, 14, 10])]], `${title}.xlsx`)}><Icon name="file-spreadsheet" />إكسيل</button>
@@ -93,7 +93,7 @@ function BalancesAt() {
   const [at, setAt] = useState(today());
   const b = useMemo(() => allBalances(rows.filter((r) => r.d <= at), lists.officeCc), [rows, at, lists.officeCc]);
   const ents = lists.entities.filter((e) => e.id !== lists.officeCc && b.ccs[e.id]);
-  const hols = lists.holders.filter((x) => !x.treasury && b.holders[x.id]);
+  const hols = lists.holders.filter((x) => !x.treasury && !x.off && b.holders[x.id]);
   return (
     <>
       <div class="card row">

@@ -53,7 +53,7 @@ export function Staff() {
 /** people on payroll, in holder order */
 function useMembers(staff) {
   const { lists, users } = useAdmin();
-  return lists.holders.filter((x) => x.id !== TREASURY && staff[x.id]?.on).map((x) => ({ h: x.id, name: x.name, color: x.color, st: staff[x.id], uid: staff[x.id]?.uid || users.find((u) => u.h === x.id && u.active)?.uid || '' }));
+  return lists.holders.filter((x) => x.id !== TREASURY && !x.off && staff[x.id]?.on).map((x) => ({ h: x.id, name: x.name, color: x.color, st: staff[x.id], uid: staff[x.id]?.uid || users.find((u) => u.h === x.id && u.active)?.uid || '' }));
 }
 function monthOf(m, ym, { checks, fixes, leaves }) {
   const fx = fixes.find((f) => f.id === `${m.h}_${ym}`)?.days || {};
@@ -299,7 +299,7 @@ function Advances({ advances, staff, payrolls }) {
 // ------------------------------------------------------------------ employees
 function Employees({ staff }) {
   const { db, lists, users, can, settings, idx } = useAdmin();
-  const hs = lists.holders.filter((x) => x.id !== TREASURY && (!x.off || staff[x.id]?.on));
+  const hs = lists.holders.filter((x) => x.id !== TREASURY && !x.off);
   const [open, setOpen] = useState(null);
   const acc = payAccount(lists, settings);
   const [pa, setPa] = useState(acc);

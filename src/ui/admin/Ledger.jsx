@@ -39,7 +39,7 @@ export function Ledger() {
           <div class="row">
             <input placeholder="دوّر في البيان والأسماء والمبالغ…" value={q} onInput={(e) => setQ(e.target.value)} style={{ flex: '2 1 260px' }} />
             <Combo value={f.cc} onChange={set('cc')} options={lists.entities} placeholder="مركز التكلفة" allowEmpty />
-            <Combo value={f.h} onChange={set('h')} options={lists.holders} placeholder="صاحب العهدة" allowEmpty />
+            <Combo value={f.h} onChange={set('h')} options={lists.holders.filter((x) => !x.off || x.id === f.h)} placeholder="صاحب العهدة" allowEmpty />
           </div>
           <div class="row">
             <Combo value={f.dir} onChange={set('dir')} options={lists.dirs} placeholder="التوجيه" allowEmpty />
