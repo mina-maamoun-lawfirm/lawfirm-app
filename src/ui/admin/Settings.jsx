@@ -462,7 +462,7 @@ function Data() {
 
       <section class="card">
         <h3><Icon name="info" />عن البرنامج</h3>
-        <div class="row"><span class="fixed">الإصدار {appVersion}</span>{updater && <button class="btn sm fixed" onClick={() => updater.check()}>دوّر على تحديث</button>}{upd && <span class="fixed mute">{upd}</span>}{upd === 'جاهز للتثبيت' && <button class="btn sm pri fixed" onClick={() => updater.install()}>ثبّت وأعد التشغيل</button>}</div>
+        <div class="row"><span class="fixed">الإصدار {appVersion}</span>{updater && <button class="btn sm fixed" onClick={() => updater.check()}>Update</button>}{upd && <span class="fixed mute">{upd}</span>}{upd === 'جاهز للتثبيت' && <button class="btn sm pri fixed" onClick={() => updater.install()}>ثبّت وأعد التشغيل</button>}</div>
       </section>
     </>
   );

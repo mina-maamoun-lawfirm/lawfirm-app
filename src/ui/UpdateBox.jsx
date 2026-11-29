@@ -18,14 +18,14 @@ export function UpdateBox() {
     setStatus('بيدوّر على تحديث…');
     const u = await checkAndroidUpdate(REPO);
     setBusy(false);
-    if (u) { setApk(u); setStatus(`فيه نسخة جديدة ${u.version}`); } else setStatus('عندك آخر نسخة (أو مفيش نت)');
+    if (u) { setApk(u); setStatus(`فيه نسخة جديدة ${u.version}`); } else setStatus('Updated (أو مفيش نت)');
   };
   return (
     <div class="card form">
       <h3><Icon name="refresh-cw" />التحديث</h3>
       <div class="mute" style={{ fontSize: 13 }}>النسخة اللي عندك: {appVersion}</div>
       <div class="row">
-        <button class="btn fixed" onClick={check} disabled={busy}><Icon name="refresh-cw" />{busy ? 'لحظة…' : 'دوّر على تحديث'}</button>
+        <button class="btn fixed" onClick={check} disabled={busy}><Icon name="refresh-cw" />{busy ? 'لحظة…' : 'Update'}</button>
         {apk && <button class="btn pri fixed" onClick={() => openExternal(apk.url)}><Icon name="download" />نزّل النسخة {apk.version}</button>}
         {isElectron && status === 'جاهز للتثبيت' && <button class="btn pri fixed" onClick={() => updater.install()}>ثبّت وأعد التشغيل</button>}
       </div>

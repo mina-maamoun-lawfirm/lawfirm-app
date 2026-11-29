@@ -124,7 +124,7 @@ function setupUpdater() {
   const send = (s) => win && win.webContents.send('updateStatus', s);
   autoUpdater.autoDownload = true;
   autoUpdater.on('checking-for-update', () => send('بيدوّر على تحديث…'));
-  autoUpdater.on('update-not-available', () => send('عندك آخر نسخة'));
+  autoUpdater.on('update-not-available', () => send('Updated'));
   autoUpdater.on('download-progress', (p) => send(`بينزّل التحديث ${Math.round(p.percent)}٪`));
   autoUpdater.on('update-downloaded', () => { updateReady = true; send('جاهز للتثبيت'); });
   autoUpdater.on('error', () => send('مش قادر يوصل لسيرفر التحديثات، اتأكد من النت'));
