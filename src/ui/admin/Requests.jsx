@@ -31,12 +31,12 @@ export function Requests() {
     if (!dir) return toast('مش لاقي توجيه مناسب للبند ده، عدّل الطلب');
     const row = { id: newId(), d: x.d, dir, ana: x.ana, cc: x.cc, st: x.st, h: x.h, o: +x.amt };
     const top = travelTopUp(row, lists, settings.travel);
-    return run(() => db.approveRequest(r, row, user.uid, 'approved', top ? [{ ...top, id: newId() }] : []), top ? `اتعتمد، واتعمل استكمال انتقال ${money(top.o)}` : 'اتعتمد واترحّل للحركات');
+    return run(() => db.approveRequest(r, row, user.uid, 'approved', top ? [{ ...top, id: newId() }] : []), top ? `تم اعتماده، واتعمل استكمال انتقال ${money(top.o)}` : 'تم اعتماده وترحيله للحركات');
   };
   const approveAll = async () => {
     const ok = pend.filter((r) => r.type === 'exp' && !dupOf(r).exact.length), held = pend.filter((r) => r.type === 'exp').length - ok.length;
     for (const r of ok) await approve(r);
-    if (held) toast(`فيه ${toArDigits(held)} طلب عليهم «تكرار محتمل» ما اتعتمدوش، راجعهم بنفسك`);
+    if (held) toast(`فيه ${toArDigits(held)} طلب عليهم «تكرار محتمل» لم يتم اعتمادها، راجعها بنفسك`);
   };
 
   return (
@@ -80,7 +80,7 @@ export function Requests() {
                   </div>
                 ) : (
                   <div class="row" style={{ justifyContent: 'flex-start' }}>
-                    {r.status === 'rejected' ? <span class="tag red fixed">اترفض: {r.reason}</span> : <span class="tag green fixed">{r.type === 'cust' ? 'اتصرفت' : 'اتعتمد'}</span>}
+                    {r.status === 'rejected' ? <span class="tag red fixed">اترفض: {r.reason}</span> : <span class="tag green fixed">{r.type === 'cust' ? 'اتصرفت' : 'تم اعتماده'}</span>}
                     <span class="mute fixed" style={{ fontSize: 13 }}>{r.doneAt ? timeAgo(r.doneAt) : ''}</span>
                   </div>
                 )}

@@ -10,7 +10,7 @@ import { CheckInCard } from './Attendance.jsx';
 const DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
 export function greeting() { const hr = new Date().getHours(); return hr < 12 ? 'صباح الخير' : hr < 18 ? 'مساء النور' : 'مساء الخير'; }
 export function dateLine() { const d = new Date(); return `${DAYS[d.getDay()]} ${d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' })}`; }
-export const STATUS = { pending: ['مستني', 'hourglass', '#854f0b', '#faeeda'], approved: ['اتعتمد', 'check', '#0f6e56', '#e1f5ee'], paid: ['اتصرف', 'check', '#0f6e56', '#e1f5ee'], rejected: ['اترفض', 'x', '#a32d2d', '#fcebeb'] };
+export const STATUS = { pending: ['مستني', 'hourglass', '#854f0b', '#faeeda'], approved: ['تم اعتماده', 'check', '#0f6e56', '#e1f5ee'], paid: ['اتصرف', 'check', '#0f6e56', '#e1f5ee'], rejected: ['اترفض', 'x', '#a32d2d', '#fcebeb'] };
 
 export function useLawyerStats({ rows, reqs, leaves }) {
   const { me } = useApp();
@@ -44,7 +44,7 @@ export function StatPills({ s, go }) {
   return (
     <div class="pills">
       <button class="pill am" onClick={() => go('reqs', 'pending')}>{toArDigits(s.pend.length)} مستني</button>
-      <button class="pill gr" onClick={() => go('reqs', 'approved')}>{toArDigits(s.appr)} اتعتمد الشهر ده</button>
+      <button class="pill gr" onClick={() => go('reqs', 'approved')}>{toArDigits(s.appr)} تم اعتمادهم الشهر ده</button>
       {s.rej > 0 && <button class="pill rd" onClick={() => go('reqs', 'rejected')}>{toArDigits(s.rej)} مرفوض</button>}
       {s.leaveLeft != null && <button class="pill" style={{ background: 'var(--card)', border: '1px solid var(--line)' }} onClick={() => go('me')}>إجازاتك {toArDigits(s.leaveLeft)} يوم</button>}
     </div>

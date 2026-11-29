@@ -37,7 +37,7 @@ export function LawyerApp() {
       const was = prev.current[r.id];
       if (was === 'pending' && r.status !== 'pending') {
         const what = r.type === 'cust' ? 'طلب العهدة' : `مصروف ${money(r.amt)}`;
-        notify(r.status === 'rejected' ? 'اترفض طلب' : r.status === 'paid' ? 'اتصرفتلك عهدة' : 'اتعتمد مصروف', r.status === 'rejected' ? `${what}: ${r.reason}` : what);
+        notify(r.status === 'rejected' ? 'اترفض طلب' : r.status === 'paid' ? 'اتصرفتلك عهدة' : 'تم اعتماد مصروف', r.status === 'rejected' ? `${what}: ${r.reason}` : what);
       }
     }
     prev.current = st;
@@ -207,9 +207,9 @@ function MyRequests({ reqs, onEdit, initial = 'all' }) {
   const { db, idx } = useApp();
   const [f, setF] = useState(initial);
   const list = reqs.filter((r) => f === 'all' || r.status === f || (f === 'approved' && r.status === 'paid')).sort((a, b) => (b.upd || b.ts) - (a.upd || a.ts)).slice(0, 100);
-  const label = { pending: ['قيد المراجعة', 'amber'], approved: ['اتعتمد', 'green'], paid: ['اتصرفت', 'green'], rejected: ['اترفض', 'red'] };
+  const label = { pending: ['قيد المراجعة', 'amber'], approved: ['تم اعتماده', 'green'], paid: ['اتصرفت', 'green'], rejected: ['اترفض', 'red'] };
   return (<>
-    <div class="seg" style={{ justifySelf: 'start' }}>{[['all', 'الكل'], ['pending', 'قيد المراجعة'], ['approved', 'اتعتمدت'], ['rejected', 'اترفضت']].map(([k, l]) => <button key={k} aria-pressed={f === k} onClick={() => setF(k)}>{l}</button>)}</div>
+    <div class="seg" style={{ justifySelf: 'start' }}>{[['all', 'الكل'], ['pending', 'قيد المراجعة'], ['approved', 'تم اعتمادها'], ['rejected', 'اترفضت']].map(([k, l]) => <button key={k} aria-pressed={f === k} onClick={() => setF(k)}>{l}</button>)}</div>
     {!list.length && <Empty>مفيش طلبات</Empty>}
     {list.map((r) => { const ana = idx.ana[r.ana]; const [l, c] = label[r.status] || ['', '']; return (
       <div class="card" key={r.id} style={{ display: 'grid', gap: 6 }}>
