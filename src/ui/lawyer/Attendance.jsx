@@ -15,17 +15,31 @@ export const PLACES = { office: 'المكتب', court: 'محكمة', mission: '�
 const hhmm = (ms) => (ms ? new Date(ms).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' }) : '');
 const ERR = { denied: 'لازم تسمح للبرنامج يعرف موقعك علشان تسجل الحضور (من إعدادات الموبايل ← التطبيقات ← البرنامج ← الأذونات ← الموقع).', off: 'افتح الموقع (GPS) من الموبايل وجرّب تاني.', timeout: 'الموبايل ماعرفش يحدد موقعك، اطلع مكان مفتوح شوية وجرّب تاني.', other: 'حصلت مشكلة في تحديد الموقع، جرّب تاني.' };
 
-/** "I started my day" card shown on the lawyer's main tab. */
-export function CheckInCard({ checks }) {
-  const { db, me, user } = useApp();
+/** Today's attendance situation for the signed-in lawyer. */
+export function useDayStatus(checks, leaves) {
+  const { me, settings } = useApp();
   const t = today();
   const mine = checks.find((c) => c.d === t);
+  const work = (me.workDays || DEFAULT_WORKDAYS).includes(weekday(t));
+  const onLeave = leaves.some((l) => l.status === 'approved' && l.from <= t && t <= (l.to || l.from));
+  const by = settings?.attendance?.by || '10:00';
+  const now = new Date(), [hh, mm] = by.split(':').map(Number);
+  const late = now.getHours() * 60 + now.getMinutes() > hh * 60 + (mm || 0);
+  const need = !mine && work && !onLeave;
+  return { mine, work, onLeave, need, late: need && late, by };
+}
+
+/** "Start your day": big button + warning until the lawyer checks in. */
+export function CheckInCard({ checks, leaves = [], compact }) {
+  const { db, me, user } = useApp();
+  const t = today();
+  const s = useDayStatus(checks, leaves);
+  const [open, setOpen] = useState(false);
   const [place, setPlace] = useState('office'), [where, setWhere] = useState(''), [busy, setBusy] = useState(false);
-  if (mine) return (
-    <div class="card row" style={{ justifyContent: 'space-between', borderInlineStart: '4px solid #059669' }}>
-      <span><Icon name="circle-check" color="#059669" /> سجلت حضورك النهارده الساعة <b>{hhmm(mine.at)}</b> — {PLACES[mine.place]}{mine.where ? ` (${mine.where})` : ''}</span>
-    </div>
+  if (s.mine) return (
+    <div class="ci ci-ok"><Icon name="circle-check" /><div><b>حاضر من {hhmm(s.mine.at)}</b><small>{PLACES[s.mine.place]}{s.mine.where ? ` — ${s.mine.where}` : ''}</small></div></div>
   );
+  if (s.onLeave) return <div class="ci ci-off"><Icon name="tree-palm" /><div><b>إنت في إجازة النهارده</b><small>إجازة سعيدة</small></div></div>;
   const go = async () => {
     if (place !== 'office' && !where.trim()) return toast(place === 'court' ? 'اكتب اسم المحكمة' : 'اكتب المأمورية فين');
     setBusy(true);
@@ -33,16 +47,24 @@ export function CheckInCard({ checks }) {
     if (pos.error && pos.error !== 'pc') { setBusy(false); return toast(ERR[pos.error] || ERR.other); }
     const v = { uid: user.uid, h: me.h, d: t, place, where: where.trim(), dev: isElectron || pos.error === 'pc' ? 'pc' : 'phone' };
     if (!pos.error) Object.assign(v, { lat: pos.lat, lng: pos.lng, acc: pos.acc });
-    await run(() => db.checkIn(v), 'اتسجل حضورك');
+    await run(() => db.checkIn(v), 'اتسجل حضورك، يوم موفق');
     setBusy(false);
   };
+  const cls = s.late ? 'ci ci-late' : s.work ? 'ci ci-due' : 'ci ci-off';
   return (
-    <div class="card form">
-      <h3><Icon name="sun" />ابدأ يومك</h3>
-      <div class="seg">{Object.entries(PLACES).map(([k, l]) => <button type="button" key={k} aria-pressed={place === k} onClick={() => setPlace(k)}>{l}</button>)}</div>
-      {place !== 'office' && <input value={where} onInput={(e) => setWhere(e.target.value)} placeholder={place === 'court' ? 'اسم المحكمة' : 'المأمورية فين؟'} />}
-      <button class="btn pri" disabled={busy} onClick={go} style={{ minHeight: 46 }}><Icon name="map-pin" />{busy ? 'بيحدد موقعك…' : 'بدأت يومي'}</button>
-      <small class="mute">الموبايل بياخد موقعك مرة واحدة بس وانت بتدوس، مش طول اليوم.</small>
+    <div class={cls} style={{ display: 'grid', gap: 10 }}>
+      <div class="row" style={{ gap: 10, flexWrap: 'nowrap' }}>
+        <Icon name={s.late ? 'alarm-clock' : 'sun'} />
+        <div style={{ flex: 1 }}><b>{s.late ? 'لسه ماسجلتش حضورك النهارده!' : s.work ? 'صباح الخير — ابدأ يومك' : 'النهارده مش يوم شغل'}</b>
+          <small>{s.late ? `آخر ميعاد كان ${toArDigits(s.by)}، سجّل دلوقتي علشان اليوم مايتحسبش غياب` : s.work ? `سجّل حضورك قبل الساعة ${toArDigits(s.by)}` : 'لو نازل شغل، سجّل حضورك عادي'}</small></div>
+        {!open && <button class="btn ci-btn fixed" onClick={() => setOpen(true)}><Icon name="map-pin" />ابدأ يومك</button>}
+      </div>
+      {open && <>
+        <div class="seg">{Object.entries(PLACES).map(([k, l]) => <button type="button" key={k} aria-pressed={place === k} onClick={() => setPlace(k)}>{l}</button>)}</div>
+        {place !== 'office' && <input value={where} onInput={(e) => setWhere(e.target.value)} placeholder={place === 'court' ? 'اسم المحكمة' : 'المأمورية فين؟'} />}
+        <button class="btn ci-btn" disabled={busy} onClick={go} style={{ minHeight: 48, fontSize: 16 }}><Icon name="map-pin" />{busy ? 'بيحدد موقعك…' : 'بدأت يومي'}</button>
+        {!compact && <small style={{ opacity: .85 }}>الموبايل بياخد موقعك مرة واحدة بس وانت بتدوس، مش طول اليوم.</small>}
+      </>}
     </div>
   );
 }

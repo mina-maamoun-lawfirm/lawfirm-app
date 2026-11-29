@@ -7,10 +7,11 @@ import { statement } from '../../core/calc.js';
 import { frequentCombos, findDuplicates } from '../../core/habits.js';
 import { Shortcuts, DupBox, usePins } from '../Shortcuts.jsx';
 import { newId } from '../../data/db.js';
-import { notify, checkAndroidUpdate, openExternal, appVersion } from '../platform.js';
+import { notify, checkAndroidUpdate, openExternal, appVersion, isElectron } from '../platform.js';
 import { APP_NAME } from '../Login.jsx';
 import { UpdateBox } from '../UpdateBox.jsx';
-import { CheckInCard, MyAttendance } from './Attendance.jsx';
+import { CheckInCard, MyAttendance, useDayStatus } from './Attendance.jsx';
+import { LawyerHome, BalanceRing, StatPills, QuickAdd, Recent, useLawyerStats, greeting, dateLine } from './LawyerHome.jsx';
 
 export function LawyerApp() {
   const app = useApp();
@@ -18,7 +19,7 @@ export function LawyerApp() {
   const [rows, setRows] = useState(null);
   const [reqs, setReqs] = useState([]);
   const [checks, setChecks] = useState([]), [fixes, setFixes] = useState([]), [leaves, setLeaves] = useState([]), [slips, setSlips] = useState([]);
-  const [tab, setTab] = useLocal('lawTab', 'new');
+  const [tab, setTab] = useState('home');
   const [edit, setEdit] = useState(null);
   const [upd, setUpd] = useState(null);
   const prev = useRef(null);
@@ -47,37 +48,109 @@ export function LawyerApp() {
     prevL.current = Object.fromEntries(leaves.map((l) => [l.id, l.status]));
   }, [leaves]);
 
+  const [preset, setPreset] = useState(null);
+  const [reqFilter, setReqFilter] = useState('all');
+  const [desk, setDesk] = useState(() => isElectron || matchMedia('(min-width: 1000px)').matches);
+  useEffect(() => { const m = matchMedia('(min-width: 1000px)'); const f = () => setDesk(isElectron || m.matches); m.addEventListener?.('change', f); return () => m.removeEventListener?.('change', f); }, []);
+  const [, tick] = useState(0);
+  useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 60000); return () => clearInterval(t); }, []);
+  const day = useDayStatus(checks, leaves);
+  // once a day: system notification when the deadline passes without a check-in
+  useEffect(() => {
+    if (!day.late) return;
+    const k = 'lf.lateNotified.' + today();
+    if (localStorage.getItem(k)) return;
+    notify('لسه ماسجلتش حضورك النهارده', `آخر ميعاد ${day.by} — افتح البرنامج ودوس «ابدأ يومك»`);
+    try { localStorage.setItem(k, '1'); } catch { /* ignore */ }
+  }, [day.late]);
+
   const bal = useMemo(() => (rows ? rows.reduce((a, r) => a + (+r.i || 0) - (+r.o || 0), 0) : 0), [rows]);
-  const pending = reqs.filter((r) => r.status === 'pending');
-  const pendOut = pending.filter((r) => r.type === 'exp').reduce((a, r) => a + (+r.amt || 0), 0);
   const rejected = reqs.filter((r) => r.status === 'rejected');
   const logo = app.login?.brand?.logo;
-  const TABS = [['new', 'مصروف جديد', 'circle-plus'], ['reqs', 'طلباتي', 'inbox', rejected.length], ['stmt', 'كشف حسابي', 'file-text'], ['more', 'المزيد', 'menu']];
+  const go = (t, f) => { if (t === 'reqs') setReqFilter(f || 'all'); setTab(t); try { document.querySelector('.main')?.scrollTo(0, 0); scrollTo(0, 0); } catch { /* ignore */ } };
+  const quick = (c) => { setPreset({ ...c, k: Date.now() }); if (!(desk && (tab === 'home' || !tab))) go('new'); };
+  const lateBar = day.late && tab !== 'home' && <button class="alert red" style={{ width: '100%', border: 0, cursor: 'pointer', textAlign: 'start' }} onClick={() => go('home')}><Icon name="alarm-clock" />لسه ماسجلتش حضورك النهارده — دوس هنا وابدأ يومك</button>;
+  const newForm = <NewExpense reqs={reqs} rows={rows} preset={preset} noShortcuts={desk && tab === 'home'} />;
+  const pages = {
+    home: null,
+    new: newForm,
+    reqs: <MyRequests key={reqFilter} initial={reqFilter} reqs={reqs} onEdit={setEdit} />,
+    stmt: <MyStatement rows={rows} />,
+    cust: <CustodyForm bal={bal} />,
+    att: <MyAttendance checks={checks} fixes={fixes} leaves={leaves} slips={slips} />,
+    acct: <Account />,
+    me: <><MyAttendance checks={checks} fixes={fixes} leaves={leaves} slips={slips} /><CustodyForm bal={bal} /><Account /></>,
+  };
+  const editModal = edit && <Modal title="تعديل الطلب" onClose={() => setEdit(null)}><NewExpense req={edit} reqs={reqs} rows={rows} onDone={() => setEdit(null)} /></Modal>;
+  const updBar = upd && <div class="alert amber"><Icon name="download" />فيه نسخة جديدة ({upd.version}). <button class="lnk" onClick={() => openExternal(upd.url)}>نزّلها</button></div>;
+
+  if (desk) {
+    const NAV = [['home', 'الرئيسية', 'house'], ['new', 'مصروف جديد', 'circle-plus'], ['reqs', 'طلباتي', 'inbox', rejected.length], ['stmt', 'كشف حسابي', 'file-text'], ['cust', 'طلب عهدة', 'wallet'], ['att', 'حضوري وإجازاتي', 'calendar-days', day.need ? 1 : 0], ['acct', 'حسابي', 'user-round']];
+    const cur = NAV.some((x) => x[0] === tab) ? tab : 'home';
+    return (
+      <div class="shell law-desk">
+        <aside class="side">
+          <div class="brand">{logo ? <img src={logo} alt="" /> : <span class="logo">م</span>}<b>{APP_NAME}</b></div>
+          <nav class="nav">{NAV.map(([k, l, ic, b]) => <button key={k} aria-current={cur === k} onClick={() => go(k)}><Icon name={ic} />{l}{b ? <span class="badge">{k === 'att' ? '!' : toArDigits(b)}</span> : null}</button>)}</nav>
+          <div class="foot"><span>{me.name}</span><button onClick={() => auth.signOut()}>خروج</button></div>
+        </aside>
+        <main class="main">
+          <div class="topbar"><h1>{cur === 'home' ? `${greeting()}، ${(me.name || '').split(' ')[0]}` : NAV.find((x) => x[0] === cur)[1]}</h1><div class="sp" /><span class="mute">{dateLine()}</span><span class="tag" style={{ fontSize: 14 }}>عهدتك <b class="num">{rows ? money(bal) : '…'}</b></span></div>
+          <div class="page page-in" key={cur}>
+            {updBar}{lateBar}
+            {cur === 'home' ? <DeskHome rows={rows} reqs={reqs} checks={checks} leaves={leaves} go={go} newForm={newForm} onQuick={quick} /> : pages[cur]}
+          </div>
+        </main>
+        {editModal}
+      </div>
+    );
+  }
+  const TABS = [['home', 'الرئيسية', 'house'], ['reqs', 'طلباتي', 'inbox', rejected.length], ['new', '', 'plus'], ['stmt', 'كشفي', 'file-text'], ['me', 'أنا', 'user-round', day.need ? '!' : 0]];
+  const cur = TABS.some((x) => x[0] === tab) ? tab : 'home';
   return (
     <div class="mob">
-      <header>
-        <div class="row" style={{ justifyContent: 'space-between' }}>
-          <span class="fixed row" style={{ gap: 8 }}>{logo && <img src={logo} style={{ width: 32, height: 32, objectFit: 'contain' }} />}<b style={{ fontSize: 13, letterSpacing: .4 }}>{APP_NAME}</b></span>
-          <span class="fixed" style={{ fontSize: 14 }}>{me.name}</span>
-        </div>
-        <div style={{ marginTop: 14, opacity: .85, fontSize: 14 }}>رصيد عهدتك</div>
-        <div class="bal num">{rows ? money(bal) : '…'}</div>
-        {pendOut > 0 && <div style={{ fontSize: 13, opacity: .9 }}>وبعد اعتماد اللي قيد المراجعة ({money(pendOut)}): {money(bal - pendOut)}</div>}
-      </header>
-      {upd && <div class="alert amber" style={{ margin: '12px 14px 0' }}><Icon name="download" />فيه نسخة جديدة ({upd.version}). <button class="lnk" onClick={() => openExternal(upd.url)}>نزّلها</button></div>}
-      <div class="body">
-        {tab === 'new' && <><CheckInCard checks={checks} /><NewExpense reqs={reqs} rows={rows} /></>}
-        {tab === 'reqs' && <MyRequests reqs={reqs} onEdit={setEdit} />}
-        {tab === 'stmt' && <MyStatement rows={rows} />}
-        {tab === 'more' && <><MyAttendance checks={checks} fixes={fixes} leaves={leaves} slips={slips} /><More bal={bal} /></>}
-      </div>
-      <nav class="tabbar"><div>{TABS.map(([k, l, ic, b]) => <button key={k} aria-current={tab === k} onClick={() => setTab(k)}><Icon name={ic} />{l}{b ? <span class="badge">{toArDigits(b)}</span> : null}</button>)}</div></nav>
-      {edit && <Modal title="تعديل الطلب" onClose={() => setEdit(null)}><NewExpense req={edit} reqs={reqs} rows={rows} onDone={() => setEdit(null)} /></Modal>}
+      {cur === 'home' ? <LawyerHome rows={rows} reqs={reqs} checks={checks} leaves={leaves} go={go} onQuick={quick} /> : (
+        <header style={{ paddingBottom: 14 }}>
+          <div class="row" style={{ justifyContent: 'space-between' }}>
+            <b style={{ fontSize: 17 }}>{{ new: 'مصروف جديد', reqs: 'طلباتي', stmt: 'كشف حسابي', me: me.name }[cur]}</b>
+            <span class="fixed" style={{ fontSize: 13, opacity: .9 }}>عهدتك <b class="num">{rows ? money(bal) : '…'}</b></span>
+          </div>
+        </header>
+      )}
+      {cur !== 'home' && <div class="body page-in" key={cur}>{updBar}{lateBar}{pages[cur]}</div>}
+      {cur === 'home' && updBar && <div style={{ padding: '0 14px' }}>{updBar}</div>}
+      <nav class="tabbar"><div>{TABS.map(([k, l, ic, b]) => k === 'new'
+        ? <button key={k} class="plus" aria-label="مصروف جديد" aria-current={cur === k} onClick={() => go('new')}><span><Icon name="plus" /></span></button>
+        : <button key={k} aria-current={cur === k} onClick={() => go(k)}><Icon name={ic} />{l}{b ? <span class="badge">{typeof b === 'string' ? b : toArDigits(b)}</span> : null}</button>)}</div></nav>
+      {editModal}
     </div>
   );
 }
 
-function NewExpense({ req, onDone, reqs = [], rows = [] }) {
+function DeskHome({ rows, reqs, checks, leaves, go, newForm, onQuick }) {
+  const s = useLawyerStats({ rows, reqs, leaves });
+  return (<>
+    <div class="law-top">
+      <CheckInCard checks={checks} leaves={leaves} compact />
+      <div class="card" style={{ display: 'grid', placeItems: 'center' }}><BalanceRing s={s} loading={!rows} /></div>
+      <div class="card" style={{ display: 'grid', gap: 10, alignContent: 'center' }}>
+        <div class="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}><span class="mute">استلمت الشهر ده</span><b class="num inc">{money(s.got)}</b></div>
+        <div class="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}><span class="mute">صرفت الشهر ده</span><b class="num exp">{money(s.spent)}</b></div>
+        {s.pendOut > 0 && <div class="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}><span class="mute">قيد المراجعة</span><b class="num">{money(s.pendOut)}</b></div>}
+        <StatPills s={s} go={go} />
+      </div>
+    </div>
+    <div class="law-grid" style={{ marginTop: 14 }}>
+      {newForm}
+      <div style={{ display: 'grid', gap: 14 }}>
+        <div class="card"><QuickAdd reqs={reqs} onPick={onQuick} /></div>
+        <div class="card"><div class="row" style={{ justifyContent: 'space-between' }}><b>آخر الطلبات</b><button class="lnk" onClick={() => go('reqs')}>الكل</button></div><Recent reqs={reqs} go={go} n={8} /></div>
+      </div>
+    </div>
+  </>);
+}
+
+function NewExpense({ req, onDone, reqs = [], rows = [], preset, noShortcuts }) {
   const { db, me, user, lists, idx } = useApp();
   const [pins, togglePin] = usePins('lf.pins.' + user.uid);
   const [dup, setDup] = useState(null);
@@ -94,6 +167,7 @@ function NewExpense({ req, onDone, reqs = [], rows = [] }) {
   const combos = useMemo(() => (req ? [] : frequentCombos(mine, { pins, today: today() })), [mine, pins, req]);
   const last = useMemo(() => (req ? null : [...mine].sort((a, b) => (b.ts || 0) - (a.ts || 0))[0]), [mine, req]);
   const allowed = (a) => !cc || anas.some((x) => x.id === a);
+  useEffect(() => { if (preset && !req) { setAna(preset.ana); setSt(preset.st || ''); setAmt(preset.amt ? String(preset.amt) : ''); } }, [preset?.k]);
   const useCombo = (c) => { if (!allowed(c.ana)) return toast('البند ده مش متاح للحساب اللي اخترته'); setAna(c.ana); setSt(c.st); setAmt(String(c.amt)); setDup(null); };
   const useLast = () => { setCc(last.cc); setAna(last.ana); setSt(last.st || ''); setAmt(String(last.amt)); setD(today()); setDup(null); };
   const save = async (e, sure = false) => {
@@ -113,7 +187,7 @@ function NewExpense({ req, onDone, reqs = [], rows = [] }) {
     <form class="card form" onSubmit={save}>
       {!req && <h3><Icon name="receipt" />سجّل مصروف</h3>}
       {req?.status === 'rejected' && <div class="alert red">اترفض: {req.reason}</div>}
-      {!req && <Shortcuts combos={combos} idx={idx} allowed={allowed} onPick={useCombo} onPin={togglePin} last={last && { label: `${idx.ana[last.ana]?.name || ''} — ${idx.ent[last.cc]?.type === 'office' ? 'المكتب' : idx.ent[last.cc]?.name || ''} — ${money(last.amt)}`, go: useLast }} />}
+      {!req && !noShortcuts && <Shortcuts combos={combos} idx={idx} allowed={allowed} onPick={useCombo} onPin={togglePin} last={last && { label: `${idx.ana[last.ana]?.name || ''} — ${idx.ent[last.cc]?.type === 'office' ? 'المكتب' : idx.ent[last.cc]?.name || ''} — ${money(last.amt)}`, go: useLast }} />}
       <Field label="على حساب"><Combo value={cc} onChange={setCc} options={ccs} placeholder="اكتب اسم الموكل أو اختار مصاريف المكتب" /></Field>
       <Field label="نوع المصروف">
         {cc ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(118px, 1fr))', gap: 8 }}>
@@ -129,13 +203,13 @@ function NewExpense({ req, onDone, reqs = [], rows = [] }) {
   );
 }
 
-function MyRequests({ reqs, onEdit }) {
+function MyRequests({ reqs, onEdit, initial = 'all' }) {
   const { db, idx } = useApp();
-  const [f, setF] = useState('all');
-  const list = reqs.filter((r) => f === 'all' || r.status === f).sort((a, b) => (b.upd || b.ts) - (a.upd || a.ts)).slice(0, 100);
+  const [f, setF] = useState(initial);
+  const list = reqs.filter((r) => f === 'all' || r.status === f || (f === 'approved' && r.status === 'paid')).sort((a, b) => (b.upd || b.ts) - (a.upd || a.ts)).slice(0, 100);
   const label = { pending: ['قيد المراجعة', 'amber'], approved: ['اتعتمد', 'green'], paid: ['اتصرفت', 'green'], rejected: ['اترفض', 'red'] };
   return (<>
-    <div class="seg" style={{ justifySelf: 'start' }}>{[['all', 'الكل'], ['pending', 'قيد المراجعة'], ['rejected', 'اترفضت']].map(([k, l]) => <button key={k} aria-pressed={f === k} onClick={() => setF(k)}>{l}</button>)}</div>
+    <div class="seg" style={{ justifySelf: 'start' }}>{[['all', 'الكل'], ['pending', 'قيد المراجعة'], ['approved', 'اتعتمدت'], ['rejected', 'اترفضت']].map(([k, l]) => <button key={k} aria-pressed={f === k} onClick={() => setF(k)}>{l}</button>)}</div>
     {!list.length && <Empty>مفيش طلبات</Empty>}
     {list.map((r) => { const ana = idx.ana[r.ana]; const [l, c] = label[r.status] || ['', '']; return (
       <div class="card" key={r.id} style={{ display: 'grid', gap: 6 }}>
@@ -176,20 +250,15 @@ function MyStatement({ rows }) {
   </>);
 }
 
-function More({ bal }) {
-  const { db, me, user, auth } = useApp();
+function CustodyForm({ bal }) {
+  const { db, me, user } = useApp();
   const [amt, setAmt] = useState('');
   const [note, setNote] = useState('');
-  const [old, setOld] = useState(''), [n1, setN1] = useState(''), [n2, setN2] = useState('');
   const askCustody = async (e) => {
     e.preventDefault(); const v = parseAmount(amt); if (!(v > 0)) return toast('اكتب المبلغ');
     if (await run(() => db.saveRequest(newId(), { uid: user.uid, h: me.h, type: 'cust', d: today(), st: note.trim(), amt: v, status: 'pending' }), 'اتبعت طلب العهدة')) { setAmt(''); setNote(''); }
   };
-  const change = async (e) => {
-    e.preventDefault(); if (!/^\d{6,}$/.test(n1)) return toast('الكود الجديد لازم يكون 6 أرقام على الأقل'); if (n1 !== n2) return toast('الكودين مش زي بعض');
-    if (await run(() => auth.changePassword(old, n1), 'اتغيّر الكود')) { setOld(''); setN1(''); setN2(''); }
-  };
-  return (<>
+  return (
     <form class="card form" onSubmit={askCustody}>
       <h3><Icon name="wallet" />طلب عهدة</h3>
       <div class="mute" style={{ fontSize: 13 }}>رصيدك دلوقتي {money(bal)}</div>
@@ -197,6 +266,17 @@ function More({ bal }) {
       <Field label="ملاحظة (اختياري)"><input value={note} onInput={(e) => setNote(e.target.value)} placeholder="مثلًا: رسوم دعوى بكرة" /></Field>
       <button class="btn pri">ابعت الطلب</button>
     </form>
+  );
+}
+
+function Account() {
+  const { auth } = useApp();
+  const [old, setOld] = useState(''), [n1, setN1] = useState(''), [n2, setN2] = useState('');
+  const change = async (e) => {
+    e.preventDefault(); if (!/^\d{6,}$/.test(n1)) return toast('الكود الجديد لازم يكون 6 أرقام على الأقل'); if (n1 !== n2) return toast('الكودين مش زي بعض');
+    if (await run(() => auth.changePassword(old, n1), 'اتغيّر الكود')) { setOld(''); setN1(''); setN2(''); }
+  };
+  return (<>
     <form class="card form" onSubmit={change}>
       <h3><Icon name="key" />غيّر الكود السري</h3>
       <Field label="الكود الحالي"><input type="password" inputmode="numeric" value={old} onInput={(e) => setOld(e.target.value)} /></Field>

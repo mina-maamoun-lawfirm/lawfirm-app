@@ -310,6 +310,7 @@ function Employees({ staff }) {
         <tr key={x.id} class="click" onClick={() => setOpen(x)}><td><span class="dot" style={{ background: x.color, marginInlineEnd: 6 }} />{x.name}</td><td>{s.on ? <span class="tag green">أيوه</span> : <span class="tag">لأ</span>}</td>
           <td class="n">{s.on ? <Money v={s.salary} /> : ''}</td><td class="n">{s.on ? <Money v={s.allowance} /> : ''}</td><td>{s.on ? toArDigits(s.leaveDays || 0) + ' يوم' : ''}</td><td>{s.on ? (s.workDays || DEFAULT_WORKDAYS).map((d) => DAY_NAMES[d]).join('، ') : ''}</td><td><button class="btn sm">تعديل</button></td></tr>); })}</tbody>
     </table></div>
+    <AttendanceDeadline />
     <section class="card form">
       <h3><Icon name="landmark" />المرتبات بتتسجل في الحسابات على</h3>
       <div class="f2">
@@ -371,4 +372,16 @@ function Places() {
     <button class="btn pri" onClick={() => run(() => db.saveSettings({ places: list }), 'اتحفظت الأماكن')}>حفظ الأماكن</button>
     <div class="mute" style={{ fontSize: 13 }}>لما المحامي يسجل حضور، لو كان جوه دايرة أي مكان هنا، اسم المكان بيظهر جنب حضوره. لو برّا، اليوم بيتعلّم بخط أحمر متقطع وتقدر تفتح موقعه على الخريطة.</div>
   </>);
+}
+
+function AttendanceDeadline() {
+  const { db, settings } = useAdmin();
+  const [by, setBy] = useState(settings.attendance?.by || '10:00');
+  return (
+    <section class="card form">
+      <h3><Icon name="alarm-clock" />آخر ميعاد لتسجيل الحضور</h3>
+      <div class="row" style={{ gap: 8, justifyContent: 'flex-start' }}><input type="time" value={by} onInput={(e) => setBy(e.target.value)} style={{ width: 140 }} /><button class="btn" onClick={() => run(() => db.saveSettings({ attendance: { ...(settings.attendance || {}), by } }), 'اتحفظ')}>حفظ</button></div>
+      <small class="mute">قبل الميعاد ده المحامي بيشوف «ابدأ يومك» باللون الأصفر، وبعده بيتحول لتحذير أحمر ويجيله إشعار على الموبايل أو الكمبيوتر لو لسه ماسجلش.</small>
+    </section>
+  );
 }
