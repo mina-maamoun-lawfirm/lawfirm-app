@@ -134,7 +134,7 @@ function Office() {
       </section>
       <section class="card form">
         <h3><Icon name="lock" />القفل التلقائي</h3>
-        <Field label="اقفل البرنامج بعد كام دقيقة من غير استخدام" hint="بيطلب الرقم السري اللي كل واحد اختاره على جهازه (المدير والمحامين). اكتب 0 علشان تلغي القفل."><input value={lockMin} onInput={(e) => setLockMin(e.target.value)} inputmode="numeric" style={{ maxWidth: 160 }} /></Field>
+        <Field label="اقفل البرنامج بعد كام دقيقة من غير استخدام" hint="بيطلب نفس باسورد الدخول (المحامي: الكود بتاعه) أو البصمة. اكتب 0 علشان تلغي القفل."><input value={lockMin} onInput={(e) => setLockMin(e.target.value)} inputmode="numeric" style={{ maxWidth: 160 }} /></Field>
       </section>
       <div><button class="btn pri" onClick={save}>حفظ الإعدادات</button></div>
     </>
