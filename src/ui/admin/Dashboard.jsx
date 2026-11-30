@@ -42,23 +42,31 @@ export function Dashboard() {
   return (
     <>
       <div class="page" style={{ paddingTop: 22 }}>
-        <div class="dh">
-          <div><div class="k">{new Date().toLocaleDateString('ar-EG', { weekday: 'long' })} · {fmtDate(today())}</div>
+        <div class="hero">
+          <svg class="hero-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><path d="M12 3v18M5 7h14M7 7l-3 7a3 3 0 0 0 6 0zM17 7l-3 7a3 3 0 0 0 6 0z" /></svg>
+          <div class="hero-t">
+            <div class="k">{new Date().toLocaleDateString('ar-EG', { weekday: 'long' })} · {fmtDate(today())}</div>
             <h2>يومك يا {(A.me?.name || '').trim() ? 'أستاذ ' + A.me.name.trim().split(/\s+/)[0] : 'أستاذ'}</h2>
-            <p>{todaySess.length ? `${toArDigits(todaySess.length)} جلسة النهارده` : 'مفيش جلسات النهارده'}{pend.length ? ` · ${toArDigits(pend.length)} طلب مستنيين قرارك` : ''}{calc.feeAlerts.length ? ` · ${toArDigits(calc.feeAlerts.length)} قسط أتعاب قرّب` : ''}</p></div>
+            <div class="hchips">
+              {todaySess.length > 0 && <span class="hc c1"><Icon name="scale" size={17} /><b>{toArDigits(todaySess.length)}</b> جلسة النهارده</span>}
+              {pend.length > 0 && <span class="hc c2"><Icon name="inbox" size={17} /><b>{toArDigits(pend.length)}</b> طلب مستنيين قرارك</span>}
+              {calc.feeAlerts.length > 0 && <span class="hc c3"><Icon name="hand-coins" size={17} /><b>{toArDigits(calc.feeAlerts.length)}</b> قسط أتعاب قرّب</span>}
+              {!todaySess.length && !pend.length && !calc.feeAlerts.length && <span class="hc c3"><Icon name="circle-check" size={17} />يوم هادي، كله تمام</span>}
+            </div>
+          </div>
           <div class="qa">
-            {can('cases') && <button class="btn pri" onClick={() => setPage('cases')}><Icon name="scale" />القضايا والجلسات</button>}
-            {can('ledger_view') && <button class="btn" onClick={() => setPage('ledger')}><Icon name="plus" />مصروف</button>}
-            {(can('cases') || can('clients')) && <button class="btn" onClick={() => setPage('poas')}><Icon name="stamp" />التوكيلات</button>}
-            {can('cases') && <button class="btn" onClick={() => setPage('archive')}><Icon name="archive" />الحفظ</button>}
+            {can('cases') && <button class="btn gold" onClick={() => setPage('cases')}><Icon name="scale" />القضايا والجلسات</button>}
+            {can('ledger_view') && <button class="btn glass" onClick={() => setPage('ledger')}><Icon name="plus" />مصروف</button>}
+            {(can('cases') || can('clients')) && <button class="btn glass" onClick={() => setPage('poas')}><Icon name="stamp" />التوكيلات</button>}
+            {can('cases') && <button class="btn glass" onClick={() => setPage('archive')}><Icon name="archive" />الحفظ</button>}
           </div>
         </div>
 
         <div class="band">
-          <div onClick={() => setPage('ledger')}><span>الخزنة</span><b class="num">{money(calc.b.treasury)}</b><small>{calc.check.ok ? 'فحص الخزنة: سليم' : 'فحص الخزنة: فيه فرق'}</small></div>
-          <div onClick={() => setPage('holders')}><span>العهد عند المحامين</span><b class="num">{money(custodyTotal)}</b><small>{toArDigits(calc.holders.length)} محامي</small></div>
-          <div onClick={() => setPage('clients')}><span>مستحق على الموكلين</span><b class="num exp">{money(-negSum)}</b><small>{toArDigits(negClients.length)} موكل</small></div>
-          <div onClick={() => setPage('ledger')}><span>مصروفات {ymLabel(ym)}</span><b class="num">{money(m.spent)}</b><small>الشهر الحالي</small></div>
+          <div class="m1" onClick={() => setPage('ledger')}><i><Icon name="vault" size={20} /></i><span>الخزنة</span><b class="num">{money(calc.b.treasury)}</b><small>{calc.check.ok ? 'فحص الخزنة: سليم ✓' : 'فحص الخزنة: فيه فرق'}</small></div>
+          <div class="m2" onClick={() => setPage('holders')}><i><Icon name="hand-coins" size={20} /></i><span>العهد عند المحامين</span><b class="num">{money(custodyTotal)}</b><small>{toArDigits(calc.holders.length)} محامي</small></div>
+          <div class="m3" onClick={() => setPage('clients')}><i><Icon name="users" size={20} /></i><span>مستحق على الموكلين</span><b class="num">{money(-negSum)}</b><small>{toArDigits(negClients.length)} موكل</small></div>
+          <div class="m4" onClick={() => setPage('ledger')}><i><Icon name="trending-up" size={20} /></i><span>مصروفات {ymLabel(ym)}</span><b class="num">{money(m.spent)}</b><small>الشهر الحالي</small></div>
         </div>
 
         <div class="dgrid">
@@ -69,7 +77,7 @@ export function Dashboard() {
                 return <div key={x.id} class={'tl-r' + (done ? ' done' : now ? ' now' : '')}>
                   <div class="tl-t num">{toArDigits(i + 1)}</div><div class="tl-d"><i /><u /></div>
                   <div class="tl-c" onClick={() => setPage('cases')}><div><b>{caseTitle(c) || x.title}</b><small>{idx.ent[c?.cc || x.cc]?.name}{x.court ? ` · ${x.court}` : ''}{x.circuit ? ` · دائرة ${x.circuit}` : ''}</small></div>
-                    <small>{idx.hol[x.h]?.name?.split(' ')[0] || ''}</small>
+                    <span class="lav" style={{ background: idx.hol[x.h]?.color || 'var(--p)' }} title={idx.hol[x.h]?.name}>{(idx.hol[x.h]?.name || '؟').trim()[0]}</span>
                     <span class={'tag ' + (done ? 'green' : now ? 'amber' : 'red')}>{done ? 'اتسجل' : now ? 'سجّل القرار' : 'مستني القرار'}</span></div>
                 </div>; })}
             </div>}
@@ -78,7 +86,7 @@ export function Dashboard() {
             <div class="sec-h"><h3>قرارات تنتظرك</h3>{pend.length > 0 && <span class="tag red">{toArDigits(pend.length)}</span>}<button class="lnk" onClick={() => setPage('req')}>الكل ‹</button></div>
             {pend.length === 0 && <div class="empty">مفيش حاجة مستنياك</div>}
             {pend.slice(0, 5).map((r) => { const can1 = r.type === 'exp' && can('approve') && idx.ent[r.cc]; return <div class="ap" key={r.id}>
-              <span class="ico" style={{ background: '#e6eef8', color: '#1B3E63' }}><Icon name={r.type === 'cust' ? 'hand-coins' : 'wallet'} /></span>
+              <span class={'ico t-' + (r.type === 'cust' ? 'gold' : r.type === 'settle' ? 'lilac' : 'teal')}><Icon name={r.type === 'cust' ? 'hand-coins' : r.type === 'settle' ? 'rotate-ccw-clock' : 'wallet'} /></span>
               <div><b>{r.type === 'cust' ? 'طلب عهدة' : r.type === 'settle' ? 'طلب تسوية عهدة' : r.st || 'مصروف'}</b><small>{idx.hol[r.h]?.name || ''} · {fmtDate(r.d)}</small></div>
               <b class="num">{money(r.amt)}</b>
               <button class="ok-sq" aria-label={can1 ? 'اعتماد' : 'افتح الطلب'} title={can1 ? 'اعتماد' : 'افتح الطلب'} onClick={() => (can1 ? approveReq(A, r) : setPage('req'))}><Icon name={can1 ? 'check' : 'chevron-left'} /></button>
@@ -87,10 +95,10 @@ export function Dashboard() {
         </div>
 
         {(issuesN > 0 || calc.monthly > 0 || (calc.billAlerts || []).length > 0 || overOut > 0) && <div class="attn">
-          {issuesN > 0 && <div onClick={() => { try { sessionStorage.setItem('lf.clientMiss', 'active'); } catch { /* ignore */ } setPage('clients'); }}><Icon name="triangle-alert" size={22} /><span><b>{toArDigits(issuesN)} موكلين بياناتهم ناقصة</b><small>عندهم قضايا شغالة بدون تليفون أو توكيل</small></span></div>}
-          {overOut > 0 && <div onClick={() => setPage('archive')}><Icon name="archive" size={22} /><span><b>{toArDigits(overOut)} ملف خارج من الحفظ زيادة</b><small>اتأخروا عن المدة المحددة</small></span></div>}
-          {calc.monthly > 0 && <div onClick={() => setPage('monthly')}><Icon name="calendar-check" size={22} /><span><b>{toArDigits(calc.monthly)} كشف شهر جاهز</b><small>لسه ماتبعتوش للموكلين</small></span></div>}
-          {(calc.billAlerts || []).length > 0 && <div onClick={() => setPage('bills')}><Icon name="calendar-sync" size={22} /><span><b>{toArDigits(calc.billAlerts.length)} مستحق ثابت قرّب</b><small>إيجار وفواتير</small></span></div>}
+          {issuesN > 0 && <div class="a-gold" onClick={() => { try { sessionStorage.setItem('lf.clientMiss', 'active'); } catch { /* ignore */ } setPage('clients'); }}><i><Icon name="triangle-alert" size={21} /></i><span><b>{toArDigits(issuesN)} موكلين بياناتهم ناقصة</b><small>عندهم قضايا شغالة بدون تليفون أو توكيل</small></span></div>}
+          {overOut > 0 && <div class="a-pink" onClick={() => setPage('archive')}><i><Icon name="archive" size={21} /></i><span><b>{toArDigits(overOut)} ملف خارج من الحفظ زيادة</b><small>اتأخروا عن المدة المحددة</small></span></div>}
+          {calc.monthly > 0 && <div class="a-teal" onClick={() => setPage('monthly')}><i><Icon name="calendar-check" size={21} /></i><span><b>{toArDigits(calc.monthly)} كشف شهر جاهز</b><small>لسه ماتبعتوش للموكلين</small></span></div>}
+          {(calc.billAlerts || []).length > 0 && <div class="a-coral" onClick={() => setPage('bills')}><i><Icon name="calendar-sync" size={21} /></i><span><b>{toArDigits(calc.billAlerts.length)} مستحق ثابت قرّب</b><small>إيجار وفواتير</small></span></div>}
         </div>}
 
         <div class="grid2">
