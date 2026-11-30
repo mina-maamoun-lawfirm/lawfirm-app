@@ -33,17 +33,37 @@ export function Dashboard() {
   const lowH = calc.holders.filter((x) => x.low), staleH = calc.holders.filter((x) => x.stale);
   const al = settings.alerts || {};
   const issuesN = issues.urgent;
+  const todaySess = (A.sessions || []).filter((x) => x.d === today()).length;
 
   return (
     <>
       <Top title="الرئيسية"><span class="mute">{ymLabel(ym)}</span></Top>
       <div class="page">
+        <div class="hello">
+          <div><h2>{new Date().getHours() < 12 ? 'صباح الخير' : 'مساء الخير'} يا {(A.me?.name || 'أستاذ').split(' ')[0]} ☀</h2>
+            <p>النهارده {fmtDate(today())}{todaySess ? <> · عندك <b style={{ color: '#e8553f' }}>{toArDigits(todaySess)} جلسة</b></> : ''}{pend.length ? <> · و<b style={{ color: 'var(--p)' }}>{toArDigits(pend.length)} طلب</b> مستنيين موافقتك</> : ''}</p></div>
+          <div class="qa">
+            {can('cases') && <button class="btn pri" onClick={() => setPage('cases')}><Icon name="scale" />القضايا والجلسات</button>}
+            {can('ledger_view') && <button class="btn" onClick={() => setPage('ledger')}><Icon name="list" />الحركات</button>}
+            {(can('cases') || can('clients')) && <button class="btn" onClick={() => setPage('poas')}><Icon name="stamp" />التوكيلات</button>}
+            {can('cases') && <button class="btn" onClick={() => setPage('archive')}><Icon name="archive" />الحفظ</button>}
+          </div>
+        </div>
         <div class="figs">
           <div class="fig hero"><span>رصيد الخزنة</span><b class="num">{money(calc.b.treasury)}</b><small>{calc.check.ok ? 'فحص الخزنة: سليم' : 'فحص الخزنة: فيه فرق'}</small></div>
-          <div class="fig"><span>إجمالي العهد عند المحامين</span><b><Money v={custodyTotal} /></b></div>
-          <div class="fig" style={{ cursor: 'pointer' }} onClick={() => setPage('req')}><span>طلبات قيد المراجعة</span><b class="num">{toArDigits(pend.length)}</b><small class="mute">بإجمالي {money(pend.reduce((a, r) => a + (+r.amt || 0), 0))}</small></div>
-          <div class="fig"><span>مصروفات الشهر الحالي</span><b class="exp"><Money v={m.spent} /></b></div>
+          <div class="fig f2"><span>إجمالي العهد عند المحامين</span><b><Money v={custodyTotal} /></b></div>
+          <div class="fig f1" style={{ cursor: 'pointer' }} onClick={() => setPage('req')}><span>طلبات قيد المراجعة</span><b class="num">{toArDigits(pend.length)}</b><small class="mute">بإجمالي {money(pend.reduce((a, r) => a + (+r.amt || 0), 0))}</small></div>
+          <div class="fig f4"><span>مصروفات الشهر الحالي</span><b class="exp"><Money v={m.spent} /></b></div>
         </div>
+
+        {pend.length > 0 && <section class="card">
+          <h3><Icon name="inbox" />مستني موافقتك <span class="chip" style={{ background: '#ffe6dd', color: '#e8553f' }}>{toArDigits(pend.length)}</span><button class="lnk" style={{ marginInlineStart: 'auto', textDecoration: 'none' }} onClick={() => setPage('req')}>عرض الكل ‹</button></h3>
+          {pend.slice(0, 5).map((r) => <div class="ap" key={r.id} onClick={() => setPage('req')}>
+            <span class="ico" style={{ background: '#dbeafb', color: '#1B5FA5' }}><Icon name={r.type === 'cust' ? 'hand-coins' : 'wallet'} /></span>
+            <div><b>{r.type === 'cust' ? 'طلب عهدة' : r.type === 'settle' ? 'طلب تسوية عهدة' : r.st || 'مصروف'}</b><small>{idx.hol[r.h]?.name || ''} · {fmtDate(r.d)}</small></div>
+            <b class="num">{money(r.amt)}</b><span class="ok-dot"><Icon name="chevron-left" /></span>
+          </div>)}
+        </section>}
 
         <div class="grid2">
           <section class="card">

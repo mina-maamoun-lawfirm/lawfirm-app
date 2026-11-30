@@ -65,7 +65,7 @@ function Office() {
   const { settings, db, login, lists } = useAdmin();
   const [tr, setTr] = useState(() => ({ ...defaultTravel(lists), ...(settings.travel || {}), min: String(settings.travel?.min ?? '') }));
   const [o, setO] = useState(() => ({ name: 'مكتب مينا للاستشارات القانونية', owner: 'الأستاذ مينا مأمون جرجس', title: 'المحامي بالاستئناف العالي ومجلس الدولة', address: '54 شارع عمار بن ياسر، مصر الجديدة', phone: '', ...(settings.office || {}) }));
-  const [th, setTh] = useState(() => ({ primary: '#00463c', ink: '#e6f5c8', ...(settings.theme || {}) }));
+  const [th, setTh] = useState(() => ({ primary: '#1B3E63', ink: '#ffffff', ...(settings.theme || {}) }));
   const [al, setAl] = useState(() => ({ low: 500, staleDays: 5, feeDays: 3, ...(settings.alerts || {}) }));
   const [lockMin, setLockMin] = useState(String(settings.security?.lockMinutes ?? 15));
   const [mo, setMo] = useState(() => ({ company: String(settings.monthly?.company ?? ''), person: String(settings.monthly?.person ?? ''), day: String(settings.monthly?.day ?? 1) }));

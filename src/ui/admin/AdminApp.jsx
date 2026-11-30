@@ -31,6 +31,8 @@ import { runDailyBackup } from './backup.js';
 import { APP_NAME } from '../Login.jsx';
 
 export const AdminCtx = { current: null };
+// colour of each section's icon tile in the sidebar
+const NAV_COLOR = { dash: '#1B5FA5', cases: '#6a56e8', tasks: '#e8553f', clients: '#0e8a99', poas: '#c98a00', archive: '#e0488a', req: '#e8553f', ledger: '#1B5FA5', stmts: '#6a56e8', fees: '#0e8a99', holders: '#c98a00', bills: '#e0488a', monthly: '#1B5FA5', staff: '#6a56e8', reports: '#0e8a99', profit: '#c98a00', books: '#1B5FA5', settings: '#5d6e86' };
 
 export function AdminApp() {
   const app = useApp();
@@ -188,7 +190,7 @@ export function AdminApp() {
           {GROUPS.map(([g, items]) => { const shut = g && folded.includes(g); const sum = items.reduce((a, x) => a + (+x[4] || 0), 0); return <Fragment key={g || 'top'}>
             {g && <button class="nav-g" aria-expanded={!shut} onClick={() => toggleFold(g)}><span>{g}</span>{shut && sum ? <span class="badge">{toArDigits(sum)}</span> : null}<Icon name="chevron-down" size={16} style={{ transform: shut ? 'rotate(90deg)' : 'none', transition: 'transform .15s' }} /></button>}
             {!shut && items.map(([k, label, icon, , badge]) => (
-              <button key={k} aria-current={cur === k} onClick={() => setPage(k)}><Icon name={icon} />{label}{badge ? <span class="badge">{toArDigits(badge)}</span> : null}</button>
+              <button key={k} aria-current={cur === k} onClick={() => setPage(k)}><span class="nt" style={{ background: (NAV_COLOR[k] || '#1B5FA5') + '22', color: NAV_COLOR[k] || '#1B5FA5' }}><Icon name={icon} /></span>{label}{badge ? <span class="badge">{toArDigits(badge)}</span> : null}</button>
             ))}
           </Fragment>; })}
         </nav>
