@@ -1,4 +1,4 @@
-import { test, expect } from 'vitest';
+import { test, expect, describe, it } from 'vitest';
 import { nextNo, noTaken, boxStats, overdueOut, poaText, ensureEntities, addYears } from '../src/core/archive.js';
 
 const files = [{ id: 1, box: 'A', no: 1 }, { id: 2, box: 'A', no: 2, status: 'تم إعدامه' }, { id: 3, box: 'B', no: 5, status: 'خرج مؤقتا', moveDate: '2026-11-01' }];
@@ -46,4 +46,22 @@ test('«maybe the same client»: three vs four parts and small spelling, never b
   const office = { id: 'o', name: 'مكتب الأستاذ مينا', type: 'office' };
   expect(suggestSame(E(9, 'مكتب المستشار مينا مامون المحامى', { review: 'import' }), [office]).id).toBe('o');
   expect(suggestSame(E(3, 'نبيل سلوانس دانيال', { review: 'import' }), [E(4, 'نبيل سلوانس دانيال جرجس', { review: 'import' }), E(5, 'سالى ميشيل سلوانس دانيال')]).id).toBe(4);
+});
+
+
+import { officeLike, ensureEntities as ensureE } from '../src/core/archive.js';
+describe('office names are not clients', () => {
+  const owners = ['مينا مأمون جرجس'];
+  it('recognises the office and its owner', () => {
+    for (const n of ['المكتب', 'مكتب المستشار مينا مامون المحامى', 'مكتب الأستاذ جورج وديع عزيز', 'مينا مأمون جرجس داود جرجس نصرالله']) expect(officeLike(n, owners), n).toBe(true);
+  });
+  it('keeps real clients', () => {
+    for (const n of ['مينا عادل نجيب فرج', 'مينا مجدى اسعد رياض', 'عادل مأمون جرجس داود', 'مكتب هندسي للاستشارات', 'مستشفى سان بيتر التخصصى', 'مينا مأمون']) expect(officeLike(n, owners), n).toBe(false);
+  });
+  it('links them to the office entity', () => {
+    const ents = [{ id: 'o', name: 'المكتب', type: 'office' }];
+    let k = 0; const r = ensureE(ents, ['المكتب', 'مكتب المستشار مينا مامون المحامى', 'سمير علي حسن محمد'], () => 'n' + ++k, owners);
+    expect(r.ids['المكتب']).toBe('o'); expect(r.ids['مكتب المستشار مينا مامون المحامى']).toBe('o');
+    expect(r.entities.length).toBe(2);
+  });
 });

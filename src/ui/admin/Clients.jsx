@@ -3,7 +3,7 @@ import { useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
 import { Money, Modal, Field, Icon, Empty, run, toast, Combo, SureButton } from '../kit.jsx';
 import { ArchiveTable, ArchiveModal, PoaTable, PoaModal, archSettings } from '../ArchiveParts.jsx';
-import { boxStats, clientIssues, suggestSame } from '../../core/archive.js';
+import { boxStats, clientIssues, suggestSame, officeLike } from '../../core/archive.js';
 import { caseStatus, caseTitle } from '../../core/cases.js';
 import { money2, toArDigits, today } from '../format.js';
 import { loose, ENT_TYPES } from '../../core/lists.js';
@@ -144,7 +144,7 @@ function ClientStatement({ id, onClose }) {
 /** Clients added by the sheet imports: keep them as they are, or merge into the right client.
  *  Next to each name: «maybe the same as …» with a one-tap merge. */
 function ReviewLinks() {
-  const { lists, db, can, poas = [], archive = [], cases = [], phones, calc } = useAdmin();
+  const { lists, db, can, poas = [], archive = [], cases = [], phones, calc, me } = useAdmin();
   const [to, setTo] = useState({}), [busy, setBusy] = useState(false);
   const list = lists.entities.filter((e) => e.review);
   const sugg = useMemo(() => Object.fromEntries(list.map((e) => [e.id, suggestSame(e, lists.entities)]).filter(([, x]) => x)), [lists]);
@@ -165,7 +165,10 @@ function ReviewLinks() {
     if (used(e.id)) return toast('الاسم ده عليه حركات في الحسابات، عدّلها الأول');
     return run(() => mergeOne(e, t), 'اتدمج');
   };
-  const pairs = list.filter((e) => sugg[e.id] && !used(e.id));
+  const officeEnt = lists.entities.find((x) => x.type === 'office');
+  const mine = officeEnt ? list.filter((e) => e.type !== 'office' && officeLike(e.name, [me?.name].filter(Boolean)) && !used(e.id)) : [];
+  const toOffice = async () => { setBusy(true); await run(async () => { for (const e of mine) await mergeOne(e, officeEnt); }, `اتربط ${mine.length} اسم بالمكتب`); setBusy(false); };
+  const pairs = list.filter((e) => sugg[e.id] && !used(e.id) && !mine.includes(e));
   const mergeAll = async () => { setBusy(true); await run(async () => { for (const e of pairs) await mergeOne(e, sugg[e.id]); }, `اتدمج ${pairs.length} اسم`); setBusy(false); };
   const plain = list.filter((e) => !sugg[e.id]);
   const keepAll = () => { const ids = new Set(plain.map((e) => e.id)); return run(() => db.updateLists((cur) => ({ ...cur, entities: cur.entities.map((x) => (ids.has(x.id) ? (({ review, ...rest }) => rest)(x) : x)) })), `اتراجع ${plain.length} اسم`); };
@@ -175,6 +178,9 @@ function ReviewLinks() {
     <details class="card" open>
       <summary><b><Icon name="link" /> راجع الربط ({toArDigits(list.length)})</b> <small class="mute">— أسماء جت من شيت الحفظ أو دفتر التوكيلات ومالقيتلهاش موكل بنفس الاسم بالظبط. مش بتظهر في اختيار الموكل في المصروفات لحد ما تراجعها.</small></summary>
       <div class="mute" style={{ fontSize: 13, margin: '6px 0' }}>اللي جنبه «ممكن يكون» غالبًا نفس الشخص مكتوب بشكل تاني (ثلاثي ورباعي، أو اختلاف في الكتابة): دوس «دمج»، فتوكيلاته وملفاته تتنقل، ويفضل الاسم الأكمل. الاسم الجديد الحقيقي دوس عليه «تمام».</div>
+      {mine.length > 0 && <div class="alert amber" style={{ margin: '6px 0', flexWrap: 'wrap' }}>
+        <Icon name="building-2" /><span style={{ flex: 1 }}><b>{toArDigits(mine.length)} اسم بيخص المكتب نفسه</b> وانضاف كأنه موكل: {mine.map((e) => e.name).join('، ')}</span>
+        <SureButton cls="btn sm pri" onClick={toOffice}>{busy ? 'لحظة…' : 'اربطهم بالمكتب'}</SureButton></div>}
       <div class="row" style={{ gap: 8, margin: '6px 0' }}>
         {pairs.length > 1 && <SureButton cls="btn" onClick={mergeAll}>{busy ? 'لحظة…' : `ادمج كل المقترحات (${toArDigits(pairs.length)})`}</SureButton>}
         {plain.length > 1 && <SureButton cls="btn" onClick={keepAll}>{`كل اللي مالهمش اقتراح تمام (${toArDigits(plain.length)})`}</SureButton>}

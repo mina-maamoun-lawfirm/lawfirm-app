@@ -50,11 +50,23 @@ export function matchEntity(entities, name) {
   return entities.find((e) => loose(e.name) === k) || null;
 }
 
-/** Adds missing clients for names (marked for review) and returns {entities, ids for each name}. */
-export function ensureEntities(entities, names, mkId) {
+/** Names that mean the office itself («المكتب»، «مكتب المستشار …»، «مكتب الأستاذ …») or its owner's own name:
+ *  they belong to the office entity, never to a new client. owners: full names of the office owner. */
+export function officeLike(name, owners = []) {
+  const c = words(name); const n = c.join(' '); if (!n) return false;
+  if (/^(ال)?مكتب$/.test(n)) return true;
+  if (/^(ال)?مكتب (ال)?(مستشار|استاذ|استاذه|استاذة|محامي|محاميه|دكتور|اساتذه|اساتذة)(\s|$)/.test(n)) return true;
+  return owners.some((o) => { const w = words(o); return w.length >= 2 && c.length >= Math.max(3, w.length) && w.every((x, i) => sim(x, c[i]) >= 0.85); });
+}
+
+/** Adds missing clients for names (marked for review) and returns {entities, ids for each name}.
+ *  Names that mean the office (see officeLike) are linked to the office entity. */
+export function ensureEntities(entities, names, mkId, owners = []) {
   const list = [...entities]; const ids = {};
+  const office = list.find((e) => e.type === 'office');
   for (const raw of names) {
     const n = tidy(raw); if (!n || ids[n] !== undefined) continue;
+    if (office && officeLike(n, owners)) { ids[n] = office.id; continue; }
     let e = matchEntity(list, n);
     if (!e) { e = { id: mkId(), name: n, type: /^(شركة|شركه|مؤسسة|مكتب)/.test(n) ? 'company' : 'person', review: 'import' }; list.push(e); }
     ids[n] = e.id;

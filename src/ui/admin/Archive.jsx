@@ -122,16 +122,19 @@ function ArchiveSettings() {
 
 /** One-time import of the archive sheet and the POA book; new names become clients marked for review. */
 export function ImportSheets() {
-  const { lists, db, settings, archive = [], poas = [] } = useAdmin();
+  const { lists, db, settings, archive = [], poas = [], me } = useAdmin();
   const [plan, setPlan] = useState(null), [busy, setBusy] = useState('');
   const read = async (file, kind) => {
     try {
       const wb = XLSX.read(await file.arrayBuffer(), { cellDates: true });
       const r = kind === 'arch' ? readArchiveSheet(XLSX, wb) : readPoaSheet(XLSX, wb);
       const names = kind === 'arch' ? r.files.map((f) => f.client) : r.poas.flatMap((p) => p.names);
-      const { entities, ids } = ensureEntities(lists.entities, names, eid);
+      const owners = [me?.name].filter(Boolean);
+      const { entities, ids } = ensureEntities(lists.entities, names, eid, owners);
       const added = entities.length - lists.entities.length;
-      setPlan({ kind, r, entities, ids, added });
+      const office = lists.entities.find((e) => e.type === 'office');
+      const toOffice = [...new Set(names.map((n) => String(n).replace(/\s+/g, ' ').trim()))].filter((n) => office && ids[n] === office.id);
+      setPlan({ kind, r, entities, ids, added, toOffice });
     } catch (e) { toast(e.message || String(e)); }
   };
   const go = async () => {
@@ -164,6 +167,7 @@ export function ImportSheets() {
           ? <div>لقيت <b>{toArDigits(plan.r.files.length)}</b> ملف في <b>{toArDigits(plan.r.boxes.length)}</b> صندوق، و{toArDigits(plan.r.bodies.length)} جهة إدارية.</div>
           : <div>لقيت <b>{toArDigits(plan.r.poas.length)}</b> توكيل.</div>}
         <div>موكلين اتربطوا بالموجودين: <b>{toArDigits(Object.keys(plan.ids).length - plan.added)}</b> — موكلين جداد هيتضافوا للمراجعة: <b>{toArDigits(plan.added)}</b></div>
+        {plan.toOffice?.length > 0 && <div class="alert" style={{ marginTop: 6 }}><Icon name="building-2" /><span>أسماء بتخص المكتب نفسه وهتتربط بـ«المكتب» مش بموكل جديد: <b>{plan.toOffice.join('، ')}</b></span></div>}
         {(plan.kind === 'arch' ? archive.length : poas.length) > 0 && <div class="alert amber" style={{ marginTop: 6 }}>اللي موجود دلوقتي في البرنامج هيتمسح ويتحط مكانه اللي في الشيت.</div>}
         <div class="row" style={{ gap: 8, marginTop: 8 }}><SureButton cls="btn pri" onClick={go}>{busy || 'انقل'}</SureButton><button class="btn" onClick={() => setPlan(null)}>إلغاء</button></div>
       </div>}
