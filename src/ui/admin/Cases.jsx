@@ -86,6 +86,29 @@ function PendingCases() {
   );
 }
 
+/** Puts the owner's name as a lawyer on every ended case (one tap), so he can pick them by his name and send them to the archive. */
+function EndedMine() {
+  const { cases = [], sessions = [], lists, db, can } = useAdmin();
+  const [hide, setHide] = useLocal('endedMineHide', false);
+  const holders = lists.holders.filter((x) => x.id !== TREASURY && !x.off);
+  const [h, setH] = useState(() => holders.find((x) => /مينا مأمون/.test(x.name))?.id || '');
+  const ended = useMemo(() => cases.filter((c) => !c.pending && caseStatus(c, sessions.filter((s) => s.caseId === c.id)) === 'closed'), [cases, sessions]);
+  const todo = h ? ended.filter((c) => !(c.lawyers || []).includes(h)) : ended;
+  if (hide || !can('cases') || !ended.length || (h && !todo.length)) return null;
+  const go = () => run(async () => { for (let i = 0; i < todo.length; i += 20) await Promise.all(todo.slice(i, i + 20).map((c) => db.saveCase({ ...c, lawyers: [...(c.lawyers || []), h] }))); }, `اتضاف اسمك على ${toArDigits(todo.length)} قضية منتهية`);
+  return (
+    <div class="card">
+      <b><Icon name="user-check" /> ضيف اسمك كمحامي على القضايا المنتهية</b>
+      <div class="mute" style={{ fontSize: 14 }}>فيه <b>{toArDigits(todo.length)}</b> قضية منتهية مفيهاش اسمك. بعد ما يتضاف، اختار اسمك في فلتر المحامين مع «منتهية» من تاب «القضايا» وابعتهم للحفظ. الأسماء اللي عليها دلوقتي مش بتتشال.</div>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
+        <select value={h} onChange={(e) => setH(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="">اختار اسمك من المحامين</option>{holders.map((x) => <option value={x.id}>{x.name}</option>)}</select>
+        {h ? <SureButton cls="btn pri" armed="دوس تاني للتأكيد" onClick={go}>ضيف اسمي على الكل ({toArDigits(todo.length)})</SureButton> : <span class="mute" style={{ fontSize: 13 }}>لو اسمك مش في القايمة، ضيفه الأول من «المحامين والعهد».</span>}
+        <button class="lnk" onClick={() => setHide(true)}>مش محتاجها</button>
+      </div>
+    </div>
+  );
+}
+
 /** Shown only when a doubled court name («محكمة محكمه X») is in the app: one tap fixes it on cases, sessions and the courts list. */
 function CourtNamesFix() {
   const { cases = [], sessions = [], settings, db, can } = useAdmin();
@@ -126,6 +149,7 @@ export function Cases() {
         <CaseEdits onOpen={setViewCase} />
         <PendingCases />
         <CourtNamesFix />
+        <EndedMine />
         {tab === 'done' && <SessionsDone sessions={sessions} cases={cases} showLawyer canCases={can('cases')} />}
         {tab === 'agenda' && <Agenda goDone={() => setTab('done')} />}
         {tab === 'msg' && <ClientMessages />}

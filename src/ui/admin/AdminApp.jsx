@@ -26,7 +26,7 @@ import { archSettings } from '../ArchiveParts.jsx';
 import { Statements } from './Statements.jsx';
 import { openDeadlines, missingDecisions, caseTitle } from '../../core/cases.js';
 import { markPending } from '../../core/edits.js';
-import { monthlyCandidates, prevMonth } from '../../core/monthly.js';
+import { overLimit, lastStatement, unsnoozed } from '../../core/monthly.js';
 import { Settings } from './Settings.jsx';
 import { SearchPalette } from './SearchPalette.jsx';
 import { runDailyBackup } from './backup.js';
@@ -39,16 +39,16 @@ export function AdminApp() {
   const [rows, setRows] = useState(null);
   const [requests, setRequests] = useState([]);
   const [bills, setBills] = useState([]);
-  const [stMarks, setStMarks] = useState({});
+  const [stMarks, setStMarks] = useState({}), [closings, setClosings] = useState({});
   const [leaves, setLeaves] = useState([]);
   const [cases, setCases] = useState([]), [sessionsRaw, setSessions] = useState([]), [newClients, setNewClients] = useState([]), [edits, setEdits] = useState([]);
   const sessions = useMemo(() => markPending(sessionsRaw, edits), [sessionsRaw, edits]); // a session whose decision waits for approval is not «missing a decision»
   const [archive, setArchive] = useState([]), [boxes, setBoxes] = useState([]), [poas, setPoas] = useState([]);
-  const lastYm = prevMonth(today());
   const [fees, setFees] = useState([]);
   const [users, setUsers] = useState([]);
   const [phones, setPhones] = useState({});
   const [page, setPage] = useLocal('page', 'dash');
+  const [stSnooze, setStSnooze] = useLocal('stmtSnooze', {}); // {client: the day his unsent spending started} — put off until he is sent a statement
   const seenReq = useRef(null);
 
   db.setActor({ uid: app.user.uid, name: me?.name || '' });
@@ -59,7 +59,7 @@ export function AdminApp() {
     if (can('approve') || can('custody')) offs.push(db.watchRequests(setRequests, () => {}));
     if (can('fees')) offs.push(db.watchFees(setFees, () => {}));
     if (can('ledger_view')) offs.push(db.watchBills(setBills, () => {}));
-    if (can('ledger_view')) offs.push(db.watchStmtMarks(lastYm, setStMarks, () => {}));
+    if (can('ledger_view')) offs.push(db.watchAllStmtMarks(setStMarks, () => {}), db.watchClosings(setClosings, () => {}));
     if (can('payroll')) offs.push(db.watchLeaves(setLeaves, () => {}));
     if (can('cases')) offs.push(db.watchCases(setCases, () => {}), db.watchSessions(setSessions, () => {}), db.watchCaseEdits(setEdits, () => {}));
     if (can('clients') || can('approve')) offs.push(db.watchNewClients(setNewClients, () => {}));
@@ -110,11 +110,12 @@ export function AdminApp() {
     const caseDirs = new Set(lists.dirs.filter((d) => d.kind === 'case').map((d) => d.id));
     const fa = feeAlerts(fees, rows, (d) => caseDirs.has(d), { today: t, days: al.feeDays ?? 3 });
     const ba = billAlerts(bills, t, al.feeDays ?? 3);
+    // clients whose spending since their last statement reached the limit; the reminder counts those not put off
     const mo = settings.monthly || {};
-    const ready = (+mo.company || +mo.person) && +t.slice(8, 10) >= (+mo.day || 1);
-    const monthly = ready ? monthlyCandidates(rows, lists, lastYm, mo).filter((x) => !stMarks[x.cc]).length : 0;
-    return { b, check, holders, kinds, caseDirs, feeAlerts: fa, billAlerts: ba, monthly, lastYm };
-  }, [rows, lists, fees, bills, settings.alerts, settings.monthly, stMarks, officeCc]);
+    const over = (+mo.company || +mo.person) ? overLimit(rows, lists, mo, lastStatement(stMarks, closings), { today: t, yearFrom: t.slice(0, 4) + '-01-01' }) : [];
+    const monthly = unsnoozed(over, stSnooze).length;
+    return { b, check, holders, kinds, caseDirs, feeAlerts: fa, billAlerts: ba, monthly, over };
+  }, [rows, lists, fees, bills, settings.alerts, settings.monthly, stMarks, closings, officeCc, stSnooze]);
 
   // once a day: system notification for due / overdue bills and fee instalments
   useEffect(() => {
@@ -125,12 +126,21 @@ export function AdminApp() {
       ...calc.billAlerts.map((a) => ['b' + a.bill.id + a.ym, `${a.bill.name} (${a.label})`]),
       ...calc.feeAlerts.map((a) => ['f' + a.fee.id + a.inst.d, `${a.fee.type === 'sub' ? 'اشتراك' : 'قسط'} ${lists.entities.find((e) => e.id === a.fee.cc)?.name || ''} ${a.inst.amt}`]),
       ...openDeadlines(sessions, today()).filter((x) => x.left <= 3).map((x) => ['dl' + x.session.id, `آخر ميعاد ${x.name}: ${fmtDate(x.due)} — ${x.session.title || ''}`]),
-      ...(calc.monthly ? [['m' + calc.lastYm, `كشوف شهر ${calc.lastYm} جاهزة: ${calc.monthly} موكل`]] : []),
     ].filter(([k]) => !done.includes(k));
     if (!items.length) return;
     notify(items.length === 1 ? 'مستحق قرّب أو اتأخر' : `${items.length} مستحقات قرّبت أو اتأخرت`, items.map((x) => x[1]).join('\n'));
     try { localStorage.setItem(key, JSON.stringify([...done, ...items.map((x) => x[0])])); } catch { /* ignore */ }
   }, [calc, sessions]);
+
+  // clients who just crossed the limit: one system notification each, never repeated until he is sent a statement
+  useEffect(() => {
+    if (!calc?.over?.length) return;
+    let seen; try { seen = JSON.parse(localStorage.getItem('lf.stmtNotified') || '{}'); } catch { seen = {}; }
+    const fresh = unsnoozed(calc.over, stSnooze).filter((x) => seen[x.cc] !== x.from);
+    if (!fresh.length) return;
+    notify(fresh.length === 1 ? 'مصاريف موكل عدّت الحد' : `${fresh.length} موكلين مصاريفهم عدّت الحد`, fresh.slice(0, 5).map((x) => `${x.name}: ${Math.round(x.spent).toLocaleString('en')} جنيه`).join('\n'));
+    try { localStorage.setItem('lf.stmtNotified', JSON.stringify({ ...seen, ...Object.fromEntries(fresh.map((x) => [x.cc, x.from])) })); } catch { /* ignore */ }
+  }, [calc?.over, stSnooze]);
 
   // daily Excel backup (desktop only, people who can see the ledger)
   useEffect(() => {
@@ -138,7 +148,7 @@ export function AdminApp() {
   }, [!!rows]);
 
   const pend = requests.filter((r) => r.status === 'pending');
-  const ctx = { ...app, rows: rows || [], loaded: !!rows, requests, fees, bills, cases, sessions, edits, newClients, archive, boxes, poas, users, phones, calc, closed, setPage };
+  const ctx = { ...app, rows: rows || [], loaded: !!rows, requests, fees, bills, cases, sessions, edits, newClients, archive, boxes, poas, users, phones, calc, closed, setPage, stMarks, snoozeMonthly: () => setStSnooze(Object.fromEntries((calc?.over || []).map((x) => [x.cc, x.from]))) };
   AdminCtx.current = ctx;
 
   const pendClients = newClients.filter((x) => x.status === 'pending').length;
@@ -162,7 +172,7 @@ export function AdminApp() {
       ['fees', 'الأتعاب', 'hand-coins', can('fees'), calc?.feeAlerts.length || 0],
       ['holders', 'المحامين والعهد', 'users', can('ledger_view') || can('custody')],
       ['bills', 'الثابت الشهري', 'calendar-sync', can('ledger_view'), calc?.billAlerts.length || 0],
-      ['monthly', 'كشوف الشهر', 'calendar-check', can('ledger_view'), calc?.monthly || 0],
+      ['monthly', 'كشوف الموكلين', 'calendar-check', can('ledger_view'), calc?.monthly || 0],
     ]],
     ['الموارد البشرية', [['staff', 'الموظفين والمرتبات', 'id-card', can('payroll'), leaves.filter((l) => l.status === 'pending').length]]],
     ['التقارير', [

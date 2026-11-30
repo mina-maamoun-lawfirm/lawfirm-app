@@ -32,6 +32,7 @@ export function Dashboard() {
 
   const noNext = useMemo(() => casesWithoutNext(A.cases || [], A.sessions || [], today()).length, [A.cases, A.sessions]);
   const pendEdits = (A.edits || []).filter((e) => e.status === 'pending').length;
+  const overNames = (calc?.over || []).slice(0, 3).map((x) => x.name).join('، ') + ((calc?.over || []).length > 3 ? '…' : '');
 
   if (!loaded) return <><Top title="الرئيسية" /><div class="page"><Empty>جاري تحميل الحسابات…</Empty></div></>;
   if (!rows.length && A.isOwner) return <><Top title="الرئيسية" /><div class="page"><ImportBox first /></div></>;
@@ -117,7 +118,7 @@ export function Dashboard() {
         {(issuesN > 0 || calc.monthly > 0 || (calc.billAlerts || []).length > 0 || overOut > 0) && <div class="attn">
           {issuesN > 0 && <div class="a-gold" onClick={() => { try { sessionStorage.setItem('lf.clientMiss', 'active'); } catch { /* ignore */ } setPage('clients'); }}><i><Icon name="triangle-alert" size={21} /></i><span><b>{toArDigits(issuesN)} موكلين بياناتهم ناقصة</b><small>عندهم قضايا شغالة بدون تليفون أو توكيل</small></span></div>}
           {overOut > 0 && <div class="a-pink" onClick={() => setPage('archive')}><i><Icon name="archive" size={21} /></i><span><b>{toArDigits(overOut)} ملف خارج من الحفظ زيادة</b><small>اتأخروا عن المدة المحددة</small></span></div>}
-          {calc.monthly > 0 && <div class="a-teal" onClick={() => setPage('monthly')}><i><Icon name="calendar-check" size={21} /></i><span><b>{toArDigits(calc.monthly)} كشف شهر جاهز</b><small>لسه ماتبعتوش للموكلين</small></span></div>}
+          {calc.monthly > 0 && <div class="a-teal" onClick={() => setPage('monthly')}><i><Icon name="calendar-check" size={21} /></i><span><b>{toArDigits(calc.monthly)} موكل مصاريفهم عدّت الحد</b><small>{overNames} · <button class="lnk" onClick={(e) => { e.stopPropagation(); A.snoozeMonthly(); }}>مش دلوقتي</button></small></span></div>}
           {(calc.billAlerts || []).length > 0 && <div class="a-coral" onClick={() => setPage('bills')}><i><Icon name="calendar-sync" size={21} /></i><span><b>{toArDigits(calc.billAlerts.length)} مستحق ثابت قرّب</b><small>إيجار وفواتير</small></span></div>}
         </div>}
 
@@ -144,7 +145,7 @@ export function Dashboard() {
               {pendEdits > 0 && can('cases') && <div class="alert amber" style={{ cursor: 'pointer' }} onClick={() => setPage('cases')}><Icon name="inbox" /><span><b>{toArDigits(pendEdits)}</b> اقتراح من المحامين مستني اعتمادك (تعديل قضية / جلسة / قرار)</span></div>}
               {noNext > 0 && can('cases') && <div class="alert amber" style={{ cursor: 'pointer' }} onClick={() => { try { sessionStorage.setItem('lf.noNext', '1'); } catch { /* ignore */ } setPage('cases'); }}><Icon name="calendar-x" /><span><b>{toArDigits(noNext)}</b> قضية شغالة من غير جلسة جاية — حدد ميعادها أو اقفلها</span></div>}
               {issuesN > 0 && <div class="alert amber" style={{ cursor: 'pointer' }} onClick={() => { try { sessionStorage.setItem('lf.clientMiss', 'active'); } catch { /* ignore */ } setPage('clients'); }}><Icon name="triangle-alert" /><span>{toArDigits(issuesN)} موكل عندهم قضايا شغالة وبياناتهم ناقصة (تليفون أو توكيل)</span></div>}
-              {calc.monthly > 0 && <div class="alert amber" style={{ cursor: 'pointer' }} onClick={() => setPage('monthly')}><Icon name="calendar-check" /><span>كشوف شهر {ymLabel(calc.lastYm)} جاهزة: <b>{toArDigits(calc.monthly)}</b> موكل لسه ماتبعتلهمش</span></div>}
+              {calc.monthly > 0 && <div class="alert amber" style={{ cursor: 'pointer' }} onClick={() => setPage('monthly')}><Icon name="calendar-check" /><span><b>{toArDigits(calc.monthly)}</b> موكل مصاريفهم عدّت الحد: {overNames} · <button class="lnk" onClick={(e) => { e.stopPropagation(); A.snoozeMonthly(); }}>مش دلوقتي</button></span></div>}
               {(calc.billAlerts || []).map((a) => <div class={'alert ' + (a.overdue ? 'red' : 'amber')} key={'b' + a.bill.id + a.ym} style={{ cursor: 'pointer' }} onClick={() => setPage('bills')}><Icon name="calendar-sync" /><span><b>{a.bill.name}</b> ({toArDigits(a.label)}){a.bill.amt ? <> {money(a.bill.amt)}</> : ''} — {a.overdue ? `متأخر ${toArDigits(-a.left)} يوم` : a.left === 0 ? 'النهارده' : `بعد ${toArDigits(a.left)} يوم`}</span></div>)}
               {calc.check.ok && !belowSafe && !unlinked && !(noNext > 0 && can('cases')) && !(pendEdits > 0 && can('cases')) && !lowH.length && !staleH.length && !calc.feeAlerts.length && !(calc.billAlerts || []).length && !calc.monthly && !negClients.length && <div class="alert green"><Icon name="circle-check" />كله تمام، مفيش تنبيهات</div>}
             </div>

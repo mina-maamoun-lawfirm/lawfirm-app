@@ -165,6 +165,8 @@ export function createDb(F, fs) {
 
     // ---------- monthly statements: which clients were sent the statement of a month (stmts/{YYYY-MM}, fields s_<cc>)
     watchStmtMarks: (ym, cb, err) => F.onSnapshot(d('stmts', ym), (x) => { const v = x.exists() ? x.data() : {}; cb(Object.fromEntries(Object.entries(v).filter(([k, y]) => k.startsWith('s_') && y).map(([k, y]) => [k.slice(2), y]))); }, err),
+    // every month's «statement sent» marks at once: {ym: {cc: {at, by}}}
+    watchAllStmtMarks: (cb, err) => F.onSnapshot(c('stmts'), (s) => cb(Object.fromEntries(s.docs.map((x) => [x.id, Object.fromEntries(Object.entries(x.data()).filter(([k, y]) => k.startsWith('s_') && y).map(([k, y]) => [k.slice(2), y]))]))), err),
     markSent: (ym, cc, on, by) => F.setDoc(d('stmts', ym), { ['s_' + cc]: on ? { at: Date.now(), by } : null }, { merge: true }),
 
     // ---------- staff, attendance, leave, advances, payroll

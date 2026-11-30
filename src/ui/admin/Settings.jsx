@@ -68,7 +68,7 @@ function Office() {
   const [th, setTh] = useState(() => ({ primary: '#1B3E63', ink: '#ffffff', ...(settings.theme || {}) }));
   const [al, setAl] = useState(() => ({ low: 500, staleDays: 5, feeDays: 3, safe: 0, ...(settings.alerts || {}) }));
   const [lockMin, setLockMin] = useState(String(settings.security?.lockMinutes ?? 15));
-  const [mo, setMo] = useState(() => ({ company: String(settings.monthly?.company ?? ''), person: String(settings.monthly?.person ?? ''), day: String(settings.monthly?.day ?? 1) }));
+  const [mo, setMo] = useState(() => ({ company: String(settings.monthly?.company ?? ''), person: String(settings.monthly?.person ?? '') }));
   const [mode, setM] = useState(localStorage.getItem('lf.mode') || 'auto');
   const set = (k) => (e) => setO({ ...o, [k]: e.target.value });
   const logo = (e) => {
@@ -84,7 +84,7 @@ function Office() {
     const lm = parseInt(lockMin); const security = { lockMinutes: Number.isFinite(lm) && lm >= 0 ? lm : 15 };
     const travel = { min: parseAmount(tr.min) || 0, ana: tr.ana || '', holder: tr.holder || '' };
     if (travel.min && (!travel.ana || !travel.holder)) return toast('في قاعدة الانتقالات اختار البند واللي يتحمّل الفرق');
-    const monthly = { company: parseAmount(mo.company) || 0, person: parseAmount(mo.person) || 0, day: Math.max(1, Math.min(28, parseInt(parseAmount(mo.day)) || 1)) };
+    const monthly = { company: parseAmount(mo.company) || 0, person: parseAmount(mo.person) || 0 };
     if (await run(() => db.saveSettings({ office: o, theme: th, alerts, security, travel, monthly }), 'اتحفظ')) await run(() => db.saveLogin({ brand: { name: o.name, logo: o.logo || '' } }));
   };
   return (
@@ -129,12 +129,12 @@ function Office() {
         </div>
       </section>
       <section class="card form">
-        <h3><Icon name="calendar-check" />الكشوف الشهرية للموكلين</h3>
-        <p class="mute" style={{ margin: 0, fontSize: 14 }}>في اليوم اللي تحدده كل شهر، البرنامج بيجهزلك كشوف الشهر اللي فات لكل موكل اتصرف عليه في الشهر ده أكتر من الحد، أو عليه للمكتب أكتر من الحد. اكتب 0 علشان تلغي النوع ده.</p>
+        <h3><Icon name="calendar-check" />كشوف الموكلين عند تعدّي مصاريفهم حد معين</h3>
+        <p class="mute" style={{ margin: 0, fontSize: 14 }}>التنبيه بيجيلك أول ما المصاريف اللي اتصرفت على موكل من آخر كشف اتبعتله (أو من أول السنة لو ماتبعتلوش كشف) توصل للحد بتاع نوعه، وبعد ما تبعتله الكشف بيبدأ العدّ من صفر. اكتب 0 علشان تلغي النوع ده.</p>
         <div class="f2">
           <Field label="حد الشركات (جنيه)"><input value={mo.company} onInput={(e) => setMo({ ...mo, company: e.target.value })} inputmode="decimal" placeholder="مثلًا 5000" /></Field>
           <Field label="حد الأشخاص (جنيه)"><input value={mo.person} onInput={(e) => setMo({ ...mo, person: e.target.value })} inputmode="decimal" placeholder="مثلًا 1500" /></Field>
-          <Field label="يوم التجهيز في الشهر"><input value={mo.day} onInput={(e) => setMo({ ...mo, day: e.target.value })} inputmode="numeric" /></Field>
+          
         </div>
       </section>
       <section class="card form">
