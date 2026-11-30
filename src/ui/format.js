@@ -14,7 +14,8 @@ export const parseAmount = (s) => {
   return Number.isFinite(v) ? Math.round(v * 100) / 100 : NaN;
 };
 export const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
-export const fmtDate = (d) => (d ? toArDigits(`${+d.slice(8, 10)}/${+d.slice(5, 7)}/${d.slice(0, 4)}`) : '');
+// One date format everywhere: day/month/year
+export const fmtDate = (d) => (d && /^\d{4}-\d{2}-\d{2}/.test(d) ? toArDigits(`${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`) : d || '');
 export const fmtDateLong = (d) => (d ? toArDigits(`${+d.slice(8, 10)} ${MONTHS[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}`) : '');
 export const ymLabel = (ym) => toArDigits(`${MONTHS[+ym.slice(5, 7) - 1]} ${ym.slice(0, 4)}`);
 const p2 = (n) => String(n).padStart(2, '0');

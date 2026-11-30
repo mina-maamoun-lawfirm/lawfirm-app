@@ -2,19 +2,21 @@
 // Saving rolls the next session onto the agenda (same court, circuit and lawyer) and the line disappears.
 import { h } from 'preact';
 import { useState } from 'preact/hooks';
-import { useApp, Icon, Empty } from './kit.jsx';
+import { useApp, Icon, Empty, DateInput } from './kit.jsx';
 import { fmtDate, today, toArDigits } from './format.js';
 import { addDays, caseTitle, daysBetween } from '../core/cases.js';
 import { legalLists, toRecord, TRANSFER, workChoices } from '../core/legal.js';
 import { saveDecision, needsNext, nextLabel, CircuitPick } from './Decision.jsx';
 
+const OTHER = '__other';
 const DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
 const dayName = (d) => DAYS[new Date(d + 'T12:00:00Z').getUTCDay()];
 
 function Line({ s, c, L, showLawyer, canCases, all }) {
   const { db, user, settings, idx } = useApp();
   const [v, setV] = useState({ dec: '', next: '', note: '', outcome: '', circuit: '' });
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false), [other, setOther] = useState(false);
+  const choices = c?.work ? workChoices(c, all, L) : L.allDecisions;
   const set = (k) => (x) => setV((o) => ({ ...o, [k]: x }));
   const t = today(), late = daysBetween(s.d, t);
   const save = async () => { setBusy(true); await saveDecision({ db, s, caseDoc: c, v, settings, by: user.uid, canCases }); setBusy(false); };
@@ -28,14 +30,17 @@ function Line({ s, c, L, showLawyer, canCases, all }) {
         <span class={'tag fixed ' + (late > 0 ? 'red' : 'green')}>{late > 0 ? `${dayName(s.d)} ${fmtDate(s.d)} — من ${toArDigits(late)} يوم` : 'النهارده'}</span>
       </div>
       <div class="row" style={{ gap: 6, alignItems: 'flex-end' }}>
-        <select value={v.dec} onChange={(e) => setV((o) => ({ ...o, dec: e.target.value, next: needsNext(e.target.value) ? o.next : '' }))} style={{ flex: '1 1 180px' }}>
-          <option value="">{c?.work ? 'اللي تم…' : 'القرار…'}</option>{(c?.work ? workChoices(c, all, L) : L.allDecisions).map((x) => <option>{x}</option>)}
+        <select value={other ? OTHER : v.dec} onChange={(e) => { const x = e.target.value; if (x === OTHER) { setOther(true); setV((o) => ({ ...o, dec: '' })); } else { setOther(false); setV((o) => ({ ...o, dec: x, next: needsNext(x) ? o.next : '' })); } }} style={{ flex: '1 1 180px' }}>
+          <option value="">{c?.work ? 'اللي تم…' : 'القرار…'}</option>{choices.map((x) => <option>{x}</option>)}
+          <option value={OTHER}>✎ {c?.work ? 'حاجة تانية (اكتبها)' : 'قرار تاني (اكتبه)'}</option>
         </select>
+        {other && <input value={v.dec} onInput={(e) => set('dec')(e.target.value)} placeholder={c?.work ? 'اكتب اللي تم' : 'اكتب القرار زي ما اتقال في الجلسة'} style={{ flex: '2 1 260px' }} autofocus />}
         {v.dec === TRANSFER && <span style={{ flex: '1 1 140px' }}><CircuitPick s={s} settings={settings} value={v.circuit} onChange={set('circuit')} /></span>}
-        {needsNext(v.dec) && <label style={{ flex: '1 1 160px', display: 'grid', gap: 2 }}><small class="mute">{nextLabel(v.dec, c?.work)}</small><input type="date" value={v.next} min={addDays(s.d, 1)} onInput={(e) => set('next')(e.target.value)} /></label>}
+        {needsNext(v.dec) && <label style={{ flex: '1 1 160px', display: 'grid', gap: 2 }}><small class="mute">{nextLabel(v.dec, c?.work)}</small><DateInput value={v.next} min={addDays(s.d, 1)} onInput={(e) => set('next')(e.target.value)} /></label>}
         {v.dec === 'حكم' && <div class="seg">{['لصالحنا', 'ضدنا', 'جزئي'].map((x) => <button type="button" key={x} aria-pressed={v.outcome === x} onClick={() => set('outcome')(x)}>{x}</button>)}</div>}
       </div>
-      {v.dec && <input value={v.note} onInput={(e) => set('note')(e.target.value)} placeholder={v.dec === 'حكم' ? 'منطوق الحكم باختصار' : 'تفاصيل (اختياري)'} />}
+      {v.dec && !other && <input value={v.note} onInput={(e) => set('note')(e.target.value)} placeholder={v.dec === 'حكم' ? 'منطوق الحكم باختصار' : 'تفاصيل (اختياري)'} />}
+      {other && v.dec && <input value={v.note} onInput={(e) => set('note')(e.target.value)} placeholder="تفاصيل زيادة (اختياري)" />}
       {v.dec && <div><button class="btn pri sm" disabled={busy} onClick={save}><Icon name="check" />{busy ? 'لحظة…' : 'حفظ وترحيل'}</button></div>}
     </div>
   );

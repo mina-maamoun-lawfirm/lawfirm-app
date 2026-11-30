@@ -1,7 +1,7 @@
 import { h } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
-import { Money, Modal, Field, Combo, Icon, Empty, run, toast, SureButton, useLocal } from '../kit.jsx';
+import { Money, Modal, Field, Combo, Icon, Empty, run, toast, SureButton, useLocal, DateInput } from '../kit.jsx';
 import { fmtDate, parseAmount, today, thisMonth, ymLabel, toArDigits, money } from '../format.js';
 import { newId } from '../../data/db.js';
 
@@ -99,7 +99,7 @@ function PTx({ book, B, t, onClose }) {
         <div class="f2"><Field label="المحفظة"><select value={w} onChange={(e) => setW(e.target.value)}>{B.wallets.filter((x) => !x.off || x.id === w).map((x) => <option value={x.id}>{x.name}</option>)}</select></Field>
           {ty === 'tr' ? <Field label="إلى"><select value={w2} onChange={(e) => setW2(e.target.value)}><option value="">—</option>{B.wallets.filter((x) => !x.off && x.id !== w).map((x) => <option value={x.id}>{x.name}</option>)}</select></Field>
             : <Field label="التصنيف"><select value={c} onChange={(e) => setC(e.target.value)}>{[...new Set([c, ...cats].filter(Boolean))].map((x) => <option>{x}</option>)}</select></Field>}</div>
-        <div class="f2"><Field label="التاريخ"><input type="date" value={d} onInput={(e) => setD(e.target.value)} /></Field>{ty !== 'tr' && <Field label="الشخص أو الجهة"><input value={p} onInput={(e) => setP(e.target.value)} /></Field>}</div>
+        <div class="f2"><Field label="التاريخ"><DateInput value={d} onInput={(e) => setD(e.target.value)} /></Field>{ty !== 'tr' && <Field label="الشخص أو الجهة"><input value={p} onInput={(e) => setP(e.target.value)} /></Field>}</div>
         <Field label="ملاحظة"><input value={n} onInput={(e) => setN(e.target.value)} /></Field>
       </div>
       <div class="acts"><button class="btn pri" onClick={save}>حفظ</button>{t && <SureButton onClick={async () => { if (await run(() => db.pChange(book, { del: [t] }), 'اتمسحت')) onClose(); }}>مسح</SureButton>}<button class="btn" onClick={onClose}>إلغاء</button></div>
@@ -135,10 +135,10 @@ function DebtModal({ x, onClose, onSave, onDelete }) {
       <div class="form">
         <div class="seg"><button aria-pressed={v.k === 'lent'} onClick={() => setV({ ...v, k: 'lent' })}>سلّفت حد</button><button aria-pressed={v.k !== 'lent'} onClick={() => setV({ ...v, k: 'borrowed' })}>عليّا (دين أو قسط)</button></div>
         <div class="f2"><Field label="الشخص أو الجهة"><input value={v.p} onInput={set('p')} /></Field><Field label="المبلغ"><input value={v.a} onInput={set('a')} inputmode="decimal" /></Field>
-          <Field label="عدد الأقساط"><input value={v.inst} onInput={set('inst')} inputmode="numeric" /></Field><Field label="الاستحقاق"><input type="date" value={v.due} onInput={set('due')} /></Field></div>
+          <Field label="عدد الأقساط"><input value={v.inst} onInput={set('inst')} inputmode="numeric" /></Field><Field label="الاستحقاق"><DateInput value={v.due} onInput={set('due')} /></Field></div>
         <Field label="ملاحظة"><input value={v.note} onInput={set('note')} /></Field>
         <section class="card"><h3>الدفعات</h3>{(v.pays || []).map((p, i) => <div key={i} class="row" style={{ justifyContent: 'space-between' }}><span class="fixed">{fmtDate(p.d)}</span><span class="fixed"><Money v={p.a} /> <button class="lnk" onClick={() => setV({ ...v, pays: v.pays.filter((_, j) => j !== i) })}>مسح</button></span></div>)}
-          <div class="row" style={{ marginTop: 6 }}><input value={pa} onInput={(e) => setPa(e.target.value)} placeholder="مبلغ" inputmode="decimal" /><input type="date" value={pd} onInput={(e) => setPd(e.target.value)} /><button class="btn fixed" onClick={() => { const a = parseAmount(pa); if (a > 0) { setV({ ...v, pays: [...(v.pays || []), { d: pd, a }] }); setPa(''); } }}>+ دفعة</button></div></section>
+          <div class="row" style={{ marginTop: 6 }}><input value={pa} onInput={(e) => setPa(e.target.value)} placeholder="مبلغ" inputmode="decimal" /><DateInput value={pd} onInput={(e) => setPd(e.target.value)} /><button class="btn fixed" onClick={() => { const a = parseAmount(pa); if (a > 0) { setV({ ...v, pays: [...(v.pays || []), { d: pd, a }] }); setPa(''); } }}>+ دفعة</button></div></section>
       </div>
       <div class="acts"><button class="btn pri" onClick={() => { const a = parseAmount(v.a); if (!v.p || !(a > 0)) return toast('اكتب الاسم والمبلغ'); onSave({ ...v, a, inst: parseInt(v.inst) || '' }); }}>حفظ</button><SureButton onClick={onDelete}>مسح</SureButton><button class="btn" onClick={onClose}>إلغاء</button></div>
     </Modal>
@@ -159,7 +159,7 @@ function Recs({ book, B, recs }) {
           <Field label="التصنيف"><select value={ed.c} onChange={(e) => setEd({ ...ed, c: e.target.value })}>{(ed.t === 'inc' ? B.ci : B.ce).map((x) => <option>{x}</option>)}</select></Field>
           <Field label="المحفظة"><select value={ed.w} onChange={(e) => setEd({ ...ed, w: e.target.value })}>{B.wallets.map((x) => <option value={x.id}>{x.name}</option>)}</select></Field>
           <Field label="بتتكرر"><select value={ed.f} onChange={(e) => setEd({ ...ed, f: e.target.value })}>{Object.entries(FREQ).map(([k, l]) => <option value={k}>{l}</option>)}</select></Field>
-          <Field label="المرة الجاية"><input type="date" value={ed.next} onInput={(e) => setEd({ ...ed, next: e.target.value })} /></Field>
+          <Field label="المرة الجاية"><DateInput value={ed.next} onInput={(e) => setEd({ ...ed, next: e.target.value })} /></Field>
           <Field label="ملاحظة"><input value={ed.n} onInput={(e) => setEd({ ...ed, n: e.target.value })} /></Field></div>
         <label class="row" style={{ gap: 8 }}><input type="checkbox" checked={ed.on !== false} onChange={(e) => setEd({ ...ed, on: e.target.checked })} style={{ width: 20, minHeight: 20, flex: 'none' }} />شغّالة</label>
       </div>

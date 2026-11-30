@@ -1,7 +1,7 @@
 import { h } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
-import { Money, Modal, Field, Combo, run, toast, Empty, Icon, SureButton, useLocal } from '../kit.jsx';
+import { Money, Modal, Field, Combo, run, toast, Empty, Icon, SureButton, useLocal, DateInput } from '../kit.jsx';
 import { fmtDate, today, toArDigits, timeAgo } from '../format.js';
 import { loose } from '../../core/lists.js';
 import { TREASURY } from '../../core/calc.js';
@@ -141,7 +141,7 @@ function Agenda({ goDone }) {
     {miss.length > 0 && <div class="alert red"><Icon name="octagon-exclamation-point" />فيه {toArDigits(miss.length)} جلسة عدّت ومفيش قرار متسجل. <button class="lnk" onClick={goDone}>سجّلهم من «ما تم بالجلسات»</button></div>}
     <div class="row" style={{ gap: 8 }}>
       <div class="seg">{[['today', 'النهارده'], ['tomorrow', 'بكرة'], ['week', 'الأسبوع ده'], ['next', 'الأسبوع الجاي'], ['day', 'يوم معيّن']].map(([k, l]) => <button key={k} aria-pressed={range === k} onClick={() => setRange(k)}>{l}</button>)}</div>
-      {range === 'day' && <input type="date" value={from} onInput={(e) => setFrom(e.target.value)} style={{ width: 170, flex: 'none' }} />}
+      {range === 'day' && <DateInput value={from} onInput={(e) => setFrom(e.target.value)} style={{ width: 170, flex: 'none' }} />}
       <select value={who} onChange={(e) => setWho(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="">كل المحامين</option>{lawyers.map((x) => <option value={x.id}>{x.name}</option>)}</select>
       <select value={court} onChange={(e) => { setCourt(e.target.value); setCir(''); }} style={{ width: 'auto', flex: 'none' }}><option value="">كل المحاكم</option>{courts.map((x) => <option value={x}>{x}</option>)}</select>
       {court && <select value={cir} onChange={(e) => setCir(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="">كل الدوائر</option>{circuits.map((x) => <option value={x}>دائرة {x}</option>)}</select>}
@@ -298,7 +298,7 @@ export function CaseModal({ c: c0, onClose, newWork }) {
         {c.notes && <div class="card" style={{ background: 'var(--bg)' }}>{c.notes}</div>}
         {archive.filter((f) => f.caseId === c.id).map((f) => <div key={f.id} class="alert green"><Icon name="archive" />{f.pending ? 'فيه طلب حفظ للملف مستني الاعتماد' : `الملف محفوظ في ${f.box} — رقم ${toArDigits(f.no)} (${f.status})`}</div>)}
         <section class="card"><h3><Icon name="history" />{c.work ? 'المتابعات' : 'الجلسات'}</h3>
-          {can('cases') && <div class="row" style={{ gap: 6, justifyContent: 'flex-start' }}><input type="date" value={add} onInput={(e) => setAdd(e.target.value)} style={{ width: 170 }} /><button class="btn sm" onClick={addSession}>{c.work ? '+ متابعة' : '+ جلسة'}</button></div>}
+          {can('cases') && <div class="row" style={{ gap: 6, justifyContent: 'flex-start' }}><DateInput value={add} onInput={(e) => setAdd(e.target.value)} style={{ width: 170 }} /><button class="btn sm" onClick={addSession}>{c.work ? '+ متابعة' : '+ جلسة'}</button></div>}
           {!ss.length && <div class="mute">مفيش جلسات</div>}
           {ss.map((s) => <div key={s.id} class="act">
             <span style={{ minWidth: 0 }}><b class="num">{fmtDate(s.d)}</b>{' ← '}{s.status === 'done' ? <>{s.decision}{s.judgment ? <span class={'tag ' + (s.judgment.outcome === 'لصالحنا' ? 'green' : s.judgment.outcome === 'ضدنا' ? 'red' : 'amber')} style={{ marginInlineStart: 6 }}>{s.judgment.outcome}</span> : ''}{s.next ? <>{' ← '}<span class="num">{fmtDate(s.next)}</span></> : ''}{s.deadline?.due && !s.deadline.done ? <small class="mute"> · آخر ميعاد {s.deadline.name}: {fmtDate(s.deadline.due)}</small> : ''}{s.note ? <small class="mute" style={{ display: 'block' }}>{s.note}</small> : ''}</> : s.d < today() ? <span class="bad">عدّت ومفيش قرار</span> : <span class="mute">جاية · {idx.hol[s.h]?.name?.split(' ')[0]}</span>}</span>

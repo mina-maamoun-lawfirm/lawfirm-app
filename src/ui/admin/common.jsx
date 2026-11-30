@@ -52,7 +52,8 @@ export function StatementTable({ st, idx, showCc = true, showHolder = true, onRo
 }
 
 // ---------- Excel helpers
-export function sheetFromAoA(aoa, widths) { const ws = XLSX.utils.aoa_to_sheet(aoa); if (widths) ws['!cols'] = widths.map((w) => ({ wch: w })); return ws; }
+export const xlDates = (aoa) => aoa.map((r) => r.map((v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(v + 'T12:00:00') : v)));
+export function sheetFromAoA(aoa, widths) { const ws = XLSX.utils.aoa_to_sheet(xlDates(aoa), { cellDates: true, dateNF: 'dd/mm/yyyy' }); if (widths) ws['!cols'] = widths.map((w) => ({ wch: w })); return ws; }
 export async function saveWorkbook(sheets, name) {
   const wb = XLSX.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] };
   for (const [n, ws] of sheets) XLSX.utils.book_append_sheet(wb, ws, n.slice(0, 31));

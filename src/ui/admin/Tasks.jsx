@@ -1,7 +1,7 @@
 import { h } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
-import { Modal, Field, run, toast, Empty, Icon, SureButton, useLocal } from '../kit.jsx';
+import { Modal, Field, run, toast, Empty, Icon, SureButton, useLocal, DateInput } from '../kit.jsx';
 import { fmtDate, today, toArDigits, timeAgo } from '../format.js';
 import { TREASURY } from '../../core/calc.js';
 
@@ -66,7 +66,7 @@ function TaskModal({ x, lawyers, onClose }) {
       <div class="form">
         <Field label="المهمة"><input value={f.title} onInput={(e) => setF({ ...f, title: e.target.value })} placeholder="مثلًا: استلام صورة حكم من محكمة شمال القاهرة" autofocus /></Field>
         <Field label="تفاصيل (اختياري)"><textarea value={f.note} onInput={(e) => setF({ ...f, note: e.target.value })} /></Field>
-        <Field label="لحد إمتى (اختياري)"><input type="date" value={f.due} min={x ? undefined : today()} onInput={(e) => setF({ ...f, due: e.target.value })} /></Field>
+        <Field label="لحد إمتى (اختياري)"><DateInput value={f.due} min={x ? undefined : today()} onInput={(e) => setF({ ...f, due: e.target.value })} /></Field>
         <Field label={x ? 'المحامي' : 'لمين (تقدر تختار أكتر من واحد)'}><div class="row" style={{ gap: 6 }}>{lawyers.map((u) => <button type="button" key={u.h} class={'btn sm fixed' + (f.uids.includes(u.h) ? ' pri' : '')} onClick={() => tog(u.h)}>{u.name}</button>)}</div></Field>
       </div>
       <div class="acts"><button class="btn pri" onClick={save}>{x ? 'حفظ' : 'ابعت المهمة'}</button><button class="btn" onClick={onClose}>إلغاء</button></div>

@@ -1,6 +1,6 @@
 import { h } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { useApp, Icon, Field, Money, run, toast, Empty, SureButton } from '../kit.jsx';
+import { useApp, Icon, Field, Money, run, toast, Empty, SureButton, DateInput } from '../kit.jsx';
 import { fmtDate, today, toArDigits, ymLabel, thisMonth } from '../format.js';
 import { currentPosition, isElectron } from '../platform.js';
 import { newId } from '../../data/db.js';
@@ -129,7 +129,7 @@ export function MyAttendance({ checks, fixes, leaves, slips }) {
     <form class="card form" onSubmit={ask}>
       <h3><Icon name="tree-palm" />الإجازات</h3>
       {allow > 0 && <div>رصيدك السنة دي: <b>{toArDigits(Math.max(0, allow - taken))}</b> يوم من {toArDigits(allow)} (خدت {toArDigits(taken)})</div>}
-      <div class="f2"><Field label="من"><input type="date" value={lf.from} onInput={(e) => setLf({ ...lf, from: e.target.value, to: lf.to < e.target.value ? e.target.value : lf.to })} /></Field><Field label="لحد"><input type="date" value={lf.to} min={lf.from} onInput={(e) => setLf({ ...lf, to: e.target.value })} /></Field></div>
+      <div class="f2"><Field label="من"><DateInput value={lf.from} onInput={(e) => setLf({ ...lf, from: e.target.value, to: lf.to < e.target.value ? e.target.value : lf.to })} /></Field><Field label="لحد"><DateInput value={lf.to} min={lf.from} onInput={(e) => setLf({ ...lf, to: e.target.value })} /></Field></div>
       <Field label="السبب"><input value={lf.reason} onInput={(e) => setLf({ ...lf, reason: e.target.value })} /></Field>
       <button class="btn">اطلب إجازة ({toArDigits(workDaysBetween(lf.from, lf.to >= lf.from ? lf.to : lf.from, me.workDays || DEFAULT_WORKDAYS))} يوم شغل)</button>
       {[...leaves].sort((x, y) => (y.ts || 0) - (x.ts || 0)).slice(0, 10).map((l) => <div key={l.id} class="row" style={{ justifyContent: 'space-between', borderTop: '1px solid var(--line)', paddingTop: 6 }}>

@@ -203,3 +203,9 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 @media (max-width: 860px) { .nav-g { display: none; } }
 /* English (left-to-right): point arrows the other way */
 [dir=ltr] .lucide-chevron-left, [dir=ltr] .lucide-chevron-right, [dir=ltr] .lucide-arrow-left, [dir=ltr] .lucide-arrow-right { transform: scaleX(-1); }
+/* date fields: day/month/year text + calendar button */
+.date-in { position: relative; display: flex; align-items: center; width: 100%; min-width: 150px; }
+.date-in > input[type=text] { flex: 1; width: 100%; padding-inline-end: 42px; text-align: right; }
+[dir=ltr] .date-in > input[type=text] { text-align: left; }
+.date-in .date-btn { position: absolute; inset-inline-end: 6px; background: none; border: 0; padding: 6px; cursor: pointer; color: var(--muted, #666); display: flex; }
+.date-in .date-pick { position: absolute; inset-inline-end: 6px; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }

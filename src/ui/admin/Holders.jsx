@@ -1,7 +1,7 @@
 import { h } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
-import { Money, Modal, Field, Icon, Empty } from '../kit.jsx';
+import { Money, Modal, Field, Icon, Empty, DateInput } from '../kit.jsx';
 import { fmtDate, toArDigits, today, monthStart, thisMonth } from '../format.js';
 import { statement, TREASURY } from '../../core/calc.js';
 import { StatementTable, statementAoA, sheetFromAoA, saveWorkbook, printStatement, HolderName } from './common.jsx';
@@ -69,8 +69,8 @@ export function StatementModal({ kind, id, onClose, onPay, extra }) {
   return (
     <Modal title={title} onClose={onClose} wide>
       <div class="row" style={{ marginBottom: 12 }}>
-        <label class="f fixed"><span>من</span><input type="date" value={from} onInput={(e) => setFrom(e.target.value)} /></label>
-        <label class="f fixed"><span>إلى</span><input type="date" value={to} onInput={(e) => setTo(e.target.value)} /></label>
+        <label class="f fixed"><span>من</span><DateInput value={from} onInput={(e) => setFrom(e.target.value)} /></label>
+        <label class="f fixed"><span>إلى</span><DateInput value={to} onInput={(e) => setTo(e.target.value)} /></label>
         <div class="seg fixed"><button onClick={() => { setFrom(monthStart(thisMonth())); setTo(today()); }}>الشهر ده</button><button onClick={() => { setFrom(`${today().slice(0, 4)}-01-01`); setTo(today()); }}>السنة دي</button><button onClick={() => { setFrom('2000-01-01'); setTo(today()); }}>من الأول</button></div>
       </div>
       <div class="figs" style={{ marginBottom: 12 }}>

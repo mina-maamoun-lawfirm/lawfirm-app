@@ -1,7 +1,7 @@
 import { h } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
-import { Money, Combo, Icon, Empty, Tile, useLocal } from '../kit.jsx';
+import { Money, Combo, Icon, Empty, Tile, useLocal, DateInput } from '../kit.jsx';
 import { MONTHS, today, toArDigits, fmtDate } from '../format.js';
 import { spendByAna, monthlyMatrix, allBalances } from '../../core/calc.js';
 import { sheetFromAoA, saveWorkbook } from './common.jsx';
@@ -44,8 +44,8 @@ function ByAna() {
       <div class="card row">
         <Scope value={scope} onChange={setScope} />
         <Combo value={hol} onChange={setHol} options={lists.holders.filter((x) => !x.off)} placeholder="صاحب العهدة (الكل)" allowEmpty />
-        <label class="f fixed"><span>من</span><input type="date" value={from} onInput={(e) => setFrom(e.target.value)} /></label>
-        <label class="f fixed"><span>إلى</span><input type="date" value={to} onInput={(e) => setTo(e.target.value)} /></label>
+        <label class="f fixed"><span>من</span><DateInput value={from} onInput={(e) => setFrom(e.target.value)} /></label>
+        <label class="f fixed"><span>إلى</span><DateInput value={to} onInput={(e) => setTo(e.target.value)} /></label>
         <button class="btn fixed" onClick={() => saveWorkbook([['حسب البند', sheetFromAoA([[title], [`من ${from} إلى ${to}`], [], ['م', 'البند', 'المبلغ', 'النسبة'], ...items.map(([a, v], i) => [i + 1, idx.ana[a]?.name, v, Math.round((v / total) * 1000) / 10 + '%']), ['', 'الإجمالي', total]], [5, 30, 14, 10])]], `${title}.xlsx`)}><Icon name="file-spreadsheet" />إكسيل</button>
       </div>
       <section class="card">
@@ -97,7 +97,7 @@ function BalancesAt() {
   return (
     <>
       <div class="card row">
-        <label class="f fixed"><span>الأرصدة حتى تاريخ</span><input type="date" value={at} onInput={(e) => setAt(e.target.value)} /></label>
+        <label class="f fixed"><span>الأرصدة حتى تاريخ</span><DateInput value={at} onInput={(e) => setAt(e.target.value)} /></label>
         <button class="btn fixed" onClick={() => saveWorkbook([['الأرصدة', sheetFromAoA([[`الأرصدة حتى ${at}`], [], ['رصيد الخزنة', b.treasury], [], ['صاحب العهدة', 'الرصيد'], ...hols.map((x) => [x.name, b.holders[x.id]]), [], ['الموكل / الشركة', 'المصروفات', 'السداد', 'الرصيد'], ...ents.map((e) => [e.name, b.ccOut[e.id] || 0, b.ccIn[e.id] || 0, b.ccs[e.id]])], [40, 14, 14, 14])]], `الأرصدة ${at}.xlsx`)}><Icon name="file-spreadsheet" />إكسيل (زي صفحة الترحيل)</button>
       </div>
       <div class="figs"><div class="fig hero"><span>رصيد الخزنة في {fmtDate(at)}</span><b><Money v={b.treasury} /></b></div>{hols.map((x) => <div class="fig" key={x.id}><span>{x.name}</span><b><Money v={b.holders[x.id]} sign /></b></div>)}</div>

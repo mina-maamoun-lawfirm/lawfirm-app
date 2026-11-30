@@ -1,7 +1,7 @@
 // The case form shared by the office and the lawyers: the essentials up front, the rest folded away.
 import { h } from 'preact';
 import { useState } from 'preact/hooks';
-import { Field, Combo } from './kit.jsx';
+import { Field, Combo, DateInput } from './kit.jsx';
 import { findCourt, findCircuit, canonCourt, oppositeRole } from '../core/legal.js';
 import { poaTitle } from '../core/archive.js';
 
@@ -47,7 +47,7 @@ export function CaseForm({ f, setF, L, clients, lawyers, isNew, canAddCircuit, c
         <Field label="الدرجة"><select value={f.degree} onChange={(e) => set('degree')(e.target.value)}>{L.degrees.map((x) => <option>{x}</option>)}{f.degree && !L.degrees.includes(f.degree) && <option>{f.degree}</option>}</select></Field>
       </div>
       {lawyers && <Field label="المحامين المسؤولين" hint="أول واحد بتروحله الجلسات تلقائي"><div class="row" style={{ gap: 6 }}>{lawyers.map((x) => <button type="button" key={x.id} class={'btn sm fixed' + (f.lawyers.includes(x.id) ? ' pri' : '')} onClick={() => set('lawyers')(f.lawyers.includes(x.id) ? f.lawyers.filter((y) => y !== x.id) : [...f.lawyers, x.id])}>{x.name}</button>)}</div></Field>}
-      {isNew && <Field label="ميعاد أول جلسة"><input type="date" value={f.first} onInput={(e) => set('first')(e.target.value)} style={{ maxWidth: 220 }} /></Field>}
+      {isNew && <Field label="ميعاد أول جلسة"><DateInput value={f.first} onInput={(e) => set('first')(e.target.value)} style={{ maxWidth: 220 }} /></Field>}
       <button type="button" class="lnk" style={{ justifySelf: 'start' }} onClick={() => setMore(!more)}>{more ? '− اخفي التفاصيل الإضافية' : '+ تفاصيل إضافية (الموضوع، التوكيل، مكان الملف، ملاحظات)'}</button>
       {more && <>
         <Field label="موضوع الدعوى"><input value={f.subject} onInput={(e) => set('subject')(e.target.value)} placeholder="مثلًا: إنهاء خدمة تعسفي، صحة توقيع، طرد للغصب" /></Field>
@@ -89,7 +89,7 @@ export function WorkForm({ f, setF, L, clients, lawyers, isNew, clientHint, poas
         <Field label="السنة"><input value={f.year} onInput={(e) => set('year')(e.target.value)} inputmode="numeric" /></Field>
       </div>
       {lawyers && <Field label="المحامين المسؤولين" hint="أول واحد بتروحله المتابعات تلقائي"><div class="row" style={{ gap: 6 }}>{lawyers.map((x) => <button type="button" key={x.id} class={'btn sm fixed' + (f.lawyers.includes(x.id) ? ' pri' : '')} onClick={() => set('lawyers')(f.lawyers.includes(x.id) ? f.lawyers.filter((y) => y !== x.id) : [...f.lawyers, x.id])}>{x.name}</button>)}</div></Field>}
-      {isNew && <Field label="ميعاد أول متابعة"><input type="date" value={f.first} onInput={(e) => set('first')(e.target.value)} style={{ maxWidth: 220 }} /></Field>}
+      {isNew && <Field label="ميعاد أول متابعة"><DateInput value={f.first} onInput={(e) => set('first')(e.target.value)} style={{ maxWidth: 220 }} /></Field>}
       <button type="button" class="lnk" style={{ justifySelf: 'start' }} onClick={() => setMore(!more)}>{more ? '− اخفي التفاصيل الإضافية' : '+ تفاصيل إضافية (التوكيل، مكان الملف، ملاحظات)'}</button>
       {more && <>
         <div class="f2">

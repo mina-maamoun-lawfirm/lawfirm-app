@@ -1,7 +1,7 @@
 import { h } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
-import { Money, Modal, Field, Combo, run, toast, Empty, Icon, SureButton, Tile, useLocal } from '../kit.jsx';
+import { Money, Modal, Field, Combo, run, toast, Empty, Icon, SureButton, Tile, useLocal, DateInput } from '../kit.jsx';
 import { fmtDate, parseAmount, today, toArDigits, money } from '../format.js';
 import { DirChip, AnaCell, HolderName, ledgerAoA, sheetFromAoA, saveWorkbook } from './common.jsx';
 import { ccOptions, anaOptions, loose, norm, KIND_SIDE, travelTopUp } from '../../core/lists.js';
@@ -44,8 +44,8 @@ export function Ledger() {
           <div class="row">
             <Combo value={f.dir} onChange={set('dir')} options={lists.dirs} placeholder="التوجيه" allowEmpty />
             <Combo value={f.ana} onChange={set('ana')} options={lists.anas} placeholder="البند" allowEmpty render={(a) => <><Tile icon={a.icon} color={a.color} size={24} />{a.name}</>} />
-            <label class="f fixed" style={{ flex: '0 1 160px' }}><span>من</span><input type="date" value={f.from} onInput={(e) => set('from')(e.target.value)} /></label>
-            <label class="f fixed" style={{ flex: '0 1 160px' }}><span>إلى</span><input type="date" value={f.to} onInput={(e) => set('to')(e.target.value)} /></label>
+            <label class="f fixed" style={{ flex: '0 1 160px' }}><span>من</span><DateInput value={f.from} onInput={(e) => set('from')(e.target.value)} /></label>
+            <label class="f fixed" style={{ flex: '0 1 160px' }}><span>إلى</span><DateInput value={f.to} onInput={(e) => set('to')(e.target.value)} /></label>
             {active && <button class="btn fixed" onClick={() => { setQ(''); setF({ dir: '', ana: '', cc: '', h: '', from: '', to: '' }); }}>مسح الفلاتر</button>}
           </div>
           <div class="mute" style={{ fontSize: 13 }}>{toArDigits(list.length)} حركة · منصرف <Money v={tot[0]} cls="exp" /> · وارد <Money v={tot[1]} cls="inc" /></div>
@@ -145,7 +145,7 @@ export function EntryModal({ row, onClose, preset = {}, onSaved, title }) {
         </div>
         <div class="f2">
           <Field label="صاحب العهدة" hint={hh && calc ? `رصيده الحالي: ${money(calc.b.holders[hh] || 0)}` : ''}><Combo value={hh} onChange={setH} options={holders} disabled={ro || !D} render={(x) => <><span class="dot" style={{ background: x.color }} />{x.name}</>} /></Field>
-          <Field label="التاريخ"><input type="date" value={d} onInput={(e) => setD(e.target.value)} /></Field>
+          <Field label="التاريخ"><DateInput value={d} onInput={(e) => setD(e.target.value)} /></Field>
         </div>
         <div class="f2">
           <Field label="المبلغ"><input class="amt-in" style={{ fontSize: 20 }} value={amt} onInput={(e) => setAmt(e.target.value)} inputmode="decimal" placeholder="0" /></Field>

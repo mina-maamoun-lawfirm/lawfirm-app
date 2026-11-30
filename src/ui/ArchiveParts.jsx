@@ -1,7 +1,7 @@
 // Archive (الحفظ) and power of attorney (التوكيلات) pieces shared by the office and the lawyers.
 import { h } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
-import { Modal, Field, Combo, run, toast, Icon, SureButton, Empty } from './kit.jsx';
+import { Modal, Field, Combo, run, toast, Icon, SureButton, Empty, DateInput } from './kit.jsx';
 import { fmtDate, today, toArDigits, esc } from './format.js';
 import { htmlToPdf } from './platform.js';
 import { loose } from '../core/lists.js';
@@ -24,7 +24,7 @@ export function fileFromCase(c, sessions = []) {
 const PAGE = '<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><style>body{font-family:Tahoma,Arial;padding:24px;font-size:13px}h1{font-size:20px;margin:0 0 8px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:6px;text-align:right}th{background:#f2f2f2}.big td{font-size:16px;padding:10px}.k{width:28%;background:#f7f7f7;font-weight:bold}</style></head><body>';
 export function printCover(f, idx, office) {
   const r = (k, v) => `<tr><td class="k">${esc(k)}</td><td>${esc(v ?? '')}</td></tr>`;
-  const html = `${PAGE}<h1>${esc(office?.name || '')} — ملف حفظ</h1><table class="big">${r('الصندوق', f.box)}${r('رقم الحفظ', f.no)}${r('الموكل', entName(idx, f))}${r('الخصم', f.opponent)}${r('رقم الدعوى', f.caseNo ? `${f.caseNo}${f.year ? ' لسنة ' + f.year : ''}` : '')}${r('المحكمة أو الجهة', f.court)}${r('الدائرة', f.circuit)}${r('الموضوع', f.subject)}${r('آخر ما تم', f.last)}${r('نوع الملف', f.type)}${r('تاريخ الحفظ', f.d)}${f.originals ? r('أصول داخل الملف', f.originalsNote || 'نعم') : ''}</table></body></html>`;
+  const html = `${PAGE}<h1>${esc(office?.name || '')} — ملف حفظ</h1><table class="big">${r('الصندوق', f.box)}${r('رقم الحفظ', f.no)}${r('الموكل', entName(idx, f))}${r('الخصم', f.opponent)}${r('رقم الدعوى', f.caseNo ? `${f.caseNo}${f.year ? ' لسنة ' + f.year : ''}` : '')}${r('المحكمة أو الجهة', f.court)}${r('الدائرة', f.circuit)}${r('الموضوع', f.subject)}${r('آخر ما تم', f.last)}${r('نوع الملف', f.type)}${r('تاريخ الحفظ', fmtDate(f.d))}${f.originals ? r('أصول داخل الملف', f.originalsNote || 'نعم') : ''}</table></body></html>`;
   return htmlToPdf(html, `غلاف ملف ${f.box} - ${f.no}.pdf`, { sub: 'الحفظ' });
 }
 export function printBox(box, files, idx, office) {
@@ -79,13 +79,13 @@ export function ArchiveModal({ f0, files, boxes, entities, settings, db, by, req
         <div class="f2">
           <Field label="الصندوق"><select value={f.box} onChange={(e) => pickBox(e.target.value)}><option value="">اختار…</option>{boxes.map((b) => <option value={b.name}>{b.name}{b.free != null ? ` — فاضي ${b.free}` : ''}</option>)}</select></Field>
           {!ro && <Field label="رقم الحفظ" hint={f.box ? `الرقم التالي في الصندوق: ${toArDigits(nextNo(files.filter((y) => y.id !== f.id && !y.pending), f.box))}` : ''}><input value={f.no} onInput={(e) => set('no')(e.target.value)} inputmode="numeric" /></Field>}
-          <Field label="تاريخ الحفظ"><input type="date" value={f.d} onInput={(e) => set('d')(e.target.value)} /></Field>
+          <Field label="تاريخ الحفظ"><DateInput value={f.d} onInput={(e) => set('d')(e.target.value)} /></Field>
         </div>
         <label class="row" style={{ gap: 8 }}><input type="checkbox" checked={f.originals} onChange={(e) => set('originals')(e.target.checked)} style={{ width: 20, minHeight: 20, flex: 'none' }} />فيه أصول داخل الملف</label>
         {f.originals && <Field label="بيان الأصول"><input value={f.originalsNote} onInput={(e) => set('originalsNote')(e.target.value)} placeholder="مثلًا: أصل التوكيل، أصل العقد" /></Field>}
         {!ro && !isNew && <div class="f2">
           <Field label="حالة الملف"><select value={f.status} onChange={(e) => setF((x) => ({ ...x, status: e.target.value, moveDate: e.target.value === 'بالحفظ' ? '' : x.moveDate || today(), to: e.target.value === 'بالحفظ' ? '' : x.to }))}>{FILE_STATUS.map((x) => <option>{x}</option>)}</select></Field>
-          {f.status !== 'بالحفظ' && <Field label="تاريخ الحركة"><input type="date" value={f.moveDate || ''} onInput={(e) => set('moveDate')(e.target.value)} /></Field>}
+          {f.status !== 'بالحفظ' && <Field label="تاريخ الحركة"><DateInput value={f.moveDate || ''} onInput={(e) => set('moveDate')(e.target.value)} /></Field>}
           {f.status === 'خرج مؤقتا' && <Field label="المحامي المستلم"><select value={f.toH || ''} onChange={(e) => setF((x) => ({ ...x, toH: e.target.value, to: idx.hol[e.target.value]?.name || '' }))}><option value="">اختار…</option>{Object.values(idx.hol).filter((x) => !x.treasury && !x.off).map((x) => <option value={x.id}>{x.name}</option>)}</select></Field>}
           {f.status === 'تم تسليمه للموكل' && <Field label="المستلم"><input value={f.to || ''} onInput={(e) => set('to')(e.target.value)} /></Field>}
         </div>}
@@ -158,7 +158,7 @@ export function PoaModal({ p0, poas, entities, cases = [], settings, db, by, req
           <Field label="رقم التوكيل"><input value={p.no} onInput={(e) => set('no')(e.target.value)} inputmode="numeric" /></Field>
           <Field label="الحرف"><input value={p.letter} onInput={(e) => set('letter')(e.target.value)} style={{ maxWidth: 90 }} /></Field>
           <Field label="السنة"><input value={p.year} onInput={(e) => set('year')(e.target.value)} inputmode="numeric" /></Field>
-          <Field label="تاريخ التوكيل"><input type="date" value={p.date} onInput={(e) => set('date')(e.target.value)} /></Field>
+          <Field label="تاريخ التوكيل"><DateInput value={p.date} onInput={(e) => set('date')(e.target.value)} /></Field>
         </div>
         <div class="f2">
           <Field label="مكتب التوثيق"><input value={p.office} list="poa-off" onInput={(e) => set('office')(e.target.value)} /><datalist id="poa-off">{uniq('office').map((x) => <option value={x} />)}</datalist></Field>

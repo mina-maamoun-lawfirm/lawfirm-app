@@ -9,7 +9,7 @@ import { today } from '../format.js';
 export function fullWorkbook({ rows, lists, fees = [], phones = {} }) {
   const idx = makeIndex(lists);
   const wb = XLSX.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] };
-  const add = (name, aoa, w) => { const ws = XLSX.utils.aoa_to_sheet(aoa); if (w) ws['!cols'] = w.map((x) => ({ wch: x })); XLSX.utils.book_append_sheet(wb, ws, name); };
+  const add = (name, aoa, w) => { const ws = XLSX.utils.aoa_to_sheet(aoa.map((r) => r.map((v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(v + 'T12:00:00') : v))), { cellDates: true, dateNF: 'dd/mm/yyyy' }); if (w) ws['!cols'] = w.map((x) => ({ wch: x })); XLSX.utils.book_append_sheet(wb, ws, name); };
   const sorted = [...rows].sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : (a.ts || 0) - (b.ts || 0)));
   add('أجمالى الحركات', ledgerAoA(sorted, idx), [6, 5, 11, 18, 20, 30, 40, 28, 12, 12]);
   const b = allBalances(rows, lists.officeCc);

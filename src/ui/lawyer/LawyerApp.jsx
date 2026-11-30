@@ -1,6 +1,6 @@
 import { h } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { useApp, Money, Icon, Tile, Combo, Field, Modal, run, toast, Empty, SureButton, useLocal } from '../kit.jsx';
+import { useApp, Money, Icon, Tile, Combo, Field, Modal, run, toast, Empty, SureButton, useLocal, DateInput } from '../kit.jsx';
 import { fmtDate, parseAmount, today, timeAgo, toArDigits, money, ymLabel } from '../format.js';
 import { lawyerAnaOptions, lawyerDirFor } from '../../core/lists.js';
 import { statement } from '../../core/calc.js';
@@ -81,12 +81,12 @@ export function LawyerApp() {
   }, [tomN.length]);
   const prevT = useRef(null);
   useEffect(() => {
-    if (prevT.current) { const fresh = tasks.filter((x) => !prevT.current.has(x.id) && x.status !== 'done'); if (fresh.length) notify(fresh.length === 1 ? 'مهمة جديدة' : `${fresh.length} مهام جديدة`, fresh.map((x) => x.title + (x.due ? ` (لحد ${x.due})` : '')).join('\n')); }
+    if (prevT.current) { const fresh = tasks.filter((x) => !prevT.current.has(x.id) && x.status !== 'done'); if (fresh.length) notify(fresh.length === 1 ? 'مهمة جديدة' : `${fresh.length} مهام جديدة`, fresh.map((x) => x.title + (x.due ? ` (لحد ${fmtDate(x.due)})` : '')).join('\n')); }
     prevT.current = new Set(tasks.map((x) => x.id));
   }, [tasks]);
   const prevL = useRef(null);
   useEffect(() => {
-    if (prevL.current) for (const l of leaves) if (prevL.current[l.id] === 'pending' && l.status !== 'pending') notify(l.status === 'approved' ? 'اتوافق على إجازتك' : 'تم رفض الإجازة', `${l.from}${l.to !== l.from ? ' → ' + l.to : ''}${l.why ? ': ' + l.why : ''}`);
+    if (prevL.current) for (const l of leaves) if (prevL.current[l.id] === 'pending' && l.status !== 'pending') notify(l.status === 'approved' ? 'اتوافق على إجازتك' : 'تم رفض الإجازة', `${fmtDate(l.from)}${l.to !== l.from ? ' → ' + fmtDate(l.to) : ''}${l.why ? ': ' + l.why : ''}`);
     prevL.current = Object.fromEntries(leaves.map((l) => [l.id, l.status]));
   }, [leaves]);
 
@@ -266,7 +266,7 @@ function NewExpense({ req, onDone, reqs = [], rows = [], preset, noShortcuts, ex
       </Field>
       <Field label="المبلغ"><input class="amt-in" value={amt} onInput={(e) => setAmt(e.target.value)} inputmode="decimal" placeholder="0" /></Field>
       <Field label="البيان" hint="مثلًا: محكمة شمال القاهرة حضور جلسة"><input value={st} onInput={(e) => setSt(e.target.value)} /></Field>
-      <Field label="التاريخ"><input type="date" value={d} max={today()} onInput={(e) => setD(e.target.value)} /></Field>
+      <Field label="التاريخ"><DateInput value={d} max={today()} onInput={(e) => setD(e.target.value)} /></Field>
       {dup && <DupBox dup={dup} who="إنت" onYes={() => save(null, true)} onNo={() => setDup(null)} />}
       {!dup && <button class="btn pri" disabled={busy} style={{ minHeight: 48, fontSize: 16 }}>{busy ? 'لحظة…' : req ? 'ابعت التعديل' : 'ابعت للمراجعة'}</button>}
     </form>
@@ -303,7 +303,7 @@ function MyStatement({ rows }) {
   const st = useMemo(() => (rows ? statement(rows, () => true, { from, to: today() }) : null), [rows, from]);
   if (!st) return <Empty>جاري التحميل…</Empty>;
   return (<>
-    <div class="row"><label class="f"><span>من تاريخ</span><input type="date" value={from} onInput={(e) => setFrom(e.target.value)} /></label></div>
+    <div class="row"><label class="f"><span>من تاريخ</span><DateInput value={from} onInput={(e) => setFrom(e.target.value)} /></label></div>
     <div class="figs" style={{ gridTemplateColumns: 'repeat(2, minmax(0,1fr))' }}>
       <div class="fig"><span>استلمت</span><b class="inc"><Money v={st.totalIn} /></b></div>
       <div class="fig"><span>صرفت</span><b class="exp"><Money v={st.totalOut} /></b></div>

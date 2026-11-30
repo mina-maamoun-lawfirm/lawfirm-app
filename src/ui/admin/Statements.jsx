@@ -1,7 +1,7 @@
 import { h } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
-import { Money, Modal, Field, Combo, run, toast, Empty, Icon, Tile, SureButton, useLocal } from '../kit.jsx';
+import { Money, Modal, Field, Combo, run, toast, Empty, Icon, Tile, SureButton, useLocal, DateInput } from '../kit.jsx';
 import { fmtDate, today, toArDigits, money2, esc } from '../format.js';
 import { TREASURY } from '../../core/calc.js';
 import { anaOptions } from '../../core/lists.js';
@@ -49,8 +49,8 @@ export function ClientSheetPanel({ cc }) {
   return (
     <div class="form">
       <div class="row" style={{ gap: 8 }}>
-        <label class="f fixed"><span>من</span><input type="date" value={from} onInput={(e) => setFrom(e.target.value)} /></label>
-        <label class="f fixed"><span>إلى</span><input type="date" value={to} onInput={(e) => setTo(e.target.value)} /></label>
+        <label class="f fixed"><span>من</span><DateInput value={from} onInput={(e) => setFrom(e.target.value)} /></label>
+        <label class="f fixed"><span>إلى</span><DateInput value={to} onInput={(e) => setTo(e.target.value)} /></label>
         {start.last && <span class="tag">آخر فترة اتقفلت لحد {fmtDate(start.last.to)}</span>}
       </div>
       <div class="card" style={{ padding: 0 }}><div class="tbl-wrap" style={{ border: 0 }}><table class="tbl">
@@ -102,8 +102,8 @@ function ItemStatement() {
     <div class="row" style={{ gap: 8 }}>
       <div class="seg"><button aria-pressed={by === 'ana'} onClick={() => { setBy('ana'); setId(''); }}>بند (التحليلى)</button><button aria-pressed={by === 'dir'} onClick={() => { setBy('dir'); setId(''); }}>توجيه</button></div>
       <div style={{ minWidth: 240, flex: 1 }}><Combo value={id} onChange={setId} options={opts} placeholder={by === 'ana' ? 'اختار البند' : 'اختار التوجيه'} /></div>
-      <label class="f fixed"><span>من</span><input type="date" value={from} onInput={(e) => setFrom(e.target.value)} /></label>
-      <label class="f fixed"><span>إلى</span><input type="date" value={to} onInput={(e) => setTo(e.target.value)} /></label>
+      <label class="f fixed"><span>من</span><DateInput value={from} onInput={(e) => setFrom(e.target.value)} /></label>
+      <label class="f fixed"><span>إلى</span><DateInput value={to} onInput={(e) => setTo(e.target.value)} /></label>
     </div>
     {!id ? <Empty>اختار {by === 'ana' ? 'البند' : 'التوجيه'}</Empty> : <>
       <div class="figs"><div class="fig"><span>عدد الحركات</span><b>{toArDigits(list.length)}</b></div><div class="fig"><span>المصروف</span><b><Money v={out} cls="exp" /></b></div><div class="fig"><span>الوارد</span><b><Money v={inn} cls="inc" /></b></div></div>

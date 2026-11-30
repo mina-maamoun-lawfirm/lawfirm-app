@@ -110,3 +110,38 @@ export function useLocal(key, init) {
 }
 
 export function Empty({ children }) { return <div class="empty">{children}</div>; }
+
+// ---------------------------------------------------------------- dates: always shown day/month/year
+const isoToDmy = (iso) => (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
+/** "30/11/2026", "30-11-26", "٣٠/١١/٢٠٢٦" or "30112026" → "2026-11-30" (null if not a real date). */
+export function dmyToIso(s) {
+  const t = String(s || '').replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim();
+  let m = t.match(/^(\d{1,2})\D+(\d{1,2})\D+(\d{2}|\d{4})$/) || t.match(/^(\d{2})(\d{2})(\d{4})$/);
+  if (!m) return null;
+  let [, d, mo, y] = m; if (y.length === 2) y = '20' + y;
+  const iso = `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const dt = new Date(iso + 'T12:00:00Z');
+  return !isNaN(dt) && dt.toISOString().slice(0, 10) === iso ? iso : null;
+}
+/** Date field shown as day/month/year on every device; the value in and out stays yyyy-mm-dd. */
+export function DateInput({ value = '', onInput, onChange, min, max, style, disabled, autofocus }) {
+  const [txt, setTxt] = useState(isoToDmy(value));
+  const pick = useRef();
+  useEffect(() => { if (dmyToIso(txt) !== (value || null)) setTxt(isoToDmy(value)); }, [value]);
+  const emit = (iso) => { const e = { target: { value: iso } }; if (onInput) onInput(e); if (onChange) onChange(e); };
+  const typed = (t) => {
+    setTxt(t);
+    if (!t.trim()) return emit('');
+    const iso = dmyToIso(t);
+    if (iso && (!min || iso >= min) && (!max || iso <= max)) emit(iso);
+  };
+  const open = () => { const el = pick.current; if (!el) return; try { el.showPicker(); } catch { el.focus(); el.click(); } };
+  return (
+    <span class="date-in" style={style}>
+      <input type="text" inputmode="numeric" dir="ltr" placeholder="يوم/شهر/سنة" value={txt} disabled={disabled} autofocus={autofocus}
+        onInput={(e) => typed(e.target.value)} onBlur={() => { if (txt.trim() && !dmyToIso(txt)) setTxt(isoToDmy(value)); }} />
+      <button type="button" class="date-btn" tabindex="-1" disabled={disabled} onClick={open} aria-label="اختار من التقويم"><Icon name="calendar" size={18} /></button>
+      <input ref={pick} type="date" class="date-pick" value={value} min={min} max={max} tabindex="-1" onInput={(e) => { setTxt(isoToDmy(e.target.value)); emit(e.target.value); }} />
+    </span>
+  );
+}

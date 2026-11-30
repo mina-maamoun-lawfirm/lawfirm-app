@@ -1,7 +1,7 @@
 import { h } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
-import { Money, Modal, Field, Combo, Icon, Empty, run, toast, SureButton } from '../kit.jsx';
+import { Money, Modal, Field, Combo, Icon, Empty, run, toast, SureButton, DateInput } from '../kit.jsx';
 import { fmtDate, parseAmount, today, toArDigits, toEnDigits, money } from '../format.js';
 import { feeStatus } from '../../core/calc.js';
 import { newId } from '../../data/db.js';
@@ -87,12 +87,12 @@ function FeeModal({ fee, onClose }) {
         <div class="f2">
           <Field label="الموكل"><Combo value={f.cc} onChange={set('cc')} options={ccs} /></Field>
           <Field label="القضية"><input value={f.case} onInput={(e) => set('case')(e.target.value)} /></Field>
-          <Field label="تاريخ الاتفاق"><input type="date" value={f.d} onInput={(e) => set('d')(e.target.value)} /></Field>
+          <Field label="تاريخ الاتفاق"><DateInput value={f.d} onInput={(e) => set('d')(e.target.value)} /></Field>
           {f.type !== 'sub' && <Field label="مبلغ الأتعاب"><input value={f.amt} onInput={(e) => set('amt')(e.target.value)} inputmode="decimal" /></Field>}
         </div>
         <Field label="نوع الأتعاب"><div class="seg"><button aria-pressed={f.type === 'net'} onClick={() => set('type')('net')}>صافية</button><button aria-pressed={f.type === 'deduct'} onClick={() => set('type')('deduct')}>تخصم منها المصروفات</button><button aria-pressed={f.type === 'sub'} onClick={() => setF((x) => ({ ...x, type: 'sub', every: x.every || 1, mode: x.mode || 'pre', start: x.start || today().slice(0, 7), dueDay: x.dueDay || 1 }))}>اشتراك دوري (شركات)</button></div></Field>
         {f.type === 'sub' && <SubFields f={f} set={set} s={s} />}
-        {f.type === 'deduct' && <div class="f2"><Field label="تخصم المصروفات من" hint="فاضي = أول السنة"><input type="date" value={f.from} onInput={(e) => set('from')(e.target.value)} /></Field><Field label="حتى" hint="فاضي = آخر السنة"><input type="date" value={f.to} onInput={(e) => set('to')(e.target.value)} /></Field></div>}
+        {f.type === 'deduct' && <div class="f2"><Field label="تخصم المصروفات من" hint="فاضي = أول السنة"><DateInput value={f.from} onInput={(e) => set('from')(e.target.value)} /></Field><Field label="حتى" hint="فاضي = آخر السنة"><DateInput value={f.to} onInput={(e) => set('to')(e.target.value)} /></Field></div>}
         <div class="figs">
           {f.type !== 'sub' && <div class="fig"><span>المصروفات المخصومة</span><b><Money v={s.ded} /></b></div>}
           <div class="fig"><span>{f.type === 'sub' ? 'المستحق لحد النهارده' : 'المستحق بعد الخصم'}</span><b><Money v={s.due} /></b></div>
@@ -103,7 +103,7 @@ function FeeModal({ fee, onClose }) {
         {f.type !== 'sub' && <section class="card"><h3><Icon name="calendar-clock" />الأقساط</h3>
           {(f.inst || []).map((x, i) => (
             <div class="row" key={i} style={{ marginBottom: 6 }}>
-              <input type="date" value={x.d} onInput={(e) => set('inst')(f.inst.map((y, j) => (j === i ? { ...y, d: e.target.value } : y)))} />
+              <DateInput value={x.d} onInput={(e) => set('inst')(f.inst.map((y, j) => (j === i ? { ...y, d: e.target.value } : y)))} />
               <input value={x.amt} inputmode="decimal" onInput={(e) => set('inst')(f.inst.map((y, j) => (j === i ? { ...y, amt: e.target.value } : y)))} />
               <span class="fixed">{s.inst[i]?.covered ? <span class="tag green">اتدفع</span> : x.d < today() ? <span class="tag red">متأخر</span> : <span class="tag">لسه</span>}</span>
               <button class="btn sm bad" onClick={() => set('inst')(f.inst.filter((_, j) => j !== i))}>مسح</button>
@@ -115,7 +115,7 @@ function FeeModal({ fee, onClose }) {
         <section class="card"><h3><Icon name="banknote" />الدفعات</h3>
           {(f.pays || []).map((p) => <div key={p.id} class="row" style={{ justifyContent: 'space-between', borderBottom: '1px solid var(--line)', padding: '6px 0' }}><span class="fixed">{fmtDate(p.d)} · {p.method}{p.ref ? ` · ${p.ref}` : ''}{p.note ? ` · ${p.note}` : ''}</span><span class="fixed row" style={{ gap: 8 }}><Money v={p.amt} cls="inc" /><button class="btn sm bad" onClick={() => set('pays')(f.pays.filter((x) => x.id !== p.id))}>مسح</button></span></div>)}
           <div class="row" style={{ marginTop: 8 }}>
-            <input type="date" value={pay.d} onInput={(e) => setPay({ ...pay, d: e.target.value })} />
+            <DateInput value={pay.d} onInput={(e) => setPay({ ...pay, d: e.target.value })} />
             <input placeholder="المبلغ" value={pay.amt} inputmode="decimal" onInput={(e) => setPay({ ...pay, amt: e.target.value })} />
             <select value={pay.method} onChange={(e) => setPay({ ...pay, method: e.target.value })}>{['نقدي', 'تحويل بنكي', 'انستاباي / محفظة', 'شيك'].map((m) => <option>{m}</option>)}</select>
             <input placeholder="رقم الشيك أو التحويل" value={pay.ref} onInput={(e) => setPay({ ...pay, ref: e.target.value })} />

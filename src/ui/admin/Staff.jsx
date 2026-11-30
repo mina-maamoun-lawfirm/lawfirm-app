@@ -1,7 +1,7 @@
 import { h } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
-import { Money, Modal, Field, Combo, run, toast, Empty, Icon, Tile, SureButton, useLocal } from '../kit.jsx';
+import { Money, Modal, Field, Combo, run, toast, Empty, Icon, Tile, SureButton, useLocal, DateInput } from '../kit.jsx';
 import { fmtDate, parseAmount, today, toArDigits, toEnDigits, money, ymLabel, thisMonth, timeAgo } from '../format.js';
 import { TREASURY } from '../../core/calc.js';
 import { anaOptions } from '../../core/lists.js';
@@ -341,7 +341,7 @@ function EmpModal({ x, s, onClose }) {
           <Field label="المرتب الأساسي"><input class="amt-in" value={f.salary} onInput={(e) => setF({ ...f, salary: e.target.value })} inputmode="decimal" /></Field>
           <Field label="بدلات ثابتة شهريًا" hint="مثلًا بدل انتقال"><input value={f.allowance} onInput={(e) => setF({ ...f, allowance: e.target.value })} inputmode="decimal" /></Field>
           <Field label="رصيد الإجازات السنوي (يوم)"><input value={f.leaveDays} onInput={(e) => setF({ ...f, leaveDays: e.target.value })} inputmode="numeric" /></Field>
-          <Field label="بدأ الشغل من" hint="الأيام اللي قبله مش بتتحسب"><input type="date" value={f.start} onInput={(e) => setF({ ...f, start: e.target.value })} /></Field>
+          <Field label="بدأ الشغل من" hint="الأيام اللي قبله مش بتتحسب"><DateInput value={f.start} onInput={(e) => setF({ ...f, start: e.target.value })} /></Field>
         </div>
         <Field label="أيام الشغل"><div class="row" style={{ gap: 6 }}>{[6, 0, 1, 2, 3, 4, 5].map((d) => <button type="button" key={d} class={'btn sm fixed' + (f.workDays.includes(d) ? ' pri' : '')} onClick={() => tog(d)}>{DAY_NAMES[d]}</button>)}</div></Field>
         {!acct && <div class="alert amber">مالوش حساب محامي على البرنامج، فمش هيقدر يسجل حضور ولا يشوف قسايمه. تقدر تعمله حساب من الإعدادات ← المستخدمين.</div>}

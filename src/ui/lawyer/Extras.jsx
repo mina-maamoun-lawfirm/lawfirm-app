@@ -1,6 +1,6 @@
 import { h } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { useApp, Icon, Tile, Money, Field, run, toast } from '../kit.jsx';
+import { useApp, Icon, Tile, Money, Field, run, toast, DateInput } from '../kit.jsx';
 import { fmtDate, today, toArDigits, money, timeAgo, ymLabel, thisMonth } from '../format.js';
 import { newId } from '../../data/db.js';
 import { addMonths } from '../../core/recurring.js';
@@ -37,7 +37,7 @@ export function TasksCard({ tasks, all }) {
   return (
     <div class="card">
       <div class="row" style={{ justifyContent: 'space-between' }}><b><Icon name="list-checks" /> مهامي {open.length ? `(${toArDigits(open.length)})` : ''}</b></div>
-      {all && <div class="row" style={{ gap: 6, flexWrap: 'nowrap', margin: '8px 0' }}><input value={nt.title} onInput={(e) => setNt({ ...nt, title: e.target.value })} placeholder="مهمة لنفسي…" onKeyDown={(e) => e.key === 'Enter' && addSelf()} /><input type="date" value={nt.due} onInput={(e) => setNt({ ...nt, due: e.target.value })} style={{ width: 150, flex: 'none' }} /><button class="btn fixed" onClick={addSelf}>+</button></div>}
+      {all && <div class="row" style={{ gap: 6, flexWrap: 'nowrap', margin: '8px 0' }}><input value={nt.title} onInput={(e) => setNt({ ...nt, title: e.target.value })} placeholder="مهمة لنفسي…" onKeyDown={(e) => e.key === 'Enter' && addSelf()} /><DateInput value={nt.due} onInput={(e) => setNt({ ...nt, due: e.target.value })} style={{ width: 150, flex: 'none' }} /><button class="btn fixed" onClick={addSelf}>+</button></div>}
       {!open.length && <div class="mute" style={{ padding: 8 }}>مفيش مهام مفتوحة.</div>}
       {open.map((x) => <Row key={x.id} x={x} />)}
       {done.length > 0 && <><div class="mute" style={{ marginTop: 8, fontSize: 13 }}>اللي خلصت</div>{done.map((x) => <Row key={x.id} x={x} />)}</>}
@@ -123,7 +123,7 @@ export function SettleCard({ rows, reqs }) {
   const list = (rows || []).filter((x) => +x.o > 0 && x.d > from && x.d <= t);
   const tot = list.reduce((a, x) => a + (+x.o || 0), 0);
   const byAna = {}; for (const x of list) byAna[x.ana] = (byAna[x.ana] || 0) + (+x.o || 0);
-  const send = () => run(() => db.saveRequest(newId(), { uid: user.uid, h: me.h, type: 'settle', d: t, from, amt: Math.round(tot * 100) / 100, st: `${list.length} مصروف${last ? ` من بعد تسوية ${last.d}` : ''}`, status: 'pending' }), 'تم إرسال طلب التسوية');
+  const send = () => run(() => db.saveRequest(newId(), { uid: user.uid, h: me.h, type: 'settle', d: t, from, amt: Math.round(tot * 100) / 100, st: `${list.length} مصروف${last ? ` من بعد تسوية ${fmtDate(last.d)}` : ''}`, status: 'pending' }), 'تم إرسال طلب التسوية');
   return (
     <div class="card form">
       <h3><Icon name="clipboard-check" />تسوية العهدة</h3>

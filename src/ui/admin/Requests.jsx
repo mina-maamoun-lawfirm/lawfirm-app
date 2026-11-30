@@ -1,7 +1,7 @@
 import { h } from 'preact';
 import { useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
-import { Money, Modal, Field, Combo, run, toast, Empty, Icon, Tile } from '../kit.jsx';
+import { Money, Modal, Field, Combo, run, toast, Empty, Icon, Tile, DateInput } from '../kit.jsx';
 import { fmtDate, money, parseAmount, today, timeAgo, toArDigits } from '../format.js';
 import { HolderName, DirChip } from './common.jsx';
 import { newId } from '../../data/db.js';
@@ -135,7 +135,7 @@ function EditApprove({ r, onClose, onApprove }) {
     <Modal title="تعديل واعتماد" onClose={onClose}>
       <div class="form">
         <div class="f2"><Field label="على حساب"><Combo value={cc} onChange={setCc} options={ccs} /></Field><Field label="البند"><Combo value={ana} onChange={setAna} options={anas} /></Field></div>
-        <div class="f2"><Field label="المبلغ"><input value={amt} onInput={(e) => setAmt(e.target.value)} inputmode="decimal" /></Field><Field label="التاريخ"><input type="date" value={d} onInput={(e) => setD(e.target.value)} /></Field></div>
+        <div class="f2"><Field label="المبلغ"><input value={amt} onInput={(e) => setAmt(e.target.value)} inputmode="decimal" /></Field><Field label="التاريخ"><DateInput value={d} onInput={(e) => setD(e.target.value)} /></Field></div>
         <Field label="البيان"><input value={st} onInput={(e) => setSt(e.target.value)} /></Field>
       </div>
       <div class="acts"><button class="btn pri" onClick={() => { const v = parseAmount(amt); if (!(v > 0)) return toast('مبلغ غلط'); if (!anas.some((a) => a.id === ana)) return toast('اختار بند مناسب'); onApprove({ cc, ana, st, amt: v, d, dir: lawyerDirFor(lists, cc, ana) }); }}>اعتماد</button><button class="btn" onClick={onClose}>إلغاء</button></div>
@@ -162,7 +162,7 @@ export function PayCustody({ r, holder, onClose }) {
     <Modal title="صرف عهدة لمحامي" onClose={onClose}>
       <div class="form">
         <Field label="المحامي"><Combo value={h_} onChange={setH} options={hs} disabled={!!r} /></Field>
-        <div class="f2"><Field label="المبلغ" hint={r ? `طلب ${money(r.amt)}` : ''}><input value={amt} onInput={(e) => setAmt(e.target.value)} inputmode="decimal" autofocus /></Field><Field label="التاريخ"><input type="date" value={d} onInput={(e) => setD(e.target.value)} /></Field></div>
+        <div class="f2"><Field label="المبلغ" hint={r ? `طلب ${money(r.amt)}` : ''}><input value={amt} onInput={(e) => setAmt(e.target.value)} inputmode="decimal" autofocus /></Field><Field label="التاريخ"><DateInput value={d} onInput={(e) => setD(e.target.value)} /></Field></div>
         <Field label="البيان"><input value={st} onInput={(e) => setSt(e.target.value)} /></Field>
         {h_ && <div class="mute">رصيد عهدته دلوقتي: <Money v={calc?.b.holders[h_] || 0} sign /> · رصيد الخزنة: <Money v={calc?.b.treasury || 0} /></div>}
       </div>

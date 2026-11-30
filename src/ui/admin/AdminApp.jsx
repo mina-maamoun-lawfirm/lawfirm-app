@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useApp, Icon, useLocal, toast } from '../kit.jsx';
 import { allBalances, treasuryCheck, holderAlerts, feeAlerts, TREASURY } from '../../core/calc.js';
 import { billAlerts } from '../../core/recurring.js';
-import { today, toArDigits } from '../format.js';
+import { today, toArDigits, fmtDate } from '../format.js';
 import { notify, isElectron, isAndroid } from '../platform.js';
 import { AdminMobile } from './AdminMobile.jsx';
 import { Dashboard } from './Dashboard.jsx';
@@ -91,7 +91,7 @@ export function AdminApp() {
   const seenLeave = useRef(null);
   useEffect(() => {
     const pend = leaves.filter((l) => l.status === 'pending');
-    if (seenLeave.current) { const fresh = pend.filter((l) => !seenLeave.current.has(l.id)); if (fresh.length) notify('طلب إجازة جديد', fresh.map((l) => `${lists.holders.find((x) => x.id === l.h)?.name || ''}: ${l.from}${l.to !== l.from ? ' → ' + l.to : ''}`).join('\n')); }
+    if (seenLeave.current) { const fresh = pend.filter((l) => !seenLeave.current.has(l.id)); if (fresh.length) notify('طلب إجازة جديد', fresh.map((l) => `${lists.holders.find((x) => x.id === l.h)?.name || ''}: ${fmtDate(l.from)}${l.to !== l.from ? ' → ' + fmtDate(l.to) : ''}`).join('\n')); }
     seenLeave.current = new Set(pend.map((l) => l.id));
   }, [leaves]);
 
@@ -122,7 +122,7 @@ export function AdminApp() {
     const items = [
       ...calc.billAlerts.map((a) => ['b' + a.bill.id + a.ym, `${a.bill.name} (${a.label})`]),
       ...calc.feeAlerts.map((a) => ['f' + a.fee.id + a.inst.d, `${a.fee.type === 'sub' ? 'اشتراك' : 'قسط'} ${lists.entities.find((e) => e.id === a.fee.cc)?.name || ''} ${a.inst.amt}`]),
-      ...openDeadlines(sessions, today()).filter((x) => x.left <= 3).map((x) => ['dl' + x.session.id, `آخر ميعاد ${x.name}: ${x.due} — ${x.session.title || ''}`]),
+      ...openDeadlines(sessions, today()).filter((x) => x.left <= 3).map((x) => ['dl' + x.session.id, `آخر ميعاد ${x.name}: ${fmtDate(x.due)} — ${x.session.title || ''}`]),
       ...(calc.monthly ? [['m' + calc.lastYm, `كشوف شهر ${calc.lastYm} جاهزة: ${calc.monthly} موكل`]] : []),
     ].filter(([k]) => !done.includes(k));
     if (!items.length) return;
