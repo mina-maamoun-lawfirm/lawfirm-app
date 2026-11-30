@@ -71,6 +71,9 @@ jobs:
           M=$(node -p "require('./package.json').apkMin")
           (cd dist && zip -qr "../web-${V}-apk${M}.zip" .)
           gh release upload "v${V}" "web-${V}-apk${M}.zip" --clobber -R mina-maamoun-lawfirm/lawfirm-updates
+          B="https://github.com/mina-maamoun-lawfirm/lawfirm-updates/releases/download/v${V}"
+          printf '{"version":"%s","apkMin":"%s","web":"%s/web-%s-apk%s.zip","apk":"%s/MINA-MAAMOUN-LAWFIRM-%s.apk"}' "$V" "$M" "$B" "$V" "$M" "$B" "$V" > latest.json
+          gh release upload "v${V}" latest.json --clobber -R mina-maamoun-lawfirm/lawfirm-updates
           gh release upload "v${V}" "MINA-MAAMOUN-LAWFIRM-${V}.apk" --clobber -R mina-maamoun-lawfirm/lawfirm-app || true
         env:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}

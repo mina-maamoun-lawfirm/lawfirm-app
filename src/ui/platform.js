@@ -51,48 +51,20 @@ export const backupApi = E ? {
 
 export const updater = E ? { check: () => E.checkUpdate(), onStatus: (cb) => E.onUpdateStatus(cb), install: () => E.installUpdate() } : null;
 
-/** Android: look at the latest GitHub release.
- *  web: a zip of the app screens that installs by itself (no APK) when this phone's APK is new enough.
- *  apk: a full APK, only needed when the release changed the native part (or the phone's APK is too old). */
-export async function checkAndroidUpdate(repo) {
-  if (!isAndroid || !repo) return null;
-  try {
-    const r = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, { cache: 'no-store' });
-    if (!r.ok) return null;
-    const j = await r.json();
-    const latest = (j.tag_name || '').replace(/^v/, '');
-    if (!latest || cmpVer(latest, appVersion) <= 0) return null;
-    const assets = j.assets || [];
-    const apk = assets.find((a) => a.name.endsWith('.apk'));
-    const web = assets.find((a) => /^web-.*\.zip$/.test(a.name));
-    const need = web && (web.name.match(/-apk([\d.]+)\.zip$/) || [])[1];
-    let native = '0';
-    try { const { App } = await import('@capacitor/app'); native = (await App.getInfo()).version; } catch { /* old */ }
-    const webOk = !!(web && need && cmpVer(native, need) >= 0 && hasLiveUpdate());
-    return { version: latest, url: apk?.browser_download_url, web: webOk ? web.browser_download_url : null };
-  } catch { /* offline */ }
-  return null;
-}
-const hasLiveUpdate = () => !!(Cap && Cap.isPluginAvailable && Cap.isPluginAvailable('CapacitorUpdater'));
-async function updaterPlugin() { const m = await import('@capgo/capacitor-updater'); return m.CapacitorUpdater; }
-/** Tell the updater this version started fine (otherwise it goes back to the previous one). */
-export async function liveUpdateReady() { if (isAndroid && hasLiveUpdate()) { try { await (await updaterPlugin()).notifyAppReady(); } catch { /* ignore */ } } }
-/** Download the new screens; they apply the next time the app is closed and opened (or now, if asked). */
-export async function liveUpdate(u, now = false) {
-  const U = await updaterPlugin();
-  const b = await U.download({ url: u.web, version: u.version });
-  if (now) await U.set({ id: b.id }); else await U.next({ id: b.id });
-  return true;
-}
 export function cmpVer(a, b) { const x = a.split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; }
 
 // ---- Fingerprint / face unlock (Android biometrics, Windows Hello) ----
 async function androidBio() { const m = await import('@aparajita/capacitor-biometric-auth'); return m.BiometricAuth; }
+export let bioInfo = '';
 export async function bioAvailable() {
   try {
     if (E && E.bioAvailable) return !!(await E.bioAvailable());
-    if (isAndroid) { const B = await androidBio(); const r = await B.checkBiometry(); return !!r.isAvailable; }
-  } catch (e) { console.warn('bio', e); }
+    if (isAndroid) {
+      const B = await androidBio(); const r = await B.checkBiometry();
+      bioInfo = `isAvailable=${r.isAvailable} strong=${r.strongBiometryIsAvailable} type=${r.biometryType} code=${r.code || '-'} ${r.reason || ''}`;
+      return !!r.isAvailable;
+    }
+  } catch (e) { bioInfo = 'error: ' + (e?.message || e); console.warn('bio', e); }
   return false;
 }
 /** Returns true only when the device confirmed the owner. */
@@ -101,10 +73,11 @@ export async function bioVerify(reason = 'افتح البرنامج') {
     if (E && E.bioVerify) return !!(await E.bioVerify(reason)).ok;
     if (isAndroid) {
       const B = await androidBio();
-      await B.authenticate({ reason, androidTitle: 'MINA MAAMOUN LAWFIRM', androidSubtitle: reason, cancelTitle: 'اكتب الباسورد', allowDeviceCredential: false });
+      await B.authenticate({ reason, androidTitle: 'MINA MAAMOUN LAWFIRM', androidSubtitle: reason, cancelTitle: 'اكتب الباسورد', allowDeviceCredential: false, androidConfirmationRequired: false });
+      bioInfo = 'last: ok';
       return true;
     }
-  } catch (e) { console.warn('bio', e); }
+  } catch (e) { bioInfo = `last error: ${e?.code || ''} ${e?.message || e}`; console.warn('bio', e); }
   return false;
 }
 

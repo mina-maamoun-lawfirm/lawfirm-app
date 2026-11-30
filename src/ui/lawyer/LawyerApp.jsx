@@ -7,9 +7,10 @@ import { statement } from '../../core/calc.js';
 import { frequentCombos, findDuplicates } from '../../core/habits.js';
 import { Shortcuts, DupBox, usePins } from '../Shortcuts.jsx';
 import { newId } from '../../data/db.js';
-import { notify, checkAndroidUpdate, openExternal, appVersion, isElectron } from '../platform.js';
+import { notify, openExternal, appVersion, isElectron } from '../platform.js';
 import { APP_NAME } from '../Login.jsx';
 import { UpdateBox } from '../UpdateBox.jsx';
+import { findUpdate } from '../ota.js';
 import { BioBox } from '../LockGate.jsx';
 import { CheckInCard, MyAttendance, useDayStatus } from './Attendance.jsx';
 import { SessionsCard, MySessions } from './MySessions.jsx';
@@ -37,7 +38,7 @@ export function LawyerApp() {
       db.watchCases(setCases, () => {}, { h: me.h }), db.watchSessions(setSessions, () => {}), db.watchNewClients(setMyClients, () => {}, { h: me.h })];
     return () => offs.forEach((f) => f());
   }, [me.h, user.uid]);
-  useEffect(() => { checkAndroidUpdate(app.settings?.updateRepo || 'mina-maamoun-lawfirm/lawfirm-updates').then(setUpd); }, []);
+  useEffect(() => { findUpdate().then((u) => setUpd(u && !u.web && u.apk ? { version: u.version, url: u.apk } : null)).catch(() => {}); }, []);
   // notify on status changes
   useEffect(() => {
     const st = Object.fromEntries(reqs.map((r) => [r.id, r.status]));

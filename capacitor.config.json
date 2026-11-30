@@ -8,11 +8,6 @@
   "plugins": {
     "LocalNotifications": {
       "iconColor": "#00463c"
-    },
-    "CapacitorUpdater": {
-      "autoUpdate": false,
-      "appReadyTimeout": 15000,
-      "resetWhenUpdate": true
     }
   }
 }

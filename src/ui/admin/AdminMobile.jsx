@@ -4,7 +4,7 @@ import { useAdmin } from './AdminApp.jsx';
 import { Money, Icon, Empty, useLocal } from '../kit.jsx';
 import { money, toArDigits, fmtDate } from '../format.js';
 import { TREASURY } from '../../core/calc.js';
-import { checkAndroidUpdate, openExternal } from '../platform.js';
+import { openExternal } from '../platform.js';
 import { setMode } from '../theme.js';
 import { Requests } from './Requests.jsx';
 import { EntryModal } from './Ledger.jsx';
@@ -20,6 +20,7 @@ import { today } from '../format.js';
 import { HolderName } from './common.jsx';
 import { APP_NAME } from '../Login.jsx';
 import { UpdateBox } from '../UpdateBox.jsx';
+import { findUpdate } from '../ota.js';
 import { BioBox } from '../LockGate.jsx';
 
 /** Simplified admin app for phones: approvals, balances & alerts, quick entry, personal books. */
@@ -30,7 +31,7 @@ export function AdminMobile({ pendCount }) {
   const [sub, setSub] = useState(null); // 'holders' | 'clients' inside المزيد
   const [entry, setEntry] = useState(false);
   const [upd, setUpd] = useState(null);
-  useEffect(() => { checkAndroidUpdate(settings.updateRepo || 'mina-maamoun-lawfirm/lawfirm-updates').then(setUpd); }, []);
+  useEffect(() => { findUpdate().then((u) => setUpd(u && !u.web && u.apk ? { version: u.version, url: u.apk } : null)).catch(() => {}); }, []);
   const TABS = [
     ['home', 'الرئيسية', 'layout-dashboard', true],
     ['cases', 'الأجندة', 'scale', can('cases'), missingDecisions(A.sessions || [], today()).length + openDeadlines(A.sessions || [], today()).filter((x) => x.left <= 3).length],
