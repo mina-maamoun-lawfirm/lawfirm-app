@@ -6,6 +6,7 @@ import { newId } from '../../data/db.js';
 import { addMonths } from '../../core/recurring.js';
 import { attendanceMonth, DEFAULT_WORKDAYS } from '../../core/payroll.js';
 import { getMode, setMode, getZoom, setZoom } from '../theme.js';
+import { LangSeg } from '../i18n.jsx';
 
 // ---------------------------------------------------------------- tasks
 export function TasksCard({ tasks, all }) {
@@ -142,6 +143,7 @@ export function DisplayPrefs() {
     <div class="card form">
       <h3><Icon name="sun-moon" />الشكل</h3>
       <Field label="الألوان"><div class="seg">{[['auto', 'زي الموبايل'], ['light', 'فاتح'], ['dark', 'ليلي']].map(([k, l]) => <button key={k} aria-pressed={mode === k} onClick={() => { setMode(k); setM(k); }}>{l}</button>)}</div></Field>
+      <Field label="اللغة"><LangSeg /></Field>
       <Field label="حجم الخط"><div class="seg">{[[1, 'عادي'], [1.12, 'كبير'], [1.25, 'أكبر']].map(([k, l]) => <button key={k} aria-pressed={zoom === k} onClick={() => { setZoom(k); setZ(k); }}>{l}</button>)}</div></Field>
     </div>
   );

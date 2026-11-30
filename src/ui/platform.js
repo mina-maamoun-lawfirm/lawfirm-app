@@ -7,6 +7,7 @@ export const appVersion = (E && E.version) || (typeof __APP_VERSION__ !== 'undef
 
 export async function notify(title, body) {
   try {
+    if (document.documentElement.lang === 'en') { const { tr } = await import('./i18n.jsx'); title = tr(title); body = tr(body); }
     if (isAndroid) {
       const { LocalNotifications: LN } = await import('@capacitor/local-notifications');
       if (LN) { await LN.requestPermissions?.(); await LN.schedule({ notifications: [{ id: Math.floor(Math.random() * 2e9), title, body }] }); return; }

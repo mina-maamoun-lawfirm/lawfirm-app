@@ -22,6 +22,7 @@ import { APP_NAME } from '../Login.jsx';
 import { UpdateBox } from '../UpdateBox.jsx';
 import { findUpdate } from '../ota.js';
 import { BioBox } from '../LockGate.jsx';
+import { LangSeg } from '../i18n.jsx';
 
 /** Simplified admin app for phones: approvals, balances & alerts, quick entry, personal books. */
 export function AdminMobile({ pendCount }) {
@@ -121,6 +122,7 @@ function More({ setSub }) {
         <h3><Icon name="palette" />الوضع</h3>
         <div class="seg">{[['auto', 'تلقائي'], ['light', 'فاتح'], ['dark', 'غامق']].map(([k, l]) => <button key={k} aria-pressed={mode === k} onClick={() => { setM(k); setMode(k); }}>{l}</button>)}</div>
       </div>
+      <div class="card form"><h3><Icon name="languages" />اللغة</h3><LangSeg /></div>
       <BioBox />
       <UpdateBox />
       {A.deputy && <button class="btn" onClick={() => A.switchView('lawyer')}>واجهة المحامي</button>}

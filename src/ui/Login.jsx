@@ -1,5 +1,6 @@
 import { h } from 'preact';
 import { useState } from 'preact/hooks';
+import { LangSeg } from './i18n.jsx';
 import { useApp, run, errText, Field, Combo } from './kit.jsx';
 import { parseAmount } from './format.js';
 
@@ -48,6 +49,7 @@ export function Login() {
   return (
     <div class="login">
       <form class="box" onSubmit={go}>
+        <div style={{ justifySelf: 'end' }}><LangSeg /></div>
         <Brand />
         <div class="seg" style={{ justifySelf: 'center' }}>
           <button type="button" aria-pressed={tab === 'lawyer'} onClick={() => setTab('lawyer')}>محامي</button>

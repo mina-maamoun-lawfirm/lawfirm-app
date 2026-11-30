@@ -201,3 +201,5 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .nav-g { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; background: none; color: inherit; font: inherit; font-size: 12px; opacity: .7; padding: 12px 12px 4px; cursor: pointer; text-align: start; }
 .nav-g span:first-child { flex: 1; } .nav-g:hover { opacity: 1; } .nav-g .badge { margin: 0; }
 @media (max-width: 860px) { .nav-g { display: none; } }
+/* English (left-to-right): point arrows the other way */
+[dir=ltr] .lucide-chevron-left, [dir=ltr] .lucide-chevron-right, [dir=ltr] .lucide-arrow-left, [dir=ltr] .lucide-arrow-right { transform: scaleX(-1); }

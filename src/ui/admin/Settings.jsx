@@ -1,5 +1,6 @@
 import { h } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
+import { LangSeg } from '../i18n.jsx';
 import { useAdmin, Top } from './AdminApp.jsx';
 import { Money, Modal, Field, Combo, Icon, Empty, run, toast, SureButton, Tile, ICON_CHOICES, useLocal } from '../kit.jsx';
 import { DIR_KINDS, SCOPES, ENT_TYPES, KIND_SIDE, loose, defaultTravel } from '../../core/lists.js';
@@ -104,6 +105,7 @@ function Office() {
         </Field>
         <Field label="لون الكتابة على اللون الأساسي"><div class="row" style={{ gap: 8 }}>{['#e6f5c8', '#ffffff', '#fde68a', '#e0f2fe'].map((c) => <button key={c} class="fixed" onClick={() => setTh({ ...th, ink: c })} style={{ width: 36, height: 36, borderRadius: 10, background: c, border: th.ink === c ? '3px solid var(--ink)' : '1px solid var(--line)', cursor: 'pointer' }} />)}</div></Field>
         <Field label="الوضع (على الجهاز ده)"><div class="seg">{[['auto', 'تلقائي'], ['light', 'فاتح'], ['dark', 'غامق']].map(([k, l]) => <button key={k} aria-pressed={mode === k} onClick={() => { setM(k); setMode(k); }}>{l}</button>)}</div></Field>
+        <Field label="اللغة"><LangSeg /></Field>
         <div class="mute" style={{ fontSize: 13 }}>ألوان البنود وأيقوناتها وأنواع الحركات والمحامين بتتغيّر من «القوايم والتكويد».</div>
       </section>
       <section class="card form">

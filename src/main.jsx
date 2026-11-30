@@ -16,6 +16,7 @@ import { LawyerApp } from './ui/lawyer/LawyerApp.jsx';
 import { applyTheme } from './ui/theme.js';
 import { LockGate } from './ui/LockGate.jsx';
 import { applyPending, markGood, autoUpdate } from './ui/ota.js';
+import { getLang, startEnglish } from './ui/i18n.jsx';
 
 const demo = new URLSearchParams(location.search).has('demo');
 
@@ -84,7 +85,7 @@ function Root() {
 }
 
 // phone: if a newer version was downloaded last time, switch to it before drawing anything
-applyPending().then((switched) => {
+(getLang() === 'en' ? startEnglish().catch(() => {}) : Promise.resolve()).then(applyPending).then((switched) => {
   if (switched) return; // the screen reloads from the new version
   render(<Root />, document.getElementById('app'));
   setTimeout(() => markGood().then(autoUpdate).catch(() => {}), 5000);
