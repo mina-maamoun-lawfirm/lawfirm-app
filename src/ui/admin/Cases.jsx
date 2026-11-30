@@ -1,5 +1,5 @@
 import { h } from 'preact';
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
 import { Money, Modal, Field, Combo, run, toast, Empty, Icon, SureButton, useLocal, DateInput } from '../kit.jsx';
 import { fmtDate, today, toArDigits, timeAgo } from '../format.js';
@@ -15,7 +15,8 @@ import { boxStats } from '../../core/archive.js';
 import { matchArchive } from '../../core/casesImport.js';
 import { htmlToPdf } from '../platform.js';
 import { esc } from '../format.js';
-import { HolderName } from './common.jsx';
+import { HolderName, sheetFromAoA, saveWorkbook } from './common.jsx';
+import { dayStrip, casesWithoutNext, rollRows, rollText } from '../../core/agenda.js';
 import { openWhatsApp } from './Clients.jsx';
 
 const DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
@@ -87,6 +88,7 @@ function PendingCases() {
 export function Cases() {
   const { sessions = [], settings } = useAdmin();
   const [tab, setTab] = useLocal('casesTab', 'done');
+  useEffect(() => { try { if (sessionStorage.getItem('lf.noNext')) setTab('agenda'); } catch { /* ignore */ } }, []);
   const { can } = useAdmin();
   const t = today();
   const miss = missingDecisions(sessions, t).length;
@@ -120,6 +122,10 @@ function Agenda({ goDone }) {
   const [from, setFrom] = useState(t);
   const [who, setWho] = useState(''), [court, setCourt] = useState(''), [cir, setCir] = useState('');
   const [dec, setDec] = useState(null), [openCase, setOpenCase] = useState(null);
+  const { cases = [] } = useAdmin();
+  const [stripFrom, setStripFrom] = useState(() => addDays(t, -3));
+  const nn = useMemo(() => casesWithoutNext(cases, sessions, t), [cases, sessions, t]);
+  const [showNN, setShowNN] = useState(() => { try { const v = sessionStorage.getItem('lf.noNext'); sessionStorage.removeItem('lf.noNext'); return !!v; } catch { return false; } });
   const R = { today: [t, t], tomorrow: [addDays(t, 1), addDays(t, 1)], week: [t, addDays(t, 6)], next: [addDays(t, 7), addDays(t, 13)], day: [from, from] }[range];
   const miss = missingDecisions(sessions, t);
   const courts = [...new Set(sessions.map((s) => s.court).filter(Boolean))].sort();
@@ -128,6 +134,14 @@ function Agenda({ goDone }) {
   const byDay = {}; for (const s of list) (byDay[s.d] ||= []).push(s);
   const lawyers = lists.holders.filter((x) => x.id !== TREASURY && !x.off);
   const prevOf = (s) => sessions.find((x) => x.id === s.prevId);
+  const strip = useMemo(() => dayStrip(sessions, stripFrom, 8, (s) => (!who || s.h === who) && (!court || s.court === court) && (!cir || s.circuit === cir), t), [sessions, stripFrom, who, court, cir, t]);
+  const rctx = { cIdx, ent: idx.ent, hol: idx.hol, prevOf };
+  const xl = (d, items) => saveWorkbook([[`رول ${d}`, sheetFromAoA(rollRows(items, rctx), [12, 24, 10, 26, 26, 26, 30, 18])]], `رول جلسات ${d}.xlsx`);
+  const wa = (d, items) => {
+    const text = rollText(`${dayName(d)} ${fmtDate(d)}`, items, rctx, settings.office?.name || '');
+    if (encodeURIComponent(text).length > 6000) { try { navigator.clipboard.writeText(text); toast('الرول طويل، اتنسخ: الصقه في واتساب'); } catch { toast('الرول طويل على واتساب، استخدم الإكسيل'); } return; }
+    openWhatsApp('', text);
+  };
   const reassign = (s, h_) => run(() => db.saveSession({ ...s, h: h_ }), 'اتغيّر المحامي');
   const roll = (d, items) => {
     const groups = {}; for (const s of items) (groups[s.court || '—'] ||= []).push(s);
@@ -140,8 +154,21 @@ function Agenda({ goDone }) {
   };
   return (<>
     {miss.length > 0 && <div class="alert red"><Icon name="octagon-exclamation-point" />فيه {toArDigits(miss.length)} جلسة عدّت ومفيش قرار متسجل. <button class="lnk" onClick={goDone}>سجّلهم من «ما تم بالجلسات»</button></div>}
+    <div class="dstrip">
+      <button class="dnav" aria-label="الأسبوع اللي قبله" title="الأسبوع اللي قبله" onClick={() => setStripFrom(addDays(stripFrom, -7))}><Icon name="chevron-right" /></button>
+      <div class="dchips">{strip.map((x) => <button key={x.d} class={'dchip' + (x.n ? ' has' : '') + (x.miss ? ' miss' : '') + (x.d === t ? ' today' : '') + (range === 'day' && from === x.d ? ' sel' : '')} onClick={() => { setFrom(x.d); setRange('day'); }} title={x.miss ? 'فيه جلسة عدّت من غير قرار' : ''}>
+        <small>{dayName(x.d)}</small><b class="num">{toArDigits(+x.d.slice(8))}</b><span class="num">{x.n ? toArDigits(x.n) : '—'}{x.n ? <i class="u">{x.n === 1 ? ' جلسة' : ' جلسات'}</i> : ''}</span></button>)}</div>
+      <button class="dnav" aria-label="الأسبوع اللي بعده" title="الأسبوع اللي بعده" onClick={() => setStripFrom(addDays(stripFrom, 7))}><Icon name="chevron-left" /></button>
+    </div>
+    <div class="mute" style={{ fontSize: 12.5, marginTop: -6 }}>{fmtDate(strip[0].d)} ← {fmtDate(strip[strip.length - 1].d)} · الرقم تحت كل يوم هو عدد الجلسات{(who || court || cir) ? ' (بحسب الفلاتر)' : ''}. <button class="lnk" onClick={() => setStripFrom(addDays(t, -3))}>الرجوع للنهارده</button></div>
+    {nn.length > 0 && <div class="alert amber" style={{ flexWrap: 'wrap' }}><Icon name="calendar-x" /><span style={{ flex: 1 }}>فيه <b>{toArDigits(nn.length)}</b> قضية شغالة من غير جلسة جاية. <button class="lnk" onClick={() => setShowNN(!showNN)}>{showNN ? 'اخفيهم' : 'اعرضهم'}</button></span></div>}
+    {showNN && nn.length > 0 && <section class="card"><h3><Icon name="calendar-x" />قضايا شغالة من غير جلسة جاية</h3>
+      <div class="mute" style={{ fontSize: 13 }}>افتح القضية وضيف الجلسة الجاية (أو اقفلها لو خلصت). الأقدم آخر جلسة فيهم في الأول.</div>
+      {nn.map(({ c, last, status }) => <div key={c.id} class="act"><span style={{ minWidth: 0 }}><b>{caseTitle(c)}</b> <span class={'tag ' + (ST_TAG[status] || '')}>{CASE_STATUS[status]}</span><br /><small class="mute">{idx.ent[c.cc]?.name || '—'}{c.court ? ` · ${c.court}` : ''}{last ? ` · آخر جلسة ${fmtDate(last.d)}: ${last.decision}${last.note ? ' — ' + last.note : ''}` : ' · مفيش جلسات متسجلة'}</small></span>
+        <span class="row fixed" style={{ gap: 6 }}><button class="btn sm" onClick={() => setOpenCase(c)}>افتح القضية</button></span></div>)}
+    </section>}
     <div class="row" style={{ gap: 8 }}>
-      <div class="seg">{[['today', 'النهارده'], ['tomorrow', 'بكرة'], ['week', 'الأسبوع ده'], ['next', 'الأسبوع الجاي'], ['day', 'يوم معيّن']].map(([k, l]) => <button key={k} aria-pressed={range === k} onClick={() => setRange(k)}>{l}</button>)}</div>
+      <div class="seg">{[['today', 'النهارده'], ['tomorrow', 'بكرة'], ['week', 'الأسبوع ده'], ['next', 'الأسبوع الجاي'], ['day', 'يوم معيّن']].map(([k, l]) => <button key={k} aria-pressed={range === k} onClick={() => { setRange(k); if (k === 'today') setStripFrom(addDays(t, -3)); }}>{l}</button>)}</div>
       {range === 'day' && <DateInput value={from} onInput={(e) => setFrom(e.target.value)} style={{ width: 170, flex: 'none' }} />}
       <select value={who} onChange={(e) => setWho(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="">كل المحامين</option>{lawyers.map((x) => <option value={x.id}>{x.name}</option>)}</select>
       <select value={court} onChange={(e) => { setCourt(e.target.value); setCir(''); }} style={{ width: 'auto', flex: 'none' }}><option value="">كل المحاكم</option>{courts.map((x) => <option value={x}>{x}</option>)}</select>
@@ -149,7 +176,7 @@ function Agenda({ goDone }) {
     </div>
     {!list.length ? <Empty>مفيش جلسات في الفترة دي</Empty> : Object.entries(byDay).map(([d, items]) => (
       <section key={d} class="card">
-        <div class="row" style={{ justifyContent: 'space-between' }}><h3 style={{ margin: 0 }}>{dayName(d)} {fmtDate(d)} {d === t && <span class="tag green">النهارده</span>} <small class="mute">({toArDigits(items.length)} جلسة)</small></h3><button class="btn sm" onClick={() => roll(d, items)}><Icon name="printer" />رول اليوم</button></div>
+        <div class="row" style={{ justifyContent: 'space-between' }}><h3 style={{ margin: 0 }}>{dayName(d)} {fmtDate(d)} {d === t && <span class="tag green">النهارده</span>} <small class="mute">({toArDigits(items.length)} جلسة)</small></h3><span class="row fixed" style={{ gap: 6 }}><button class="btn sm" onClick={() => roll(d, items)}><Icon name="printer" />رول اليوم</button><button class="btn sm" onClick={() => xl(d, items)}><Icon name="file-spreadsheet" />إكسيل</button><button class="btn sm" onClick={() => wa(d, items)}><Icon name="message-circle" />واتساب</button></span></div>
         <div class="tbl-wrap"><table class="tbl">
           <thead><tr><th>المحكمة / الدائرة</th><th>الدعوى</th><th>الموكل</th><th>الخصم</th><th>آخر قرار</th><th>المحامي</th><th></th></tr></thead>
           <tbody>{items.map((s) => { const cs = cIdx[s.caseId]; const p = prevOf(s); return (

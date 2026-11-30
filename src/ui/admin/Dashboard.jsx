@@ -14,6 +14,7 @@ import { HolderName } from './common.jsx';
 import { ImportBox } from './Settings.jsx';
 import { TodayStrip, FlowChart, RecentOps, QuickActions, Liquidity } from './DashParts.jsx';
 import { needsLink } from '../../core/dash.js';
+import { casesWithoutNext } from '../../core/agenda.js';
 
 export function Dashboard() {
   const A = useAdmin();
@@ -28,6 +29,8 @@ export function Dashboard() {
   }, [rows, ym]);
 
   const unlinked = useMemo(() => { if (!calc) return 0; const ctx = { kinds: calc.kinds, ent: idx.ent, officeCc: lists.officeCc }; let c = 0; for (const r of rows) if (needsLink(r, ctx)) c++; return c; }, [rows, calc, idx, lists.officeCc]);
+
+  const noNext = useMemo(() => casesWithoutNext(A.cases || [], A.sessions || [], today()).length, [A.cases, A.sessions]);
 
   if (!loaded) return <><Top title="الرئيسية" /><div class="page"><Empty>جاري تحميل الحسابات…</Empty></div></>;
   if (!rows.length && A.isOwner) return <><Top title="الرئيسية" /><div class="page"><ImportBox first /></div></>;
@@ -137,10 +140,11 @@ export function Dashboard() {
                 {dl.map((x) => <div key={'dl' + x.session.id} class={'alert ' + (x.left <= 3 ? 'red' : 'amber')} style={{ cursor: 'pointer' }} onClick={() => setPage('cases')}><Icon name="gavel" /><span>آخر ميعاد <b>{x.name}</b> في {x.session.title}: {fmtDate(x.due)} ({x.left < 0 ? 'فات' : x.left === 0 ? 'النهارده' : `فاضل ${toArDigits(x.left)} يوم`})</span></div>)}
                 {miss > 0 && <div class="alert red" style={{ cursor: 'pointer' }} onClick={() => setPage('cases')}><Icon name="scale" /><span>{toArDigits(miss)} جلسة عدّت ومفيش قرار متسجل — سجّلها من «ما تم بالجلسات»</span></div>}
               </>); })()}
+              {noNext > 0 && can('cases') && <div class="alert amber" style={{ cursor: 'pointer' }} onClick={() => { try { sessionStorage.setItem('lf.noNext', '1'); } catch { /* ignore */ } setPage('cases'); }}><Icon name="calendar-x" /><span><b>{toArDigits(noNext)}</b> قضية شغالة من غير جلسة جاية — حدد ميعادها أو اقفلها</span></div>}
               {issuesN > 0 && <div class="alert amber" style={{ cursor: 'pointer' }} onClick={() => { try { sessionStorage.setItem('lf.clientMiss', 'active'); } catch { /* ignore */ } setPage('clients'); }}><Icon name="triangle-alert" /><span>{toArDigits(issuesN)} موكل عندهم قضايا شغالة وبياناتهم ناقصة (تليفون أو توكيل)</span></div>}
               {calc.monthly > 0 && <div class="alert amber" style={{ cursor: 'pointer' }} onClick={() => setPage('monthly')}><Icon name="calendar-check" /><span>كشوف شهر {ymLabel(calc.lastYm)} جاهزة: <b>{toArDigits(calc.monthly)}</b> موكل لسه ماتبعتلهمش</span></div>}
               {(calc.billAlerts || []).map((a) => <div class={'alert ' + (a.overdue ? 'red' : 'amber')} key={'b' + a.bill.id + a.ym} style={{ cursor: 'pointer' }} onClick={() => setPage('bills')}><Icon name="calendar-sync" /><span><b>{a.bill.name}</b> ({toArDigits(a.label)}){a.bill.amt ? <> {money(a.bill.amt)}</> : ''} — {a.overdue ? `متأخر ${toArDigits(-a.left)} يوم` : a.left === 0 ? 'النهارده' : `بعد ${toArDigits(a.left)} يوم`}</span></div>)}
-              {calc.check.ok && !belowSafe && !unlinked && !lowH.length && !staleH.length && !calc.feeAlerts.length && !(calc.billAlerts || []).length && !calc.monthly && !negClients.length && <div class="alert green"><Icon name="circle-check" />كله تمام، مفيش تنبيهات</div>}
+              {calc.check.ok && !belowSafe && !unlinked && !(noNext > 0 && can('cases')) && !lowH.length && !staleH.length && !calc.feeAlerts.length && !(calc.billAlerts || []).length && !calc.monthly && !negClients.length && <div class="alert green"><Icon name="circle-check" />كله تمام، مفيش تنبيهات</div>}
             </div>
           </section>
 

@@ -590,3 +590,26 @@ kbd { font: 600 11.5px 'IBM Plex Sans Arabic', sans-serif; background: rgba(255,
   .qgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) { .qt:active { transform: none; } }
+
+/* ===== v2.10 — agenda: strip of days with their session counts ===== */
+.dstrip { display: flex; align-items: stretch; gap: 8px; }
+.dchips { flex: 1; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; min-width: 0; }
+.dchip { display: grid; justify-items: center; gap: 1px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 8px 2px 0; cursor: pointer; font: inherit; color: var(--ink); overflow: hidden; min-width: 0; }
+.dchip small { color: var(--mute); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.dchip b { font: 700 24px/1.15 'Readex Pro', sans-serif; }
+.dchip span { width: 100%; text-align: center; margin-top: 4px; padding: 4px 0; font: 700 14px 'Readex Pro', sans-serif; background: var(--soft); color: var(--mute); }
+.dchip.has span { background: color-mix(in srgb, var(--gold) 24%, transparent); color: var(--gold-ink); }
+.dchip.miss span { background: color-mix(in srgb, var(--exp) 18%, transparent); color: var(--exp); }
+.dchip.today { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
+.dchip.today small { color: var(--gold-ink); }
+.dchip.sel { background: color-mix(in srgb, var(--gold) 22%, var(--card)); border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold) inset; }
+.dchip:hover { border-color: var(--gold); }
+.dchip span .u { font: 600 11.5px 'IBM Plex Sans Arabic', sans-serif; font-style: normal; }
+.dnav { flex: none; width: 34px; border: 1px solid var(--line); background: var(--card); border-radius: 12px; cursor: pointer; color: var(--mute); display: grid; place-items: center; }
+.dnav:hover { border-color: var(--gold); color: var(--gold-ink); }
+@media (max-width: 700px) {
+  .dstrip { gap: 4px; } .dchips { gap: 4px; }
+  .dchip { border-radius: 10px; padding-top: 6px; } .dchip b { font-size: 17px; } .dchip small { font-size: 9.5px; } .dchip span { font-size: 12px; padding: 3px 0; }
+  .dnav { width: 24px; border-radius: 8px; }
+  .dchip span .u { display: none; }
+}
