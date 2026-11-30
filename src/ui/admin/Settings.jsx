@@ -1,6 +1,7 @@
 import { h } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { LangSeg } from '../i18n.jsx';
+import { LegalLists } from './Legal.jsx';
 import { useAdmin, Top } from './AdminApp.jsx';
 import { Money, Modal, Field, Combo, Icon, Empty, run, toast, SureButton, Tile, ICON_CHOICES, useLocal } from '../kit.jsx';
 import { DIR_KINDS, SCOPES, ENT_TYPES, KIND_SIDE, loose, defaultTravel } from '../../core/lists.js';
@@ -40,10 +41,11 @@ export const ROLES = {
 const PALETTE = ['#2563eb', '#7c3aed', '#db2777', '#ea580c', '#0891b2', '#65a30d', '#ca8a04', '#dc2626', '#0d9488', '#4f46e5', '#9333ea', '#c2410c', '#0a7a55', '#b45309', '#64748b', '#00463c'];
 
 export function Settings() {
-  const { can, isOwner } = useAdmin();
+  const { can, isOwner, settings, cases = [] } = useAdmin();
   const tabs = [
     ['office', 'المكتب والشكل', can('settings')],
     ['lists', 'القوايم والتكويد', can('settings')],
+    ['legal', 'القوايم القانونية', can('settings')],
     ['users', 'المستخدمين والصلاحيات', can('users')],
     ['data', 'البيانات والسنة', can('settings') || can('close_year') || isOwner],
     ['audit', 'السجل وسلة المهملات', isOwner || can('ledger_edit') || can('settings')],
@@ -53,7 +55,7 @@ export function Settings() {
   return (
     <>
       <Top title="الإعدادات"><div class="seg">{tabs.map(([k, l]) => <button key={k} aria-pressed={cur === k} onClick={() => setTab(k)}>{l}</button>)}</div></Top>
-      <div class="page">{cur === 'office' ? <Office /> : cur === 'lists' ? <Lists /> : cur === 'users' ? <Users /> : cur === 'audit' ? <Audit /> : <Data />}</div>
+      <div class="page">{cur === 'office' ? <Office /> : cur === 'lists' ? <Lists /> : cur === 'legal' ? <LegalLists key={JSON.stringify(settings.legal || null) + (settings.legal ? '' : cases.length)} /> : cur === 'users' ? <Users /> : cur === 'audit' ? <Audit /> : <Data />}</div>
     </>
   );
 }

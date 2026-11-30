@@ -1,0 +1,58 @@
+// «ما تم بالجلسات»: today's sessions and every past one with no decision, each recorded on its own line.
+// Saving rolls the next session onto the agenda (same court, circuit and lawyer) and the line disappears.
+import { h } from 'preact';
+import { useState } from 'preact/hooks';
+import { useApp, Icon, Empty } from './kit.jsx';
+import { fmtDate, today, toArDigits } from './format.js';
+import { addDays, caseTitle, daysBetween } from '../core/cases.js';
+import { legalLists, toRecord, TRANSFER } from '../core/legal.js';
+import { saveDecision, needsNext, nextLabel, CircuitPick } from './Decision.jsx';
+
+const DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
+const dayName = (d) => DAYS[new Date(d + 'T12:00:00Z').getUTCDay()];
+
+function Line({ s, c, L, showLawyer, canCases }) {
+  const { db, user, settings, idx } = useApp();
+  const [v, setV] = useState({ dec: '', next: '', note: '', outcome: '', circuit: '' });
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (x) => setV((o) => ({ ...o, [k]: x }));
+  const t = today(), late = daysBetween(s.d, t);
+  const save = async () => { setBusy(true); await saveDecision({ db, s, caseDoc: c, v, settings, by: user.uid, canCases }); setBusy(false); };
+  return (
+    <div class="card" style={{ display: 'grid', gap: 8, borderInlineStart: `4px solid ${late > 0 ? '#e24b4a' : 'var(--p)'}` }}>
+      <div class="row" style={{ justifyContent: 'space-between', gap: 6 }}>
+        <div style={{ minWidth: 0 }}>
+          <b>{caseTitle(c) || s.title}</b> <small class="mute">· {s.court}{s.circuit ? ` — دائرة ${s.circuit}` : ''}</small>
+          <div class="mute" style={{ fontSize: 13 }}>{idx.ent[c?.cc || s.cc]?.name}{c?.opponent ? ` ضد ${c.opponent}` : ''}{showLawyer ? ` · ${idx.hol[s.h]?.name?.split(' ')[0] || ''}` : ''}</div>
+        </div>
+        <span class={'tag fixed ' + (late > 0 ? 'red' : 'green')}>{late > 0 ? `${dayName(s.d)} ${fmtDate(s.d)} — من ${toArDigits(late)} يوم` : 'النهارده'}</span>
+      </div>
+      <div class="row" style={{ gap: 6, alignItems: 'flex-end' }}>
+        <select value={v.dec} onChange={(e) => setV((o) => ({ ...o, dec: e.target.value, next: needsNext(e.target.value) ? o.next : '' }))} style={{ flex: '1 1 180px' }}>
+          <option value="">القرار…</option>{L.allDecisions.map((x) => <option>{x}</option>)}
+        </select>
+        {v.dec === TRANSFER && <span style={{ flex: '1 1 140px' }}><CircuitPick s={s} settings={settings} value={v.circuit} onChange={set('circuit')} /></span>}
+        {needsNext(v.dec) && <label style={{ flex: '1 1 160px', display: 'grid', gap: 2 }}><small class="mute">{nextLabel(v.dec)}</small><input type="date" value={v.next} min={addDays(s.d, 1)} onInput={(e) => set('next')(e.target.value)} /></label>}
+        {v.dec === 'حكم' && <div class="seg">{['لصالحنا', 'ضدنا', 'جزئي'].map((x) => <button type="button" key={x} aria-pressed={v.outcome === x} onClick={() => set('outcome')(x)}>{x}</button>)}</div>}
+      </div>
+      {v.dec && <input value={v.note} onInput={(e) => set('note')(e.target.value)} placeholder={v.dec === 'حكم' ? 'منطوق الحكم باختصار' : 'تفاصيل (اختياري)'} />}
+      {v.dec && <div><button class="btn pri sm" disabled={busy} onClick={save}><Icon name="check" />{busy ? 'لحظة…' : 'حفظ وترحيل'}</button></div>}
+    </div>
+  );
+}
+
+/** sessions: the ones this person may record (all for the office, his own for a lawyer). */
+export function SessionsDone({ sessions, cases, showLawyer, canCases }) {
+  const { settings } = useApp();
+  const L = legalLists(settings, cases);
+  const cIdx = Object.fromEntries(cases.map((c) => [c.id, c]));
+  const list = toRecord(sessions, today());
+  if (!list.length) return <Empty>كله اتسجل — مفيش جلسات مستنية قرار</Empty>;
+  const late = list.filter((s) => s.d < today()).length;
+  return (<>
+    <div class="mute" style={{ fontSize: 13 }}>{late ? `فيه ${toArDigits(late)} جلسة عدّت من غير قرار، وفوقهم الأقدم. ` : ''}اختار القرار وميعاد الجلسة الجاية واحفظ، والجلسة الجاية هتترحّل على الأجندة لوحدها.</div>
+    {list.map((s) => <Line key={s.id} s={s} c={cIdx[s.caseId]} L={L} showLawyer={showLawyer} canCases={canCases} />)}
+  </>);
+}
+
+export const toRecordCount = (sessions) => toRecord(sessions, today()).length;

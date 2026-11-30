@@ -216,11 +216,11 @@ export function createDb(F, fs) {
     saveSession: (v) => { const { id, ...rest } = v; return F.setDoc(d('sessions', id || newId()), JSON.parse(JSON.stringify(rest))); },
     deleteSession: (id) => F.deleteDoc(d('sessions', id)),
     /** Records what happened at a session and, if given, creates the next one (assigned to the same lawyer). */
-    recordDecision: async (s, { decision, note, next, deadline, judgment }, by) => {
+    recordDecision: async (s, { decision, note, next, deadline, judgment, circuit }, by) => {
       let nextId = s.nextId || '';
       if (next && !nextId) {
         nextId = newId();
-        await F.setDoc(d('sessions', nextId), JSON.parse(JSON.stringify({ caseId: s.caseId, d: next, h: s.h, court: s.court || '', circuit: s.circuit || '', cc: s.cc || '', title: s.title || '', status: 'upcoming', prevId: s.id, ts: Date.now(), by })));
+        await F.setDoc(d('sessions', nextId), JSON.parse(JSON.stringify({ caseId: s.caseId, d: next, h: s.h, court: s.court || '', circuit: circuit || s.circuit || '', cc: s.cc || '', title: s.title || '', status: 'upcoming', prevId: s.id, ts: Date.now(), by })));
       }
       await F.updateDoc(d('sessions', s.id), JSON.parse(JSON.stringify({ decision, note: note || '', next: next || '', status: 'done', doneAt: Date.now(), doneBy: by, nextId, deadline: deadline || null, judgment: judgment || null })));
     },

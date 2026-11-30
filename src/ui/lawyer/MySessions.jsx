@@ -6,6 +6,9 @@ import { fmtDate, today, toArDigits } from '../format.js';
 import { loose } from '../../core/lists.js';
 import { addDays, missingDecisions, caseTitle, CASE_STATUS, caseStatus, openDeadlines } from '../../core/cases.js';
 import { DecisionModal } from '../Decision.jsx';
+import { CaseForm, emptyCase } from '../CaseForm.jsx';
+import { legalLists, canonCourt, toRecord } from '../../core/legal.js';
+import { SessionsDone } from '../SessionsDone.jsx';
 
 const DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
 const dayName = (d) => DAYS[new Date(d + 'T12:00:00Z').getUTCDay()];
@@ -36,19 +39,16 @@ export function SessionsCard({ sessions, cases, onExp, go }) {
   const [dec, setDec] = useState(null);
   const cIdx = useMemo(() => Object.fromEntries(cases.map((c) => [c.id, c])), [cases]);
   const t = today(), tm = addDays(t, 1);
-  const miss = missingDecisions(sessions, t);
+  const rec = toRecord(sessions, t).length;
   const tod = sessions.filter((s) => s.d === t), tom = sessions.filter((s) => s.d === tm);
-  if (!miss.length && !tod.length && !tom.length) return null;
+  if (!rec && !tod.length && !tom.length) return null;
   return (
     <div class="card">
       <div class="row" style={{ justifyContent: 'space-between' }}><b><Icon name="scale" /> جلساتي</b>{go && <button class="lnk" onClick={() => go('sess')}>الكل</button>}</div>
-      {miss.length > 0 && <div style={{ background: '#fcebeb', color: '#791f1f', borderRadius: 12, padding: '4px 10px', margin: '8px 0' }}>
-        <b style={{ fontSize: 13 }}>لازم تسجل القرار ({toArDigits(miss.length)})</b>
-        {miss.map((s) => <SessionRow key={s.id} s={s} cIdx={cIdx} onDec={setDec} showDate />)}
-      </div>}
+      {rec > 0 && <button class="alert red" style={{ width: '100%', textAlign: 'start', cursor: 'pointer', margin: '8px 0' }} onClick={() => go && go('sess')}><Icon name="gavel" /><b>ما تم بالجلسات: {toArDigits(rec)} جلسة مستنية قرارها</b> — دوس هنا وسجّلها</button>}
       {tod.length > 0 && <><div class="mute" style={{ fontSize: 13, marginTop: 6 }}>النهارده</div>{tod.map((s) => <SessionRow key={s.id} s={s} cIdx={cIdx} onDec={setDec} onExp={onExp} />)}</>}
       {tom.length > 0 && <><div class="mute" style={{ fontSize: 13, marginTop: 6 }}>بكرة</div>{tom.map((s) => <SessionRow key={s.id} s={s} cIdx={cIdx} onDec={setDec} />)}</>}
-      {dec && <DecisionModal s={dec} caseDoc={cIdx[dec.caseId]} db={db} by={user.uid} settings={settings} onClose={() => setDec(null)} />}
+      {dec && <DecisionModal s={dec} caseDoc={cIdx[dec.caseId]} db={db} by={user.uid} settings={settings} canCases={false} onClose={() => setDec(null)} />}
     </div>
   );
 }
@@ -56,12 +56,12 @@ export function SessionsCard({ sessions, cases, onExp, go }) {
 /** Full page: upcoming, recent and the lawyer's cases. */
 export function MySessions({ sessions, cases, onExp, all = [], me, extraEnts = [] }) {
   const [newCase, setNewCase] = useState(false);
-  const { db, user, settings, idx } = useApp();
+  const { db, user, settings, idx, can } = useApp();
   const [dec, setDec] = useState(null), [q, setQ] = useState('');
   const cIdx = useMemo(() => Object.fromEntries(cases.map((c) => [c.id, c])), [cases]);
   const t = today();
   const miss = missingDecisions(sessions, t);
-  const up = sessions.filter((s) => s.d >= t && s.status !== 'done').sort((a, b) => (a.d < b.d ? -1 : 1));
+  const up = sessions.filter((s) => s.d > t && s.status !== 'done').sort((a, b) => (a.d < b.d ? -1 : 1));
   const past = sessions.filter((s) => s.status === 'done').sort((a, b) => (a.d < b.d ? 1 : -1)).slice(0, 30);
   const byDay = {}; for (const s of up) (byDay[s.d] ||= []).push(s);
   const k = loose(q);
@@ -70,7 +70,7 @@ export function MySessions({ sessions, cases, onExp, all = [], me, extraEnts = [
   const dls = openDeadlines(sessions, t).filter((x) => x.left <= 15);
   return (<>
     {dls.map((x) => <div key={x.session.id} class={'alert ' + (x.left <= 3 ? 'red' : 'amber')}><Icon name="gavel" />آخر ميعاد {x.name} في {x.session.title}: <b>{fmtDate(x.due)}</b></div>)}
-    {miss.length > 0 && <div class="card" style={{ border: '2px solid #e24b4a' }}><b class="bad">لازم تسجل القرار</b>{miss.map((s) => <SessionRow key={s.id} s={s} cIdx={cIdx} onDec={setDec} showDate />)}</div>}
+    <div class="card" style={{ display: 'grid', gap: 8 }}><b><Icon name="gavel" /> ما تم بالجلسات</b><SessionsDone sessions={sessions} cases={cases} canCases={can('cases')} /></div>
     <div class="card"><b><Icon name="calendar-days" /> الجلسات الجاية</b>
       {!up.length && <div class="mute" style={{ padding: 8 }}>مفيش جلسات جاية متسجلة ليك.</div>}
       {Object.entries(byDay).map(([d, ss]) => <div key={d}><div class="mute" style={{ fontSize: 13, marginTop: 8 }}>{dayName(d)} {fmtDate(d)}{d === t ? ' — النهارده' : ''}</div>{ss.map((s) => <SessionRow key={s.id} s={s} cIdx={cIdx} onDec={setDec} onExp={onExp} />)}</div>)}
@@ -85,7 +85,7 @@ export function MySessions({ sessions, cases, onExp, all = [], me, extraEnts = [
         <div key={c.id} class="act"><div style={{ minWidth: 0 }}><b>{caseTitle(c)}</b> <small class="mute">{c.court}</small><div class="mute" style={{ fontSize: 13 }}>{idx.ent[c.cc]?.name} ({c.clientRole}) ضد {c.opponent || '—'}{c.box ? ` · الملف: ${c.box}` : ''}</div></div>
           <span class="fixed" style={{ textAlign: 'center' }}>{c.pending ? <span class="tag amber">مستنية اعتماد المكتب</span> : <span class="tag">{CASE_STATUS[st]}</span>}{nx && <small class="mute" style={{ display: 'block' }}>{fmtDate(nx.d)}</small>}</span></div>); })}
     </div>
-    {dec && <DecisionModal s={dec} caseDoc={cIdx[dec.caseId]} db={db} by={user.uid} settings={settings} onClose={() => setDec(null)} />}
+    {dec && <DecisionModal s={dec} caseDoc={cIdx[dec.caseId]} db={db} by={user.uid} settings={settings} canCases={false} onClose={() => setDec(null)} />}
   </>);
 }
 
@@ -114,16 +114,14 @@ function OfficeAgenda({ all, me }) {
 
 /** A lawyer files a new case he's on; it waits for the office's approval. */
 function NewCaseModal({ all, extraEnts, onClose }) {
-  const { db, me, user, lists } = useApp();
-  const [f, setF] = useState({ no: '', year: today().slice(0, 4), kind: 'مدني', degree: 'أول درجة', court: '', circuit: '', cc: '', clientRole: 'مدعي', opponent: '', subject: '', first: '' });
-  const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
-  const [nc, setNc] = useState(false);
-  const courts = [...new Set(all.map((x) => x.court).filter(Boolean))];
+  const { db, me, user, lists, settings } = useApp();
+  const L = legalLists(settings, []);
+  const [f, setF] = useState(() => emptyCase(L, today().slice(0, 4)));
   const clients = [...lists.entities.filter((e) => e.type !== 'office' && !e.off), ...extraEnts];
   const save = async () => {
     if (!f.no.trim()) return toast('اكتب رقم الدعوى'); if (!f.cc) return toast('اختار الموكل'); if (!f.court.trim()) return toast('اكتب المحكمة'); if (!f.first) return toast('اكتب ميعاد أول جلسة');
     const { first, ...rest } = f;
-    const c = { ...rest, no: f.no.trim(), court: f.court.trim(), circuit: f.circuit.trim(), lawyers: [me.h], pending: true, by: user.uid, ts: Date.now() };
+    const c = { ...rest, no: f.no.trim(), court: canonCourt(L.courts, f.court), circuit: (f.circuit || '').trim(), opponent: (f.opponent || '').trim(), lawyers: [me.h], pending: true, by: user.uid, ts: Date.now() };
     const ok = await run(async () => {
       const id = await db.saveCase(c);
       await db.saveSession({ caseId: id, d: first, h: me.h, court: c.court, circuit: c.circuit, cc: c.cc, title: caseTitle(c), status: 'upcoming', ts: Date.now(), by: user.uid });
@@ -132,22 +130,7 @@ function NewCaseModal({ all, extraEnts, onClose }) {
   };
   return (
     <Modal title="دعوى جديدة" onClose={onClose}>
-      <div class="form">
-        <div class="f2">
-          <Field label="رقم الدعوى"><input value={f.no} onInput={(e) => set('no')(e.target.value)} inputmode="numeric" /></Field>
-          <Field label="لسنة"><input value={f.year} onInput={(e) => set('year')(e.target.value)} inputmode="numeric" /></Field>
-          <Field label="النوع"><select value={f.kind} onChange={(e) => set('kind')(e.target.value)}>{CASE_KINDS.map((x) => <option>{x}</option>)}</select></Field>
-          <Field label="الدرجة"><select value={f.degree} onChange={(e) => set('degree')(e.target.value)}>{DEGREES.map((x) => <option>{x}</option>)}</select></Field>
-        </div>
-        <Field label="المحكمة"><input value={f.court} onInput={(e) => set('court')(e.target.value)} list="lcourts" /><datalist id="lcourts">{courts.map((x) => <option value={x} />)}</datalist></Field>
-        <Field label="الدائرة"><input value={f.circuit} onInput={(e) => set('circuit')(e.target.value)} /></Field>
-        <Field label="الموكل"><Combo value={f.cc} onChange={set('cc')} options={clients} /></Field>
-        <Field label="صفته"><select value={f.clientRole} onChange={(e) => set('clientRole')(e.target.value)}>{['مدعي', 'مدعى عليه', 'مستأنف', 'مستأنف ضده', 'طاعن', 'مطعون ضده', 'متهم', 'مدعي بالحق المدني', 'مجني عليه'].map((x) => <option>{x}</option>)}</select></Field>
-        <Field label="الخصم"><input value={f.opponent} onInput={(e) => set('opponent')(e.target.value)} /></Field>
-        <Field label="الموضوع"><input value={f.subject} onInput={(e) => set('subject')(e.target.value)} /></Field>
-        <Field label="ميعاد أول جلسة"><input type="date" value={f.first} min={today()} onInput={(e) => set('first')(e.target.value)} /></Field>
-        <small class="mute">لو الموكل مش في القايمة، ضيفه الأول من «مصروف جديد» ← «+ موكل جديد».</small>
-      </div>
+      <CaseForm f={f} setF={setF} L={L} clients={clients} isNew clientHint="لو الموكل مش في القايمة، ضيفه الأول من «مصروف جديد» ← «+ موكل جديد»." />
       <div class="acts"><button class="btn pri" onClick={save}>تسجيل</button><button class="btn" onClick={onClose}>إلغاء</button></div>
     </Modal>
   );
