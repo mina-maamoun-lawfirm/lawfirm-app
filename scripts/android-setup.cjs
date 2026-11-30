@@ -14,6 +14,8 @@ const pw = process.env.KEYSTORE_PASSWORD;
 if (!pw) { console.error('Missing secret ANDROID_KEYSTORE_PASSWORD'); process.exit(1); }
 g = g.replace(/android\s*\{/, `android {\n    signingConfigs { release { storeFile file("release.keystore"); storePassword "${pw}"; keyAlias "lawfirm"; keyPassword "${pw}" } }`);
 g = g.replace(/buildTypes\s*\{\s*release\s*\{/, 'buildTypes {\n        release {\n            signingConfig signingConfigs.release');
+// the live-update plugin asks for a newer WorkManager than Capacitor 6 (SDK 34) builds with; 2.9.1 works the same
+if (!g.includes('androidx.work:work-runtime')) g += "\nconfigurations.all { resolutionStrategy { force 'androidx.work:work-runtime:2.9.1' } }\n";
 fs.writeFileSync(gradle, g);
 
 // launcher icon from build-res/icon.png
