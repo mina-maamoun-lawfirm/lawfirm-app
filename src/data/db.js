@@ -22,7 +22,7 @@ const ROW_KEYS = ['id', 'd', 'dir', 'ana', 'cc', 'st', 'h', 'o', 'i', 'by', 'req
 export const cleanRow = (r) => { const o = {}; for (const k of ROW_KEYS) if (r[k] !== undefined && r[k] !== '' && r[k] !== null && !(k === 'o' || k === 'i') ) o[k] = r[k]; if (+r.o) o.o = Math.round(+r.o * 100) / 100; if (+r.i) o.i = Math.round(+r.i * 100) / 100; return o; };
 
 // extra collections included in full backups / restore
-export const EXTRA = ['bills', 'stmts', 'staff', 'att', 'attfix', 'leaves', 'advances', 'payroll', 'payslips', 'attout', 'tasks', 'cases', 'sessions', 'newclients', 'closings'];
+export const EXTRA = ['bills', 'stmts', 'staff', 'att', 'attfix', 'leaves', 'advances', 'payroll', 'payslips', 'attout', 'tasks', 'cases', 'sessions', 'newclients', 'closings', 'archive', 'boxes', 'poas'];
 const tsMs = (v) => (typeof v === 'number' ? v : v?.toMillis ? v.toMillis() : v?.seconds ? v.seconds * 1000 : v ? +new Date(v) : 0);
 
 export function createDb(F, fs) {
@@ -207,6 +207,26 @@ export function createDb(F, fs) {
     deleteTask: (id) => F.deleteDoc(d('tasks', id)),
     setTaskDone: (id, done, note = '') => F.updateDoc(d('tasks', id), { status: done ? 'done' : 'open', doneAt: done ? Date.now() : 0, doneNote: note }),
     decideSettle: (id, ok, reason, by) => F.updateDoc(d('requests', id), { status: ok ? 'approved' : 'rejected', reason: reason || '', doneBy: by, doneAt: Date.now() }),
+
+    // ---------- archive (الحفظ) and the power of attorney book
+    watchArchive: (cb, err) => F.onSnapshot(c('archive'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    saveArchive: (v) => { const { id, ...rest } = v; const ref = d('archive', id || newId()); return F.setDoc(ref, JSON.parse(JSON.stringify(rest))).then(() => ref.id); },
+    deleteArchive: (id) => F.deleteDoc(d('archive', id)),
+    watchBoxes: (cb, err) => F.onSnapshot(c('boxes'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    saveBox: (v) => { const { id, ...rest } = v; return F.setDoc(d('boxes', id || newId()), JSON.parse(JSON.stringify(rest))); },
+    deleteBox: (id) => F.deleteDoc(d('boxes', id)),
+    watchPoas: (cb, err) => F.onSnapshot(c('poas'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    savePoa: (v) => { const { id, ...rest } = v; const ref = d('poas', id || newId()); return F.setDoc(ref, JSON.parse(JSON.stringify(rest))).then(() => ref.id); },
+    deletePoa: (id) => F.deleteDoc(d('poas', id)),
+    /** One-time move of the archive sheet and the POA book (replaces what was imported before). */
+    importArchivePoa: async ({ files, boxes, poas }, onStep = () => {}) => {
+      const wipe = async (name) => { const s = await F.getDocs(c(name)); let b = F.writeBatch(fs), n = 0; for (const x of s.docs) { b.delete(x.ref); if (++n % 400 === 0) { await b.commit(); b = F.writeBatch(fs); } } await b.commit(); };
+      let b = F.writeBatch(fs), n = 0;
+      const put = async (name, v) => { b.set(d(name, newId()), JSON.parse(JSON.stringify(v))); if (++n % 300 === 0) { await b.commit(); b = F.writeBatch(fs); } };
+      if (files) { onStep('بيمسح الحفظ القديم…'); await wipe('archive'); await wipe('boxes'); onStep('بيكتب الصناديق والملفات…'); for (const x of boxes) await put('boxes', x); for (const x of files) await put('archive', x); }
+      if (poas) { onStep('بيكتب التوكيلات…'); if (!files) { await b.commit(); b = F.writeBatch(fs); n = 0; } await wipe('poas'); for (const x of poas) await put('poas', x); }
+      await b.commit();
+    },
 
     // ---------- cases and sessions
     watchCases: (cb, err, { h } = {}) => F.onSnapshot(h ? F.query(c('cases'), F.where('lawyers', 'array-contains', h)) : c('cases'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),

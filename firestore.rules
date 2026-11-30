@@ -132,6 +132,26 @@ service cloud.firestore {
       allow update: if active() && resource.data.pending == true && resource.data.by == request.auth.uid
         && request.resource.data.pending == true && me().h in request.resource.data.lawyers;
     }
+    // ---- archive (الحفظ): everyone active can search it; a lawyer asks to archive his case's file and the office approves
+    match /archive/{id} {
+      allow read: if can('cases') || active();
+      allow write: if can('cases');
+      allow create: if active() && request.resource.data.pending == true && request.resource.data.by == request.auth.uid;
+      allow update, delete: if active() && resource.data.pending == true && resource.data.by == request.auth.uid
+        && (request.method == 'delete' || request.resource.data.pending == true);
+    }
+    match /boxes/{id} {
+      allow read: if can('cases') || active();
+      allow write: if can('cases');
+    }
+    // ---- power of attorney book: lawyers read it and can add one that waits for approval
+    match /poas/{id} {
+      allow read: if can('cases') || can('clients') || active();
+      allow write: if can('cases') || can('clients');
+      allow create: if active() && request.resource.data.pending == true && request.resource.data.by == request.auth.uid;
+      allow update, delete: if active() && resource.data.pending == true && resource.data.by == request.auth.uid
+        && (request.method == 'delete' || request.resource.data.pending == true);
+    }
     match /sessions/{id} {
       allow read: if can('cases') || active();
       allow create: if can('cases') || (active() && request.resource.data.h == me().h && request.resource.data.status == 'upcoming'

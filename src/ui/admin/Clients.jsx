@@ -1,7 +1,9 @@
 import { h } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
-import { Money, Modal, Field, Icon, Empty, run, toast } from '../kit.jsx';
+import { Money, Modal, Field, Icon, Empty, run, toast, Combo } from '../kit.jsx';
+import { ArchiveTable, ArchiveModal, PoaTable, PoaModal, archSettings } from '../ArchiveParts.jsx';
+import { boxStats } from '../../core/archive.js';
 import { money2, toArDigits, today } from '../format.js';
 import { loose, ENT_TYPES } from '../../core/lists.js';
 import { StatementModal } from './Holders.jsx';
@@ -66,6 +68,7 @@ export function Clients() {
       </Top>
       <div class="page">
         <PendingClients />
+        <ReviewLinks />
         <div class="card row">
           <input placeholder="دوّر بالاسم أو التليفون" value={q} onInput={(e) => setQ(e.target.value)} style={{ flex: '2 1 240px' }} />
           <div class="seg fixed"><button aria-pressed={!type} onClick={() => setType('')}>الكل</button><button aria-pressed={type === 'person'} onClick={() => setType('person')}>أشخاص</button><button aria-pressed={type === 'company'} onClick={() => setType('company')}>شركات</button></div>
@@ -93,14 +96,62 @@ export function Clients() {
 }
 
 function ClientStatement({ id, onClose }) {
-  const { idx, phones, db, can } = useAdmin();
+  const { idx, phones, db, can, poas = [], archive = [], boxes = [], cases = [], lists, settings, user } = useAdmin();
   const [phone, setPhone] = useState(phones[id] || '');
+  const [tab, setTab] = useState('stmt');
+  const [openP, setOpenP] = useState(null), [openF, setOpenF] = useState(null);
   const savePhone = () => run(() => db.savePhones({ ...phones, [id]: phone.trim() }), 'اتحفظ التليفون');
+  const myPoas = poas.filter((p) => (p.ccs || []).includes(id));
+  const myFiles = archive.filter((f) => f.cc === id);
+  const stats = boxStats(boxes, archive);
   return (
-    <Modal title={`كشف حساب ${idx.ent[id]?.name}`} onClose={onClose} wide>
-      {(can('settings') || can('reports')) && <div class="row" style={{ gap: 6, marginBottom: 10 }}><input value={phone} onInput={(e) => setPhone(e.target.value)} placeholder="تليفون الموكل (للواتساب)" style={{ width: 200 }} inputmode="tel" /><button class="btn sm" onClick={savePhone}>حفظ التليفون</button></div>}
-      <ClientSheetPanel cc={id} />
+    <Modal title={idx.ent[id]?.name} onClose={onClose} wide>
+      <div class="row" style={{ gap: 8, marginBottom: 10, justifyContent: 'space-between' }}>
+        <div class="seg">{[['stmt', 'كشف الحساب'], ['poa', `التوكيلات (${toArDigits(myPoas.length)})`], ['arch', `ملفات الحفظ (${toArDigits(myFiles.length)})`]].map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
+        {(can('settings') || can('reports')) && <span class="row" style={{ gap: 6 }}><input value={phone} onInput={(e) => setPhone(e.target.value)} placeholder="تليفون الموكل (للواتساب)" style={{ width: 200 }} inputmode="tel" /><button class="btn sm" onClick={savePhone}>حفظ التليفون</button></span>}
+      </div>
+      {tab === 'stmt' && <ClientSheetPanel cc={id} />}
+      {tab === 'poa' && <>{(can('cases') || can('clients')) && <button class="btn sm" onClick={() => setOpenP({ ccs: [id] })}><Icon name="plus" />توكيل جديد</button>}<PoaTable poas={myPoas} idx={idx} onOpen={(can('cases') || can('clients')) ? setOpenP : null} /></>}
+      {tab === 'arch' && <>{can('cases') && <button class="btn sm" onClick={() => setOpenF({ cc: id })}><Icon name="plus" />ملف حفظ جديد</button>}<ArchiveTable files={myFiles} idx={idx} onOpen={can('cases') ? setOpenF : null} /></>}
+      {openP && <PoaModal p0={openP.id ? openP : { ...openP, id: undefined }} poas={poas} entities={lists.entities} cases={cases} settings={settings} db={db} by={user.uid} onClose={() => setOpenP(null)} />}
+      {openF && <ArchiveModal f0={openF.id ? openF : { ...openF }} files={archive} boxes={stats} entities={lists.entities} settings={settings} db={db} by={user.uid} idx={idx} onClose={() => setOpenF(null)} />}
     </Modal>
+  );
+}
+
+/** Clients added by the sheet imports: keep them as they are, or merge into the right existing client. */
+function ReviewLinks() {
+  const { lists, db, can, poas = [], archive = [], cases = [], phones, calc } = useAdmin();
+  const [to, setTo] = useState({});
+  const list = lists.entities.filter((e) => e.review);
+  if (!list.length || !(can('clients') || can('settings'))) return null;
+  const keep = (e, type) => db.updateLists((cur) => ({ ...cur, entities: cur.entities.map((x) => (x.id === e.id ? (({ review, ...rest }) => ({ ...rest, type: type || rest.type }))(x) : x)) }));
+  const merge = (e) => {
+    const t = to[e.id]; if (!t) return toast('اختار الموكل الصح');
+    if (calc?.b.ccs[e.id] || calc?.b.ccOut[e.id]) return toast('الاسم ده عليه حركات في الحسابات، عدّلها الأول');
+    return run(async () => {
+      for (const p of poas.filter((x) => (x.ccs || []).includes(e.id))) await db.savePoa({ ...p, ccs: [...new Set(p.ccs.map((c) => (c === e.id ? t : c)))] });
+      for (const f of archive.filter((x) => x.cc === e.id)) await db.saveArchive({ ...f, cc: t });
+      if (can('cases')) for (const c of cases.filter((x) => x.cc === e.id)) await db.saveCase({ ...c, cc: t });
+      if (phones[e.id] && !phones[t]) await db.savePhones({ ...phones, [t]: phones[e.id] });
+      await db.updateLists((cur) => ({ ...cur, entities: cur.entities.filter((x) => x.id !== e.id) }));
+    }, 'اتدمج');
+  };
+  const others = lists.entities.filter((e) => !e.review);
+  return (
+    <details class="card" open={list.length <= 30}>
+      <summary><b><Icon name="link" /> راجع الربط ({toArDigits(list.length)})</b> <small class="mute">— أسماء جت من شيت الحفظ أو دفتر التوكيلات ومالقيتلهاش موكل بنفس الاسم</small></summary>
+      <div class="mute" style={{ fontSize: 13, margin: '6px 0' }}>لو الاسم صح دوس «تمام». لو هو نفس موكل موجود بس مكتوب مختلف، اختاره ودوس «دمج»، فتوكيلاته وملفاته تتنقل عليه.</div>
+      {list.map((e) => <div key={e.id} class="act" style={{ flexWrap: 'wrap', gap: 6 }}>
+        <span style={{ minWidth: 200 }}><b>{e.name}</b> <small class="mute">· {toArDigits(poas.filter((p) => (p.ccs || []).includes(e.id)).length)} توكيل · {toArDigits(archive.filter((f) => f.cc === e.id).length)} ملف</small></span>
+        <span class="row" style={{ gap: 6 }}>
+          <select value={e.type} onChange={(ev) => run(() => db.updateLists((cur) => ({ ...cur, entities: cur.entities.map((x) => (x.id === e.id ? { ...x, type: ev.target.value } : x)) })))} style={{ width: 'auto', minHeight: 34 }}><option value="person">شخص</option><option value="company">شركة</option><option value="office">المكتب</option></select>
+          <button class="btn sm ok" onClick={() => run(() => keep(e))}>تمام</button>
+          <span style={{ width: 230 }}><Combo value={to[e.id] || ''} onChange={(v) => setTo({ ...to, [e.id]: v })} options={others} placeholder="أو دمج مع…" /></span>
+          {to[e.id] && <button class="btn sm" onClick={() => merge(e)}>دمج</button>}
+        </span>
+      </div>)}
+    </details>
   );
 }
 

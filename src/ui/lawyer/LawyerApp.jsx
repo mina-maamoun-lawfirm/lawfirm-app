@@ -14,6 +14,9 @@ import { findUpdate } from '../ota.js';
 import { BioBox } from '../LockGate.jsx';
 import { CheckInCard, MyAttendance, useDayStatus } from './Attendance.jsx';
 import { SessionsCard, MySessions } from './MySessions.jsx';
+import { LawyerArchive, LawyerPoas } from './LawyerArchive.jsx';
+import { overdueOut } from '../../core/archive.js';
+import { archSettings } from '../ArchiveParts.jsx';
 import { missingDecisions, addDays } from '../../core/cases.js';
 import { TasksCard, RejectedCard, LowBalanceCard, MonthSummary, SettleCard, DisplayPrefs } from './Extras.jsx';
 import { LawyerHome, BalanceRing, StatPills, QuickAdd, Recent, useLawyerStats, greeting, dateLine } from './LawyerHome.jsx';
@@ -26,6 +29,7 @@ export function LawyerApp() {
   const [checks, setChecks] = useState([]), [fixes, setFixes] = useState([]), [leaves, setLeaves] = useState([]), [slips, setSlips] = useState([]);
   const [outs, setOuts] = useState([]), [tasks, setTasks] = useState([]);
   const [cases, setCases] = useState([]), [sessions, setSessions] = useState([]), [myClients, setMyClients] = useState([]);
+  const [archive, setArchive] = useState([]), [boxes, setBoxes] = useState([]), [poas, setPoas] = useState([]);
   const [tab, setTab] = useState('home');
   const [edit, setEdit] = useState(null);
   const [upd, setUpd] = useState(null);
@@ -35,7 +39,8 @@ export function LawyerApp() {
       db.watchChecks(setChecks, () => {}, { h: me.h }), db.watchFixes(setFixes, () => {}, { h: me.h }),
       db.watchLeaves(setLeaves, () => {}, { h: me.h }), db.watchPayslips(setSlips, () => {}, { h: me.h }),
       db.watchOuts(setOuts, () => {}, { h: me.h }), db.watchTasks(setTasks, () => {}, { h: me.h }),
-      db.watchCases(setCases, () => {}, { h: me.h }), db.watchSessions(setSessions, () => {}), db.watchNewClients(setMyClients, () => {}, { h: me.h })];
+      db.watchCases(setCases, () => {}, { h: me.h }), db.watchSessions(setSessions, () => {}), db.watchNewClients(setMyClients, () => {}, { h: me.h }),
+      db.watchArchive(setArchive, () => {}), db.watchBoxes(setBoxes, () => {}), db.watchPoas(setPoas, () => {})];
     return () => offs.forEach((f) => f());
   }, [me.h, user.uid]);
   useEffect(() => { findUpdate().then((u) => setUpd(u && !u.web && u.apk ? { version: u.version, url: u.apk } : null)).catch(() => {}); }, []);
@@ -51,6 +56,14 @@ export function LawyerApp() {
     }
     prev.current = st;
   }, [reqs]);
+  const archOut = archive.filter((f) => f.status === 'خرج مؤقتا' && f.toH === me.h).length;
+  const archLate = overdueOut(archive.filter((f) => f.toH === me.h), archSettings(app.settings).outDays, today()).length;
+  useEffect(() => {
+    if (!archLate) return;
+    const k = 'lf.archNotified.' + today(); if (localStorage.getItem(k)) return;
+    notify('رجّع ملفات الحفظ', archLate === 1 ? 'فيه ملف خرج معاك من الحفظ وعدّى ميعاد رجوعه' : `فيه ${archLate} ملفات خرجت معاك من الحفظ وعدّى ميعاد رجوعها`);
+    try { localStorage.setItem(k, '1'); } catch { /* ignore */ }
+  }, [archLate]);
   const missN = missingDecisions(sessions.filter((x) => x.h === me.h), today()).length;
   useEffect(() => {
     if (!missN) return;
@@ -118,17 +131,19 @@ export function LawyerApp() {
     stmt: <MyStatement rows={rows} />,
     cust: <><CustodyForm bal={bal} /><SettleCard rows={rows} reqs={reqs} /></>,
     tasks: <TasksCard tasks={tasks} all />,
-    sess: <MySessions extraEnts={extraEnts} sessions={sessions.filter((x) => x.h === me.h)} all={sessions} cases={cases} onExp={sessExp} me={me} />,
+    sess: <MySessions extraEnts={extraEnts} sessions={sessions.filter((x) => x.h === me.h)} all={sessions} cases={cases} onExp={sessExp} me={me} archive={archive} boxes={boxes} poas={poas} />,
+    arch: <LawyerArchive archive={archive} />,
+    poas: <LawyerPoas poas={poas} cases={cases} />,
     att: <MyAttendance checks={checks} fixes={fixes} leaves={leaves} slips={slips} />,
     acct: <><DisplayPrefs /><Account /></>,
-    me: <><button class="card row" style={{ justifyContent: 'space-between', cursor: 'pointer', border: '1px solid var(--line)', width: '100%' }} onClick={() => go('sess')}><span><Icon name="scale" /> جلساتي وقضاياي</span>{missN > 0 ? <span class="tag red">{toArDigits(missN)} من غير قرار</span> : <Icon name="chevron-left" />}</button><TasksCard tasks={tasks} all /><MyAttendance checks={checks} fixes={fixes} leaves={leaves} slips={slips} /><CustodyForm bal={bal} /><SettleCard rows={rows} reqs={reqs} /><DisplayPrefs /><Account /></>,
+    me: <><button class="card row" style={{ justifyContent: 'space-between', cursor: 'pointer', border: '1px solid var(--line)', width: '100%' }} onClick={() => go('sess')}><span><Icon name="scale" /> جلساتي وقضاياي</span>{missN > 0 ? <span class="tag red">{toArDigits(missN)} من غير قرار</span> : <Icon name="chevron-left" />}</button><button class="card row" style={{ justifyContent: 'space-between', cursor: 'pointer', border: '1px solid var(--line)', width: '100%' }} onClick={() => go('arch')}><span><Icon name="archive" /> الحفظ</span>{archOut > 0 ? <span class="tag amber">{toArDigits(archOut)} ملف معاك</span> : <Icon name="chevron-left" />}</button><TasksCard tasks={tasks} all /><MyAttendance checks={checks} fixes={fixes} leaves={leaves} slips={slips} /><CustodyForm bal={bal} /><SettleCard rows={rows} reqs={reqs} /><DisplayPrefs /><Account /></>,
   };
   const editModal = edit && <Modal title="تعديل الطلب" onClose={() => setEdit(null)}><NewExpense req={edit} extraEnts={extraEnts} reqs={reqs} rows={rows} onDone={() => setEdit(null)} /></Modal>;
   const updBar = upd && <div class="alert amber"><Icon name="download" />فيه نسخة جديدة ({upd.version}). <button class="lnk" onClick={() => openExternal(upd.url)}>نزّلها</button></div>;
 
   if (desk) {
     const openTasks = tasks.filter((x) => x.status !== 'done').length;
-    const NAV = [['home', 'الرئيسية', 'house'], ['new', 'مصروف جديد', 'circle-plus'], ['reqs', 'طلباتي', 'inbox', rejected.length], ['sess', 'جلساتي وقضاياي', 'scale', missN], ['tasks', 'مهامي', 'list-checks', openTasks], ['stmt', 'كشف حسابي', 'file-text'], ['cust', 'العهدة والتسوية', 'wallet'], ['att', 'حضوري وإجازاتي', 'calendar-days', day.need ? 1 : 0], ['acct', 'حسابي', 'user-round']];
+    const NAV = [['home', 'الرئيسية', 'house'], ['new', 'مصروف جديد', 'circle-plus'], ['reqs', 'طلباتي', 'inbox', rejected.length], ['sess', 'جلساتي وقضاياي', 'scale', missN], ['tasks', 'مهامي', 'list-checks', openTasks], ['stmt', 'كشف حسابي', 'file-text'], ['poas', 'التوكيلات', 'stamp'], ['arch', 'الحفظ', 'archive', archOut], ['cust', 'العهدة والتسوية', 'wallet'], ['att', 'حضوري وإجازاتي', 'calendar-days', day.need ? 1 : 0], ['acct', 'حسابي', 'user-round']];
     const cur = NAV.some((x) => x[0] === tab) ? tab : 'home';
     return (
       <div class="shell law-desk">
@@ -149,13 +164,13 @@ export function LawyerApp() {
     );
   }
   const TABS = [['home', 'الرئيسية', 'house'], ['reqs', 'طلباتي', 'inbox', rejected.length], ['new', '', 'plus'], ['stmt', 'كشفي', 'file-text'], ['me', 'أنا', 'user-round', day.need ? '!' : tasks.filter((x) => x.status !== 'done').length]];
-  const cur = TABS.some((x) => x[0] === tab) || tab === 'sess' || tab === 'cust' ? tab : 'home';
+  const cur = TABS.some((x) => x[0] === tab) || tab === 'sess' || tab === 'cust' || tab === 'arch' ? tab : 'home';
   return (
     <div class="mob">
       {cur === 'home' ? <LawyerHome rows={rows} reqs={reqs} checks={checks} leaves={leaves} outs={outs} go={go} onQuick={quick} extras={homeExtras} todayCourts={todayCourts} /> : (
         <header style={{ paddingBottom: 14 }}>
           <div class="row" style={{ justifyContent: 'space-between' }}>
-            <b style={{ fontSize: 17 }}>{{ new: 'مصروف جديد', reqs: 'طلباتي', stmt: 'كشف حسابي', me: me.name, sess: 'جلساتي وقضاياي' }[cur]}</b>
+            <b style={{ fontSize: 17 }}>{{ new: 'مصروف جديد', reqs: 'طلباتي', stmt: 'كشف حسابي', me: me.name, sess: 'جلساتي وقضاياي', arch: 'الحفظ', cust: 'العهدة والتسوية' }[cur]}</b>
             <span class="fixed" style={{ fontSize: 13, opacity: .9 }}>عهدتك <b class="num">{rows ? money(bal) : '…'}</b></span>
           </div>
         </header>

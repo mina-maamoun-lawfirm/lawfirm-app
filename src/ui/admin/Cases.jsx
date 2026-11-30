@@ -10,6 +10,8 @@ import { DecisionModal } from '../Decision.jsx';
 import { CaseForm, emptyCase } from '../CaseForm.jsx';
 import { legalLists, canonCourt, findCourt, findCircuit, withCourt, currentCircuit, toRecord } from '../../core/legal.js';
 import { SessionsDone } from '../SessionsDone.jsx';
+import { ArchiveModal, fileFromCase } from '../ArchiveParts.jsx';
+import { boxStats } from '../../core/archive.js';
 import { htmlToPdf } from '../platform.js';
 import { esc } from '../format.js';
 import { HolderName } from './common.jsx';
@@ -209,8 +211,9 @@ function CaseList() {
 
 // ---------------------------------------------------------------- one case
 export function CaseModal({ c: c0, onClose }) {
-  const { db, lists, idx, user, settings, can, rows = [], fees = [] } = useAdmin();
+  const { db, lists, idx, user, settings, can, rows = [], fees = [], archive = [], boxes = [], sessions = [], poas = [] } = useAdmin();
   const { byCase, cIdx } = useCaseIndex();
+  const [arch, setArch] = useState(null);
   const [forked, setForked] = useState(false);
   const c = forked || !c0 ? null : cIdx[c0.id] || c0;
   const { cases = [] } = useAdmin();
@@ -253,6 +256,7 @@ export function CaseModal({ c: c0, onClose }) {
           <div><span class="mute">مصاريف الموكل لحد دلوقتي: </span><Money v={spent} /></div>
         </div>
         {c.notes && <div class="card" style={{ background: 'var(--bg)' }}>{c.notes}</div>}
+        {archive.filter((f) => f.caseId === c.id).map((f) => <div key={f.id} class="alert green"><Icon name="archive" />{f.pending ? 'فيه طلب حفظ للملف مستني الاعتماد' : `الملف محفوظ في ${f.box} — رقم ${toArDigits(f.no)} (${f.status})`}</div>)}
         <section class="card"><h3><Icon name="history" />الجلسات</h3>
           {can('cases') && <div class="row" style={{ gap: 6, justifyContent: 'flex-start' }}><input type="date" value={add} onInput={(e) => setAdd(e.target.value)} style={{ width: 170 }} /><button class="btn sm" onClick={addSession}>+ جلسة</button></div>}
           {!ss.length && <div class="mute">مفيش جلسات</div>}
@@ -264,14 +268,16 @@ export function CaseModal({ c: c0, onClose }) {
         {can('cases') && <div class="acts" style={{ justifyContent: 'flex-start' }}>
           <button class="btn" onClick={() => setEdit(true)}><Icon name="pencil" />تعديل بيانات القضية</button>
           {c.degree !== 'نقض' && <button class="btn" onClick={newDegree}><Icon name="git-branch-plus" />{c.degree === 'أول درجة' ? 'رفع استئناف' : 'طعن بالنقض'}</button>}
-          <button class="btn" onClick={() => run(() => db.saveCase({ ...c, closed: !c.closed }), c.closed ? 'اتفتحت تاني' : 'اتقفلت القضية').then(onClose)}>{c.closed ? 'افتح القضية تاني' : 'اقفل القضية (انتهت)'}</button>
+          <button class="btn" onClick={() => run(() => db.saveCase({ ...c, closed: !c.closed }), c.closed ? 'اتفتحت تاني' : 'اتقفلت القضية — تقدر تحفظ الملف دلوقتي')}>{c.closed ? 'افتح القضية تاني' : 'اقفل القضية (انتهت)'}</button>
+          {!archive.some((f) => f.caseId === c.id) && <button class={'btn' + (c.closed ? ' pri' : '')} onClick={() => setArch(fileFromCase(c, sessions))}><Icon name="archive" />حفظ الملف</button>}
           <SureButton onClick={() => run(() => db.deleteCase(c.id), 'اتمسحت القضية وجلساتها').then(onClose)}>مسح القضية</SureButton>
         </div>}
       </div>}
       {edit && <>
-        <CaseForm f={f} setF={setF} L={L} clients={clients} lawyers={lawyers} isNew={!c} canAddCircuit={can('settings')} clientHint={can('settings') ? '' : 'لو الموكل مش موجود، اطلب من المدير يضيفه'} />
+        <CaseForm f={f} setF={setF} L={L} poas={poas} clients={clients} lawyers={lawyers} isNew={!c} canAddCircuit={can('settings')} clientHint={can('settings') ? '' : 'لو الموكل مش موجود، اطلب من المدير يضيفه'} />
         <div class="acts"><button class="btn pri" onClick={save}>حفظ</button><button class="btn" onClick={() => (c ? setEdit(false) : onClose())}>إلغاء</button></div>
       </>}
+      {arch && <ArchiveModal f0={arch} files={archive} boxes={boxStats(boxes, archive)} entities={lists.entities} settings={settings} db={db} by={user.uid} idx={idx} onClose={() => setArch(null)} />}
       {dec && <DecisionModal s={dec} caseDoc={c} db={db} by={user.uid} settings={settings} canCases={can('cases')} onClose={() => setDec(null)} />}
     </Modal>
   );

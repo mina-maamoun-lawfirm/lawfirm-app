@@ -3,14 +3,17 @@ import { h } from 'preact';
 import { useState } from 'preact/hooks';
 import { Field, Combo } from './kit.jsx';
 import { findCourt, findCircuit, canonCourt, oppositeRole } from '../core/legal.js';
+import { poaTitle } from '../core/archive.js';
 
-export function CaseForm({ f, setF, L, clients, lawyers, isNew, canAddCircuit, clientHint }) {
+export function CaseForm({ f, setF, L, clients, lawyers, isNew, canAddCircuit, clientHint, poas = [] }) {
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const court = findCourt(L.courts, f.court);
   const circuits = court?.circuits || [];
   const legacy = f.circuit && !findCircuit(court, f.circuit);
   const [newCir, setNewCir] = useState(false);
   const [more, setMore] = useState(!!(f.subject || f.poa || f.box || f.notes));
+  const clientPoas = poas.filter((p) => !p.pending && (p.ccs || []).includes(f.cc)).sort((a, b) => (+b.seq || 0) - (+a.seq || 0));
+  const selPoa = clientPoas.find((p) => p.id === f.poaId);
   const pickRole = (r) => setF((x) => ({ ...x, clientRole: r, oppRole: oppositeRole(L.roles, r) || x.oppRole }));
   return (
     <div class="form">
@@ -49,7 +52,11 @@ export function CaseForm({ f, setF, L, clients, lawyers, isNew, canAddCircuit, c
       {more && <>
         <Field label="موضوع الدعوى"><input value={f.subject} onInput={(e) => set('subject')(e.target.value)} placeholder="مثلًا: إنهاء خدمة تعسفي، صحة توقيع، طرد للغصب" /></Field>
         <div class="f2">
-          <Field label="رقم التوكيل"><input value={f.poa || ''} onInput={(e) => set('poa')(e.target.value)} /></Field>
+          <Field label="التوكيل" hint={selPoa && selPoa.status !== 'ساري' ? `⚠ التوكيل ده ${selPoa.status}` : clientPoas.length ? '' : 'مفيش توكيلات متسجلة للموكل ده — تقدر تكتب الرقم'}>
+            {clientPoas.length ? <select value={f.poaId || ''} onChange={(e) => { const p = clientPoas.find((x) => x.id === e.target.value); setF((x) => ({ ...x, poaId: p?.id || '', poa: p ? String(p.seq) : '' })); }}>
+              <option value="">—</option>{clientPoas.map((p) => <option value={p.id}>{p.seq} — {poaTitle(p)}{p.status !== 'ساري' ? ` (${p.status})` : ''}</option>)}
+            </select> : <input value={f.poa || ''} onInput={(e) => set('poa')(e.target.value)} />}
+          </Field>
           <Field label="مكان الملف"><input value={f.box || ''} onInput={(e) => set('box')(e.target.value)} placeholder="مثلًا: صندوق ١٢" /></Field>
         </div>
         <Field label="ملاحظات"><textarea value={f.notes || ''} onInput={(e) => set('notes')(e.target.value)} /></Field>

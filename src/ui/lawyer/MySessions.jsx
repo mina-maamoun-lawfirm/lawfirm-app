@@ -9,6 +9,8 @@ import { DecisionModal } from '../Decision.jsx';
 import { CaseForm, emptyCase } from '../CaseForm.jsx';
 import { legalLists, canonCourt, toRecord } from '../../core/legal.js';
 import { SessionsDone } from '../SessionsDone.jsx';
+import { ArchiveModal, fileFromCase } from '../ArchiveParts.jsx';
+import { boxStats } from '../../core/archive.js';
 
 const DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
 const dayName = (d) => DAYS[new Date(d + 'T12:00:00Z').getUTCDay()];
@@ -54,9 +56,10 @@ export function SessionsCard({ sessions, cases, onExp, go }) {
 }
 
 /** Full page: upcoming, recent and the lawyer's cases. */
-export function MySessions({ sessions, cases, onExp, all = [], me, extraEnts = [] }) {
+export function MySessions({ sessions, cases, onExp, all = [], me, extraEnts = [], archive = [], boxes = [], poas = [] }) {
+  const [arch, setArch] = useState(null);
   const [newCase, setNewCase] = useState(false);
-  const { db, user, settings, idx, can } = useApp();
+  const { db, user, settings, idx, can, lists } = useApp();
   const [dec, setDec] = useState(null), [q, setQ] = useState('');
   const cIdx = useMemo(() => Object.fromEntries(cases.map((c) => [c.id, c])), [cases]);
   const t = today();
@@ -78,12 +81,14 @@ export function MySessions({ sessions, cases, onExp, all = [], me, extraEnts = [
     <OfficeAgenda all={all} me={me} />
     {past.length > 0 && <div class="card"><b><Icon name="history" /> آخر القرارات</b>{past.map((s) => <SessionRow key={s.id} s={s} cIdx={cIdx} onDec={setDec} showDate />)}</div>}
     <button class="btn pri" onClick={() => setNewCase(true)}><Icon name="file-plus" />سجّل دعوى جديدة</button>
-    {newCase && <NewCaseModal all={all} extraEnts={extraEnts} onClose={() => setNewCase(false)} />}
+    {newCase && <NewCaseModal all={all} extraEnts={extraEnts} poas={poas} onClose={() => setNewCase(false)} />}
+    {arch && <ArchiveModal f0={arch} files={archive} boxes={boxStats(boxes, archive)} entities={lists.entities} settings={settings} db={db} by={user.uid} reqH={me.h} idx={idx} mode="request" onClose={() => setArch(null)} />}
     <div class="card"><b><Icon name="folder-open" /> قضاياي ({toArDigits(cases.length)})</b>
       <input value={q} onInput={(e) => setQ(e.target.value)} placeholder="دوّر برقم الدعوى أو الموكل أو الخصم" style={{ margin: '8px 0' }} />
       {myCases.map((c) => { const st = caseStatus(c, bySess[c.id] || []); const nx = (bySess[c.id] || []).filter((s) => s.status !== 'done' && s.d >= t).sort((a, b) => (a.d < b.d ? -1 : 1))[0]; return (
         <div key={c.id} class="act"><div style={{ minWidth: 0 }}><b>{caseTitle(c)}</b> <small class="mute">{c.court}</small><div class="mute" style={{ fontSize: 13 }}>{idx.ent[c.cc]?.name} ({c.clientRole}) ضد {c.opponent || '—'}{c.box ? ` · الملف: ${c.box}` : ''}</div></div>
-          <span class="fixed" style={{ textAlign: 'center' }}>{c.pending ? <span class="tag amber">مستنية اعتماد المكتب</span> : <span class="tag">{CASE_STATUS[st]}</span>}{nx && <small class="mute" style={{ display: 'block' }}>{fmtDate(nx.d)}</small>}</span></div>); })}
+          <span class="fixed" style={{ textAlign: 'center' }}>{c.pending ? <span class="tag amber">مستنية اعتماد المكتب</span> : <span class="tag">{CASE_STATUS[st]}</span>}{nx && <small class="mute" style={{ display: 'block' }}>{fmtDate(nx.d)}</small>}
+            {(() => { const fa = archive.find((f) => f.caseId === c.id); return fa ? <small class="mute" style={{ display: 'block' }}>{fa.pending ? 'طلب الحفظ مستني' : `محفوظ: ${fa.box}`}</small> : !c.pending && (st === 'closed' || st === 'judged') ? <button class="btn sm" style={{ marginTop: 4 }} onClick={() => setArch(fileFromCase(c, sessions))}><Icon name="archive" size={15} />اطلب حفظ الملف</button> : null; })()}</span></div>); })}
     </div>
     {dec && <DecisionModal s={dec} caseDoc={cIdx[dec.caseId]} db={db} by={user.uid} settings={settings} canCases={false} onClose={() => setDec(null)} />}
   </>);
@@ -113,7 +118,7 @@ function OfficeAgenda({ all, me }) {
 }
 
 /** A lawyer files a new case he's on; it waits for the office's approval. */
-function NewCaseModal({ all, extraEnts, onClose }) {
+function NewCaseModal({ all, extraEnts, onClose, poas = [] }) {
   const { db, me, user, lists, settings } = useApp();
   const L = legalLists(settings, []);
   const [f, setF] = useState(() => emptyCase(L, today().slice(0, 4)));
@@ -130,7 +135,7 @@ function NewCaseModal({ all, extraEnts, onClose }) {
   };
   return (
     <Modal title="دعوى جديدة" onClose={onClose}>
-      <CaseForm f={f} setF={setF} L={L} clients={clients} isNew clientHint="لو الموكل مش في القايمة، ضيفه الأول من «مصروف جديد» ← «+ موكل جديد»." />
+      <CaseForm f={f} setF={setF} L={L} poas={poas} clients={clients} isNew clientHint="لو الموكل مش في القايمة، ضيفه الأول من «مصروف جديد» ← «+ موكل جديد»." />
       <div class="acts"><button class="btn pri" onClick={save}>تسجيل</button><button class="btn" onClick={onClose}>إلغاء</button></div>
     </Modal>
   );
