@@ -67,7 +67,7 @@ export function Clients() {
   const [q, setQ] = useState('');
   const [type, setType] = useState('');
   const [neg, setNeg] = useState(false), [miss, setMiss] = useLocalMiss();
-  const [open, setOpen] = useState(null);
+  const [open, setOpen] = useState(() => { try { const id = sessionStorage.getItem('lf.openClient'); sessionStorage.removeItem('lf.openClient'); return id || null; } catch { return null; } });
   const issues = useClientIssues();
   const [add, setAdd] = useState(false);
   const list = useMemo(() => {

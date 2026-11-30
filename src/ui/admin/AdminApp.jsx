@@ -27,13 +27,11 @@ import { Statements } from './Statements.jsx';
 import { openDeadlines, missingDecisions, caseTitle } from '../../core/cases.js';
 import { monthlyCandidates, prevMonth } from '../../core/monthly.js';
 import { Settings } from './Settings.jsx';
+import { SearchPalette } from './SearchPalette.jsx';
 import { runDailyBackup } from './backup.js';
 import { APP_NAME } from '../Login.jsx';
 
 export const AdminCtx = { current: null };
-// colour of each section's icon tile in the sidebar
-const NAV_COLOR = { dash: '#1B5FA5', cases: '#6a56e8', tasks: '#e8553f', clients: '#0e8a99', poas: '#c98a00', archive: '#e0488a', req: '#e8553f', ledger: '#1B5FA5', stmts: '#6a56e8', fees: '#0e8a99', holders: '#c98a00', bills: '#e0488a', monthly: '#1B5FA5', staff: '#6a56e8', reports: '#0e8a99', profit: '#c98a00', books: '#1B5FA5', settings: '#5d6e86' };
-
 export function AdminApp() {
   const app = useApp();
   const { db, can, isOwner, lists, settings, me, auth } = app;
@@ -175,34 +173,44 @@ export function AdminApp() {
     ]],
   ].map(([g, items]) => [g, items.filter((x) => x[3])]).filter(([, items]) => items.length);
   const NAV = GROUPS.flatMap(([, items]) => items);
-  const [folded, setFolded] = useLocal('navFolded', []);
-  const toggleFold = (g) => setFolded(folded.includes(g) ? folded.filter((x) => x !== g) : [...folded, g]);
+  // five doors instead of one long list; each door has its pages as a second row
+  const DOORS = [
+    ['اليوم', 'house', ['dash']],
+    ['الملفات', 'scale', ['cases', 'tasks']],
+    ['الموكلين', 'users', ['clients']],
+    ['المالية', 'wallet', ['req', 'ledger', 'stmts', 'fees', 'holders', 'bills', 'monthly']],
+    ['المكتب', 'briefcase', ['poas', 'archive', 'staff', 'reports', 'profit', 'books', 'settings']],
+  ].map(([name, icon, keys]) => { const items = keys.map((k) => NAV.find((x) => x[0] === k)).filter(Boolean); return { name, icon, items, badge: items.reduce((a, x) => a + (+x[4] || 0), 0) }; }).filter((d) => d.items.length);
   const cur = NAV.find((x) => x[0] === page) ? page : 'dash';
+  const door = DOORS.find((d) => d.items.some((x) => x[0] === cur)) || DOORS[0];
+  const [lastIn, setLastIn] = useLocal('doorLast', {});
+  useEffect(() => { if (door && lastIn[door.name] !== cur) setLastIn({ ...lastIn, [door.name]: cur }); }, [cur]);
+  const openDoor = (d) => setPage(d.items.some((x) => x[0] === lastIn[d.name]) ? lastIn[d.name] : d.items[0][0]);
+  const [pal, setPal] = useState(false);
+  useEffect(() => { const k = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPal(true); } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
   const P = { stmts: Statements, dash: Dashboard, req: Requests, ledger: Ledger, holders: Holders, clients: Clients, fees: Fees, reports: Reports, profit: Profit, bills: Bills, monthly: Monthly, staff: Staff, tasks: Tasks, cases: Cases, books: Books, settings: Settings, archive: Archive, poas: Poas }[cur];
   const logo = settings.office?.logo;
   if (isAndroid || (!isElectron && matchMedia('(max-width: 700px)').matches)) return <AdminProvider value={ctx}><AdminMobile pendCount={pend.length} /></AdminProvider>;
 
   return (
-    <div class="shell">
-      <aside class="side">
-        <div class="brand">{logo ? <img src={logo} alt="" /> : <span class="logo">م</span>}<b>{APP_NAME}</b></div>
-        <nav class="nav">
-          {GROUPS.map(([g, items]) => { const shut = g && folded.includes(g); const sum = items.reduce((a, x) => a + (+x[4] || 0), 0); return <Fragment key={g || 'top'}>
-            {g && <button class="nav-g" aria-expanded={!shut} onClick={() => toggleFold(g)}><span>{g}</span>{shut && sum ? <span class="badge">{toArDigits(sum)}</span> : null}<Icon name="chevron-down" size={16} style={{ transform: shut ? 'rotate(90deg)' : 'none', transition: 'transform .15s' }} /></button>}
-            {!shut && items.map(([k, label, icon, , badge]) => (
-              <button key={k} aria-current={cur === k} onClick={() => setPage(k)}><span class="nt" style={{ background: (NAV_COLOR[k] || '#1B5FA5') + '22', color: NAV_COLOR[k] || '#1B5FA5' }}><Icon name={icon} /></span>{label}{badge ? <span class="badge">{toArDigits(badge)}</span> : null}</button>
-            ))}
-          </Fragment>; })}
+    <div class="shell topnav">
+      <header class="tn">
+        <div class="tn-brand">{logo ? <img src={logo} alt="" /> : <span class="logo">م</span>}<span><b>{APP_NAME}</b></span></div>
+        <nav class="tn-tabs">
+          {DOORS.map((d) => <button key={d.name} aria-current={d === door} onClick={() => openDoor(d)}><Icon name={d.icon} size={18} />{d.name}{d.badge ? <span class="badge">{toArDigits(d.badge)}</span> : null}</button>)}
         </nav>
-        <div class="foot">
-          <span>{me?.name || 'المدير'}</span>
-          {app.deputy && <button onClick={() => app.switchView('lawyer')}>واجهة المحامي</button>}
-          <button onClick={() => auth.signOut()}>خروج</button>
+        <div class="tn-end">
+          <button class="tn-search" onClick={() => setPal(true)}><Icon name="search" size={18} /><span>ابحث في كل حاجة</span><kbd>Ctrl K</kbd></button>
+          <span class="tn-user">{me?.name || 'المدير'}</span>
+          {app.deputy && <button class="tn-link" onClick={() => app.switchView('lawyer')}>واجهة المحامي</button>}
+          <button class="tn-link" onClick={() => auth.signOut()}>خروج</button>
         </div>
-      </aside>
+      </header>
+      {door.items.length > 1 && <div class="sub">{door.items.map(([k, label, icon, , badge]) => <button key={k} aria-current={cur === k} onClick={() => setPage(k)}><Icon name={icon} size={16} />{label}{badge ? <span class="badge">{toArDigits(badge)}</span> : null}</button>)}</div>}
       <main class="main">
         <AdminProvider value={ctx}><P /></AdminProvider>
       </main>
+      {pal && <SearchPalette A={ctx} pages={NAV} go={setPage} onClose={() => setPal(false)} />}
     </div>
   );
 }

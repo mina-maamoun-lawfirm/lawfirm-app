@@ -3,6 +3,8 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import '@fontsource/ibm-plex-sans-arabic/400.css';
 import '@fontsource/ibm-plex-sans-arabic/500.css';
 import '@fontsource/ibm-plex-sans-arabic/700.css';
+import '@fontsource/amiri/400.css';
+import '@fontsource/amiri/700.css';
 import '@fontsource/readex-pro/500.css';
 import '@fontsource/readex-pro/700.css';
 import './ui/styles.css';
@@ -33,6 +35,7 @@ function Root() {
     (async () => {
       const [auth, { F, fs }] = await Promise.all([createAuth(demo), createFirestore(demo)]);
       const db = createDb(F, fs);
+      if (demo) window.__demo = { db, fs }; // offline demo only: lets tests seed data
       setSvc({ auth, db, F, fs });
       let tried = false;
       auth.onChange(async (u) => {

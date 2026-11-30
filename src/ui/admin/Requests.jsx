@@ -11,6 +11,18 @@ import { findDuplicates } from '../../core/habits.js';
 export const treasuryAna = (lists) => lists.anas.find((a) => a.name === 'الخزينة العامة')?.id || lists.anas.find((a) => (a.groups || []).includes('الخزينة'))?.id || lists.anas[0]?.id;
 export const custodyDir = (lists) => lists.dirs.find((d) => d.kind === 'lawyerCustody' && !d.off)?.id;
 
+/** Approve an expense request (also used from the home screen). */
+export function approveReq(A, r, over = {}) {
+  const { lists, db, user, closed, settings } = A;
+  const x = { ...r, ...over };
+  if (closed.has(+x.d.slice(0, 4))) return toast('السنة دي مقفولة');
+  const dir = x.dir || lawyerDirFor(lists, x.cc, x.ana);
+  if (!dir) return toast('مش لاقي توجيه مناسب للبند ده، عدّل الطلب');
+  const row = { id: newId(), d: x.d, dir, ana: x.ana, cc: x.cc, st: x.st, h: x.h, o: +x.amt };
+  const top = travelTopUp(row, lists, settings.travel);
+  return run(() => db.approveRequest(r, row, user.uid, 'approved', top ? [{ ...top, id: newId() }] : []), top ? `تم اعتماده، واتعمل استكمال انتقال ${money(top.o)}` : 'تم اعتماده وترحيله للحركات');
+}
+
 export function Requests() {
   const A = useAdmin();
   const { requests, idx, lists, calc, db, user, can, closed, settings, rows, newClients = [] } = A;
@@ -24,15 +36,7 @@ export function Requests() {
   const done = requests.filter((r) => r.status !== 'pending').sort((a, b) => (b.doneAt || b.ts) - (a.doneAt || a.ts)).slice(0, 150);
   const list = tab === 'pending' ? pend : done;
 
-  const approve = (r, over = {}) => {
-    const x = { ...r, ...over };
-    if (closed.has(+x.d.slice(0, 4))) return toast('السنة دي مقفولة');
-    const dir = x.dir || lawyerDirFor(lists, x.cc, x.ana);
-    if (!dir) return toast('مش لاقي توجيه مناسب للبند ده، عدّل الطلب');
-    const row = { id: newId(), d: x.d, dir, ana: x.ana, cc: x.cc, st: x.st, h: x.h, o: +x.amt };
-    const top = travelTopUp(row, lists, settings.travel);
-    return run(() => db.approveRequest(r, row, user.uid, 'approved', top ? [{ ...top, id: newId() }] : []), top ? `تم اعتماده، واتعمل استكمال انتقال ${money(top.o)}` : 'تم اعتماده وترحيله للحركات');
-  };
+  const approve = (r, over = {}) => approveReq(A, r, over);
   const approveAll = async () => {
     const ok = pend.filter((r) => r.type === 'exp' && idx.ent[r.cc] && !dupOf(r).exact.length), held = pend.filter((r) => r.type === 'exp').length - ok.length;
     for (const r of ok) await approve(r);
