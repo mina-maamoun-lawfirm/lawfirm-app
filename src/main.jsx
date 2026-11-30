@@ -15,6 +15,7 @@ import { AdminApp } from './ui/admin/AdminApp.jsx';
 import { LawyerApp } from './ui/lawyer/LawyerApp.jsx';
 import { applyTheme } from './ui/theme.js';
 import { LockGate } from './ui/LockGate.jsx';
+import { autoUpdateAndroid } from './ui/UpdateBox.jsx';
 
 const demo = new URLSearchParams(location.search).has('demo');
 
@@ -83,3 +84,4 @@ function Root() {
 }
 
 render(<Root />, document.getElementById('app'));
+setTimeout(() => autoUpdateAndroid().catch(() => {}), 3000);

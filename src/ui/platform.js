@@ -20,6 +20,7 @@ export async function notify(title, body) {
 
 export function openExternal(url) {
   if (E) return E.openExternal(url);
+  if (isAndroid) { window.location.href = url; return; } // Capacitor hands non-app links to the phone's browser
   const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.click();
 }
 
@@ -50,18 +51,38 @@ export const backupApi = E ? {
 
 export const updater = E ? { check: () => E.checkUpdate(), onStatus: (cb) => E.onUpdateStatus(cb), install: () => E.installUpdate() } : null;
 
-/** Android: compare with the latest GitHub release and offer the new APK. */
+/** Android: look at the latest GitHub release.
+ *  web: a zip of the app screens that installs by itself (no APK) when this phone's APK is new enough.
+ *  apk: a full APK, only needed when the release changed the native part (or the phone's APK is too old). */
 export async function checkAndroidUpdate(repo) {
   if (!isAndroid || !repo) return null;
   try {
-    const r = await fetch(`https://api.github.com/repos/${repo}/releases/latest`);
+    const r = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, { cache: 'no-store' });
     if (!r.ok) return null;
     const j = await r.json();
     const latest = (j.tag_name || '').replace(/^v/, '');
-    const apk = (j.assets || []).find((a) => a.name.endsWith('.apk'));
-    if (apk && latest && cmpVer(latest, appVersion) > 0) return { version: latest, url: apk.browser_download_url };
+    if (!latest || cmpVer(latest, appVersion) <= 0) return null;
+    const assets = j.assets || [];
+    const apk = assets.find((a) => a.name.endsWith('.apk'));
+    const web = assets.find((a) => /^web-.*\.zip$/.test(a.name));
+    const need = web && (web.name.match(/-apk([\d.]+)\.zip$/) || [])[1];
+    let native = '0';
+    try { const { App } = await import('@capacitor/app'); native = (await App.getInfo()).version; } catch { /* old */ }
+    const webOk = !!(web && need && cmpVer(native, need) >= 0 && hasLiveUpdate());
+    return { version: latest, url: apk?.browser_download_url, web: webOk ? web.browser_download_url : null };
   } catch { /* offline */ }
   return null;
+}
+const hasLiveUpdate = () => !!(Cap && Cap.isPluginAvailable && Cap.isPluginAvailable('CapacitorUpdater'));
+async function updaterPlugin() { const m = await import('@capgo/capacitor-updater'); return m.CapacitorUpdater; }
+/** Tell the updater this version started fine (otherwise it goes back to the previous one). */
+export async function liveUpdateReady() { if (isAndroid && hasLiveUpdate()) { try { await (await updaterPlugin()).notifyAppReady(); } catch { /* ignore */ } } }
+/** Download the new screens; they apply the next time the app is closed and opened (or now, if asked). */
+export async function liveUpdate(u, now = false) {
+  const U = await updaterPlugin();
+  const b = await U.download({ url: u.web, version: u.version });
+  if (now) await U.set({ id: b.id }); else await U.next({ id: b.id });
+  return true;
 }
 export function cmpVer(a, b) { const x = a.split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; }
 

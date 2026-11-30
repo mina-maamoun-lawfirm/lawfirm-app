@@ -68,6 +68,9 @@ jobs:
           V=$(node -p "require('./package.json').version")
           cp android/app/build/outputs/apk/release/app-release.apk "MINA-MAAMOUN-LAWFIRM-${V}.apk"
           gh release upload "v${V}" "MINA-MAAMOUN-LAWFIRM-${V}.apk" --clobber -R mina-maamoun-lawfirm/lawfirm-updates
+          M=$(node -p "require('./package.json').apkMin")
+          (cd dist && zip -qr "../web-${V}-apk${M}.zip" .)
+          gh release upload "v${V}" "web-${V}-apk${M}.zip" --clobber -R mina-maamoun-lawfirm/lawfirm-updates
           gh release upload "v${V}" "MINA-MAAMOUN-LAWFIRM-${V}.apk" --clobber -R mina-maamoun-lawfirm/lawfirm-app || true
         env:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}

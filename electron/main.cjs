@@ -123,6 +123,7 @@ function setupUpdater() {
   try { ({ autoUpdater } = require('electron-updater')); } catch { return; }
   const send = (s) => win && win.webContents.send('updateStatus', s);
   autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true; // downloaded in the background, installs when the program is closed
   autoUpdater.on('checking-for-update', () => send('Checking for updates…'));
   autoUpdater.on('update-not-available', () => send('Updated'));
   autoUpdater.on('download-progress', (p) => send(`بينزّل التحديث ${Math.round(p.percent)}٪`));
@@ -130,5 +131,5 @@ function setupUpdater() {
   autoUpdater.on('error', () => send('مش قادر يوصل لسيرفر التحديثات، اتأكد من النت'));
   ipcMain.handle('checkUpdate', () => (app.isPackaged ? autoUpdater.checkForUpdates() : send('التحديث بيشتغل في النسخة المتسطّبة بس')));
   ipcMain.handle('installUpdate', () => updateReady && autoUpdater.quitAndInstall());
-  if (app.isPackaged) setTimeout(() => autoUpdater.checkForUpdates().catch(() => {}), 8000);
+  if (app.isPackaged) { setTimeout(() => autoUpdater.checkForUpdates().catch(() => {}), 8000); setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 3 * 3600e3); }
 }
