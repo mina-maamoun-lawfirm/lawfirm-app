@@ -1,5 +1,5 @@
 import { h } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useAdmin } from './AdminApp.jsx';
 import { Money, Icon, Empty, useLocal } from '../kit.jsx';
 import { money, toArDigits, fmtDate } from '../format.js';
@@ -8,6 +8,8 @@ import { openExternal } from '../platform.js';
 import { setMode } from '../theme.js';
 import { Requests } from './Requests.jsx';
 import { EntryModal } from './Ledger.jsx';
+import { TodayStrip, FlowChart, RecentOps, QuickActions } from './DashParts.jsx';
+import { needsLink } from '../../core/dash.js';
 import { Holders } from './Holders.jsx';
 import { Clients } from './Clients.jsx';
 import { Books } from './Books.jsx';
@@ -73,8 +75,10 @@ export function AdminMobile({ pendCount }) {
 }
 
 function MobileHome({ go }) {
-  const { calc, lists, idx, requests, loaded, settings } = useAdmin();
+  const { calc, lists, idx, requests, loaded, settings, rows, can } = useAdmin();
+  const unlinked = useMemo(() => { if (!calc) return 0; const ctx = { kinds: calc.kinds, ent: idx.ent, officeCc: lists.officeCc }; let c = 0; for (const r of rows || []) if (needsLink(r, ctx)) c++; return c; }, [rows, calc, idx, lists.officeCc]);
   if (!loaded || !calc) return <Empty>جاري تحميل الحسابات…</Empty>;
+  const safe = +settings.alerts?.safe || 0, belowSafe = safe > 0 && calc.b.treasury < safe, seeMoney = can('ledger_view');
   const pend = requests.filter((r) => r.status === 'pending');
   const custody = Object.entries(calc.b.holders).filter(([k]) => k !== TREASURY).reduce((a, [, v]) => a + v, 0);
   const neg = lists.entities.filter((e) => e.id !== lists.officeCc && (calc.b.ccs[e.id] || 0) < 0);
@@ -83,6 +87,8 @@ function MobileHome({ go }) {
   return (
     <div class="body">
       {pend.length > 0 && <button class="alert amber" style={{ border: 0, textAlign: 'start', cursor: 'pointer', font: 'inherit' }} onClick={() => go('req')}><Icon name="inbox" /><span><b>{toArDigits(pend.length)} طلب</b> مستني موافقتك بإجمالي {money(pend.reduce((a, r) => a + (+r.amt || 0), 0))}</span></button>}
+      {seeMoney && <TodayStrip />}
+      {can('ledger_edit') && <QuickActions />}
       <div class="figs" style={{ gridTemplateColumns: 'repeat(2, minmax(0,1fr))' }}>
         <div class="fig"><span>العهد عند المحامين</span><b><Money v={custody} /></b></div>
         <div class="fig"><span>على الموكلين</span><b class="exp"><Money v={-negSum} /></b></div>
@@ -90,14 +96,18 @@ function MobileHome({ go }) {
       <section class="card">
         <h3><Icon name="bell" />التنبيهات</h3>
         <div class="list">
+          {belowSafe && <div class="alert red"><Icon name="vault" /><span>الخزنة <b><Money v={calc.b.treasury} /></b> أقل من حد الأمان (<Money v={safe} />)</span></div>}
+          {unlinked > 0 && <div class="alert amber"><Icon name="link" /><span><b>{toArDigits(unlinked)}</b> مصروف محتاج ربط بموكل أو قضية (من الكمبيوتر: الحركات)</span></div>}
           {!calc.check.ok && <div class="alert red"><Icon name="triangle-exclamation-point" />فحص الخزنة: {calc.check.diff ? `فرق ${money(calc.check.diff)}` : ''} {calc.check.bad.length ? `${toArDigits(calc.check.bad.length)} حركة فيها خطأ` : ''}</div>}
           {lowH.map((x) => <div class="alert amber" key={'l' + x.h}><Icon name="battery-low" /><span>عهدة <b>{idx.hol[x.h]?.name}</b> قربت تخلص: <Money v={x.bal} /></span></div>)}
           {staleH.map((x) => <div class="alert amber" key={'s' + x.h}><Icon name="clock" /><span><b>{idx.hol[x.h]?.name}</b> معاه <Money v={x.bal} /> ومسوّاش من {toArDigits(x.days)} يوم</span></div>)}
           {calc.feeAlerts.map((f, i) => <div class={'alert ' + (f.overdue ? 'red' : 'amber')} key={'f' + i}><Icon name="hand-coins" /><span>{f.fee.type === 'sub' ? 'اشتراك' : 'قسط'} {money(f.inst.amt)} — {idx.ent[f.fee.cc]?.name} {f.overdue ? `متأخر ${toArDigits(-f.left)} يوم` : f.left === 0 ? 'النهارده' : `بعد ${toArDigits(f.left)} يوم`}</span></div>)}
           {(calc.billAlerts || []).map((a) => <div class={'alert ' + (a.overdue ? 'red' : 'amber')} key={'b' + a.bill.id + a.ym}><Icon name="calendar-sync" /><span>{a.bill.name} ({toArDigits(a.label)}) {a.overdue ? `متأخر ${toArDigits(-a.left)} يوم` : a.left === 0 ? 'النهارده' : `بعد ${toArDigits(a.left)} يوم`}</span></div>)}
-          {calc.check.ok && !lowH.length && !staleH.length && !calc.feeAlerts.length && !(calc.billAlerts || []).length && <div class="alert green"><Icon name="circle-check" />مفيش تنبيهات</div>}
+          {calc.check.ok && !belowSafe && !unlinked && !lowH.length && !staleH.length && !calc.feeAlerts.length && !(calc.billAlerts || []).length && <div class="alert green"><Icon name="circle-check" />مفيش تنبيهات</div>}
         </div>
       </section>
+      {seeMoney && <section class="card"><h3><Icon name="chart-column" />حركة آخر ٧ أيام</h3><FlowChart /></section>}
+      {seeMoney && <section class="card"><h3><Icon name="history" />آخر العمليات</h3><RecentOps n={5} /></section>}
       <section class="card" style={{ padding: 0 }}>
         <h3 style={{ padding: '14px 14px 4px' }}><Icon name="users" />عهد المحامين</h3>
         {calc.holders.map((x) => (

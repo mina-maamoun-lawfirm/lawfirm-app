@@ -11,7 +11,7 @@ export const POA_CAPACITY = ['عن نفسه', 'بالصفة', 'عن نفسه و�
 const tidy = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 // Excel dates come back a few seconds before midnight sometimes; round to the nearest day (local time).
 const p2 = (n) => String(n).padStart(2, '0');
-const ymd = (d) => { if (!(d instanceof Date)) return tidy(d).slice(0, 10); const x = new Date(d.getTime() + 432e5); return `${x.getFullYear()}-${p2(x.getMonth() + 1)}-${p2(x.getDate())}`; };
+export const ymd = (d) => { if (!(d instanceof Date)) return tidy(d).slice(0, 10); const x = new Date(d.getTime() + 432e5); return `${x.getFullYear()}-${p2(x.getMonth() + 1)}-${p2(x.getDate())}`; };
 export const addYears = (d, n) => (d && n ? `${+d.slice(0, 4) + +n}${d.slice(4)}` : '');
 
 /** Files that still take a place in a box (a destroyed file frees its place; numbers are never reused). */

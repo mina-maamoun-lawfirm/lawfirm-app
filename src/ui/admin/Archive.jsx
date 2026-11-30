@@ -6,6 +6,8 @@ import { useAdmin, Top } from './AdminApp.jsx';
 import { Modal, Field, run, toast, Icon, Empty, SureButton, useLocal } from '../kit.jsx';
 import { fmtDate, today, toArDigits } from '../format.js';
 import { boxStats, overdueOut, dueForReview, readArchiveSheet, readPoaSheet, ensureEntities, addYears } from '../../core/archive.js';
+import { readCasesReport, joinReports, planCases } from '../../core/casesImport.js';
+import { legalLists, withCourt } from '../../core/legal.js';
 import { ArchiveModal, ArchiveTable, PoaModal, PoaTable, archSettings, printBox, entName } from '../ArchiveParts.jsx';
 import { sheetFromAoA, saveWorkbook } from './common.jsx';
 
@@ -122,7 +124,7 @@ function ArchiveSettings() {
 
 /** One-time import of the archive sheet and the POA book; new names become clients marked for review. */
 export function ImportSheets() {
-  const { lists, db, settings, archive = [], poas = [], me } = useAdmin();
+  const { lists, db, settings, archive = [], poas = [], cases = [], me, can } = useAdmin();
   const [plan, setPlan] = useState(null), [busy, setBusy] = useState('');
   const read = async (file, kind) => {
     try {
@@ -137,11 +139,24 @@ export function ImportSheets() {
       setPlan({ kind, r, entities, ids, added, toOffice });
     } catch (e) { toast(e.message || String(e)); }
   };
+  const readCases = async (files) => {
+    try {
+      const pages = []; for (const f of files) pages.push(readCasesReport(XLSX, XLSX.read(await f.arrayBuffer(), { cellDates: true })));
+      const rows = joinReports(pages);
+      const L = legalLists(settings, cases);
+      const p = planCases(rows, { entities: lists.entities, owners: [me?.name].filter(Boolean), existing: cases, knownCourts: L.courts.map((x) => x.name), settings, today: today(), mkId: eid });
+      setPlan({ kind: 'cases', r: p, p, entities: p.entities, ids: p.ids, added: p.stats.newClients, toOffice: p.toOffice, rowsN: rows.length, filesN: files.length });
+    } catch (e) { toast(e.message || String(e)); }
+  };
   const go = async () => {
     const { kind, r, entities, ids } = plan; setBusy('…');
     const ok = await run(async () => {
       if (entities.length !== lists.entities.length) { setBusy('بيضيف الموكلين الجداد…'); const add = entities.slice(lists.entities.length); await db.updateLists((cur) => ({ ...cur, entities: [...(cur.entities || []), ...add.filter((e) => !(cur.entities || []).some((x) => x.id === e.id))] })); }
-      if (kind === 'arch') {
+      if (kind === 'cases') {
+        setBusy('بيكتب القضايا والجلسات…'); await db.importCases(plan.p.items, setBusy);
+        const L = legalLists(settings, cases);
+        if (L.saved && can('settings')) { const courts = plan.p.items.reduce((acc, it) => withCourt(acc, it.doc.court), L.courts); await db.saveSettings({ legal: { ...(settings.legal || {}), courts } }); }
+      } else if (kind === 'arch') {
         const A = archSettings(settings);
         const files = r.files.map(({ client, ...f }) => ({ ...f, cc: ids[client.replace(/\s+/g, ' ').trim()] || '', client, review: f.review || addYears(f.d, r.reviewYears || A.reviewYears), ts: Date.now() }));
         await db.importArchivePoa({ files, boxes: r.boxes }, setBusy);
@@ -160,19 +175,36 @@ export function ImportSheets() {
       <div class="mute" style={{ fontSize: 13 }}>بعد النقل البرنامج بيبقى هو المكان الوحيد للتسجيل. الأسماء اللي مالهاش مقابل في الموكلين بتتضاف موكلين جداد وبتظهرلك في «الموكلين» ← «راجع الربط».</div>
       <div class="f2">
         <Field label={`شيت الحفظ${archive.length ? ` (فيه دلوقتي ${toArDigits(archive.length)} ملف)` : ''}`}><input type="file" accept=".xlsx,.xlsm" onChange={(e) => e.target.files[0] && read(e.target.files[0], 'arch')} /></Field>
+        <Field label={`قضايا من البرنامج القديم (تقرير القضايا${cases.length ? `، فيه دلوقتي ${toArDigits(cases.length)} قضية` : ''})`}><input type="file" multiple accept=".xlsx,.xlsm" onChange={(e) => e.target.files.length && readCases([...e.target.files])} /><small class="mute">اختار كل صفحات التقرير مرة واحدة. النقل إضافي: مش بيمسح قضايا موجودة.</small></Field>
         <Field label={`دفتر التوكيلات${poas.length ? ` (فيه دلوقتي ${toArDigits(poas.length)} توكيل)` : ''}`}><input type="file" accept=".xlsx,.xlsm" onChange={(e) => e.target.files[0] && read(e.target.files[0], 'poa')} /></Field>
       </div>
       {plan && <div class="card" style={{ background: 'var(--bg)' }}>
-        {plan.kind === 'arch'
+        {plan.kind !== 'cases' && (plan.kind === 'arch'
           ? <div>لقيت <b>{toArDigits(plan.r.files.length)}</b> ملف في <b>{toArDigits(plan.r.boxes.length)}</b> صندوق، و{toArDigits(plan.r.bodies.length)} جهة إدارية.</div>
-          : <div>لقيت <b>{toArDigits(plan.r.poas.length)}</b> توكيل.</div>}
+          : <div>لقيت <b>{toArDigits(plan.r.poas.length)}</b> توكيل.</div>)}
+        {plan.kind === 'cases' && <CasesPlan plan={plan} />}
         <div>موكلين اتربطوا بالموجودين: <b>{toArDigits(Object.keys(plan.ids).length - plan.added)}</b> — موكلين جداد هيتضافوا للمراجعة: <b>{toArDigits(plan.added)}</b></div>
         {plan.toOffice?.length > 0 && <div class="alert" style={{ marginTop: 6 }}><Icon name="building-2" /><span>أسماء بتخص المكتب نفسه وهتتربط بـ«المكتب» مش بموكل جديد: <b>{plan.toOffice.join('، ')}</b></span></div>}
-        {(plan.kind === 'arch' ? archive.length : poas.length) > 0 && <div class="alert amber" style={{ marginTop: 6 }}>اللي موجود دلوقتي في البرنامج هيتمسح ويتحط مكانه اللي في الشيت.</div>}
+        {plan.kind !== 'cases' && (plan.kind === 'arch' ? archive.length : poas.length) > 0 && <div class="alert amber" style={{ marginTop: 6 }}>اللي موجود دلوقتي في البرنامج هيتمسح ويتحط مكانه اللي في الشيت.</div>}
         <div class="row" style={{ gap: 8, marginTop: 8 }}><SureButton cls="btn pri" onClick={go}>{busy || 'انقل'}</SureButton><button class="btn" onClick={() => setPlan(null)}>إلغاء</button></div>
       </div>}
     </section>
   );
+}
+
+/** What the cases move will do, in numbers (shown before anything is written). */
+function CasesPlan({ plan }) {
+  const { stats: st } = plan.p;
+  const flags = Object.entries(st.flags);
+  return (<>
+    <div>لقيت <b>{toArDigits(plan.rowsN)}</b> صف{plan.filesN > 1 ? ` في ${toArDigits(plan.filesN)} ملفات` : ''} = <b>{toArDigits(st.cases)}</b> قضية{st.mergedRows ? ` (بعد دمج ${toArDigits(st.mergedRows)} صف مكرر لنفس القضية)` : ''}: <b>{toArDigits(st.open)}</b> شغالة و<b>{toArDigits(st.closed)}</b> منتهية.{st.skipped ? ` — ${toArDigits(st.skipped)} قضية موجودة بالفعل في البرنامج (هتتخطى).` : ''}</div>
+    <div>المحاكم: <b>{toArDigits(st.courts.before)}</b> شكل اتوحّدوا في <b>{toArDigits(st.courts.after)}</b> محكمة.{st.courts.similar.length > 0 && <small class="mute"> وفيه محاكم قريبة من بعض ومش هتتدمج (راجعها بعدين): {st.courts.similar.map((v) => v.join(' / ')).join(' ؛ ')}</small>}</div>
+    {st.courts.merged.length > 0 && <details style={{ margin: '4px 0' }}><summary class="mute" style={{ cursor: 'pointer' }}>إيه اللي اتوحّد في المحاكم؟</summary>{st.courts.merged.map((m) => <div key={m.to} style={{ fontSize: 13 }}><b>{m.to}</b> <span class="mute">← {m.from.join(' · ')}</span></div>)}</details>}
+    <div class="mute" style={{ fontSize: 13 }}>القضايا الشغالة من غير جلسة جاية: {toArDigits(st.noNext)}. سنين قضائية (ق) اتحطت استئناف: {toArDigits(st.judicial)}. نوع الدعوى اتخمّن من العنوان لـ{toArDigits(st.guessedKind)} قضية.</div>
+    {flags.length > 0 && <div class="alert amber" style={{ marginTop: 6, flexWrap: 'wrap' }}><Icon name="triangle-alert" /><span>هتتعلّم للمراجعة: {flags.map(([f, n]) => `${f} (${toArDigits(n)})`).join(' · ')}</span></div>}
+    <div class="alert green" style={{ marginTop: 6 }}><Icon name="archive" /><span>الحفظ مش هيتلمس: القضايا المنتهية بتدخل قضايا بس، ومفيش ملف حفظ بيتعمل أو بيتغيّر. الحفظ بتعتمده انت قضية قضية من زر «حفظ الملف»، ولو القضية ليها ملف حفظ قديم بنفس الرقم هيظهرلك تنبيه تربطه بإيدك.</span></div>
+    <div class="alert" style={{ marginTop: 6 }}><Icon name="info" /><span>مفيش محامي متسجل على القضايا دي (التقرير مفيهوش عمود المحامي): حدّد المحامي من القضية بعد النقل.</span></div>
+  </>);
 }
 
 // ---------------------------------------------------------------- POA book page

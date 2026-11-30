@@ -66,7 +66,7 @@ function Office() {
   const [tr, setTr] = useState(() => ({ ...defaultTravel(lists), ...(settings.travel || {}), min: String(settings.travel?.min ?? '') }));
   const [o, setO] = useState(() => ({ name: 'مكتب مينا للاستشارات القانونية', owner: 'الأستاذ مينا مأمون جرجس', title: 'المحامي بالاستئناف العالي ومجلس الدولة', address: '54 شارع عمار بن ياسر، مصر الجديدة', phone: '', ...(settings.office || {}) }));
   const [th, setTh] = useState(() => ({ primary: '#1B3E63', ink: '#ffffff', ...(settings.theme || {}) }));
-  const [al, setAl] = useState(() => ({ low: 500, staleDays: 5, feeDays: 3, ...(settings.alerts || {}) }));
+  const [al, setAl] = useState(() => ({ low: 500, staleDays: 5, feeDays: 3, safe: 0, ...(settings.alerts || {}) }));
   const [lockMin, setLockMin] = useState(String(settings.security?.lockMinutes ?? 15));
   const [mo, setMo] = useState(() => ({ company: String(settings.monthly?.company ?? ''), person: String(settings.monthly?.person ?? ''), day: String(settings.monthly?.day ?? 1) }));
   const [mode, setM] = useState(localStorage.getItem('lf.mode') || 'auto');
@@ -80,7 +80,7 @@ function Office() {
     }; img.src = URL.createObjectURL(f);
   };
   const save = async () => {
-    const alerts = { low: parseAmount(al.low) || 0, staleDays: parseInt(al.staleDays) || 0, feeDays: parseInt(al.feeDays) || 0 };
+    const alerts = { low: parseAmount(al.low) || 0, staleDays: parseInt(al.staleDays) || 0, feeDays: parseInt(al.feeDays) || 0, safe: parseAmount(al.safe) || 0 };
     const lm = parseInt(lockMin); const security = { lockMinutes: Number.isFinite(lm) && lm >= 0 ? lm : 15 };
     const travel = { min: parseAmount(tr.min) || 0, ana: tr.ana || '', holder: tr.holder || '' };
     if (travel.min && (!travel.ana || !travel.holder)) return toast('في قاعدة الانتقالات اختار البند واللي يتحمّل الفرق');
@@ -115,6 +115,7 @@ function Office() {
         <div class="f2">
           <Field label="نبّهني لما عهدة المحامي تقل عن"><input value={al.low} onInput={(e) => setAl({ ...al, low: e.target.value })} inputmode="decimal" /></Field>
           <Field label="ولما يعدّي عليه أيام من غير تسوية"><input value={al.staleDays} onInput={(e) => setAl({ ...al, staleDays: e.target.value })} inputmode="numeric" /></Field>
+          <Field label="حد أمان الخزنة" hint="تنبيه في الرئيسية لما رصيد الخزنة ينزل عن المبلغ ده. 0 = من غير تنبيه"><input value={al.safe} onInput={(e) => setAl({ ...al, safe: e.target.value })} inputmode="decimal" /></Field>
           <Field label="تنبيه قسط الأتعاب قبلها بكام يوم"><input value={al.feeDays} onInput={(e) => setAl({ ...al, feeDays: e.target.value })} inputmode="numeric" /></Field>
         </div>
       </section>

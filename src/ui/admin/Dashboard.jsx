@@ -12,6 +12,8 @@ import { money, thisMonth, fmtDate, toArDigits, ymLabel, today } from '../format
 import { TREASURY } from '../../core/calc.js';
 import { HolderName } from './common.jsx';
 import { ImportBox } from './Settings.jsx';
+import { TodayStrip, FlowChart, RecentOps, QuickActions, Liquidity } from './DashParts.jsx';
+import { needsLink } from '../../core/dash.js';
 
 export function Dashboard() {
   const A = useAdmin();
@@ -25,6 +27,8 @@ export function Dashboard() {
     return { spent, top };
   }, [rows, ym]);
 
+  const unlinked = useMemo(() => { if (!calc) return 0; const ctx = { kinds: calc.kinds, ent: idx.ent, officeCc: lists.officeCc }; let c = 0; for (const r of rows) if (needsLink(r, ctx)) c++; return c; }, [rows, calc, idx, lists.officeCc]);
+
   if (!loaded) return <><Top title="الرئيسية" /><div class="page"><Empty>جاري تحميل الحسابات…</Empty></div></>;
   if (!rows.length && A.isOwner) return <><Top title="الرئيسية" /><div class="page"><ImportBox first /></div></>;
   if (!calc) return null;
@@ -36,6 +40,15 @@ export function Dashboard() {
   const lowH = calc.holders.filter((x) => x.low), staleH = calc.holders.filter((x) => x.stale);
   const al = settings.alerts || {};
   const issuesN = issues.urgent;
+  const safe = +al.safe || 0, belowSafe = safe > 0 && calc.b.treasury < safe;
+  const seeMoney = can('ledger_view');
+  const navTiles = [
+    ['stmts', 'كشف حساب موكل', 'file-text', can('ledger_view') || can('reports')],
+    ['holders', 'تقرير العهد', 'users', can('ledger_view') || can('custody')],
+    ['profit', 'ربحية الموكلين', 'trending-up', A.isOwner || (can('profit') && can('ledger_view') && can('fees'))],
+    ['reports', 'التقارير', 'chart-column', can('ledger_view')],
+  ].filter((x) => x[3]).map((x) => x.slice(0, 3));
+  const openUnlinked = () => { try { sessionStorage.setItem('lf.ledgerOnly', 'link'); } catch { /* ignore */ } setPage('ledger'); };
   const todaySess = (A.sessions || []).filter((x) => x.d === today()).sort((a, b) => (a.court || '').localeCompare(b.court || '') || String(a.circuit || '').localeCompare(String(b.circuit || '')));
   const overOut = overdueOut(A.archive || [], archSettings(settings).outDays, today()).length;
 
@@ -69,6 +82,9 @@ export function Dashboard() {
           <div class="m4" onClick={() => setPage('ledger')}><i><Icon name="trending-up" size={20} /></i><span>مصروفات {ymLabel(ym)}</span><b class="num">{money(m.spent)}</b><small>الشهر الحالي</small></div>
         </div>
 
+        {seeMoney && <TodayStrip onOpen={() => setPage('ledger')} />}
+        {(can('ledger_edit') || navTiles.length > 0) && <QuickActions pages={navTiles} setPage={setPage} />}
+
         <div class="dgrid">
           <section>
             <div class="sec-h"><h3>جدول النهارده</h3><button class="lnk" onClick={() => setPage('cases')}>كل الجلسات ‹</button></div>
@@ -101,11 +117,18 @@ export function Dashboard() {
           {(calc.billAlerts || []).length > 0 && <div class="a-coral" onClick={() => setPage('bills')}><i><Icon name="calendar-sync" size={21} /></i><span><b>{toArDigits(calc.billAlerts.length)} مستحق ثابت قرّب</b><small>إيجار وفواتير</small></span></div>}
         </div>}
 
+        {seeMoney && <div class="grid2">
+          <section class="card fcard"><h3><Icon name="chart-column" />حركة آخر ٧ أيام</h3><FlowChart /></section>
+          <section class="card"><h3><Icon name="history" />آخر العمليات</h3><RecentOps n={8} onOpen={() => setPage('ledger')} /><div><button class="lnk" onClick={() => setPage('ledger')}>كل الحركات ‹</button></div></section>
+        </div>}
+
         <div class="grid2">
           <section class="card">
             <h3><Icon name="bell" />التنبيهات</h3>
             <div class="list">
               {!calc.check.ok && <div class="alert red"><Icon name="triangle-exclamation-point" />{calc.check.diff ? `فرق في الخزنة: ${money(calc.check.diff)}` : ''}{calc.check.bad.length ? ` ${toArDigits(calc.check.bad.length)} حركة فيها خطأ في صاحب العهدة أو مركز التكلفة` : ''}</div>}
+              {belowSafe && <div class="alert red" style={{ cursor: 'pointer' }} onClick={() => setPage('ledger')}><Icon name="vault" /><span>الخزنة <b><Money v={calc.b.treasury} /></b> أقل من حد الأمان (<Money v={safe} />)</span></div>}
+              {unlinked > 0 && <div class="alert amber" style={{ cursor: 'pointer' }} onClick={openUnlinked}><Icon name="link" /><span><b>{toArDigits(unlinked)}</b> مصروف محتاج ربط بموكل أو قضية — دوس عشان تشوفهم</span></div>}
               {lowH.map((x) => <div class="alert amber" key={'l' + x.h}><Icon name="battery-low" /><span>عهدة <b>{idx.hol[x.h]?.name}</b> قربت تخلص: باقي <Money v={x.bal} /></span></div>)}
               {staleH.map((x) => <div class="alert amber" key={'s' + x.h}><Icon name="clock" /><span><b>{idx.hol[x.h]?.name}</b> معاه عهدة <Money v={x.bal} /> ومسوّاش من {toArDigits(x.days)} يوم</span></div>)}
               {calc.feeAlerts.map((f, i) => <div class={'alert ' + (f.overdue ? 'red' : 'amber')} key={'f' + i} style={{ cursor: 'pointer' }} onClick={() => setPage('fees')}><Icon name="hand-coins" /><span>{f.fee.type === 'sub' ? 'اشتراك' : 'قسط أتعاب'} <b>{idx.ent[f.fee.cc]?.name}</b> ({f.fee.case}) {money(f.inst.amt)} — {f.overdue ? `متأخر ${toArDigits(-f.left)} يوم` : f.left === 0 ? 'النهارده' : `بعد ${toArDigits(f.left)} يوم`}</span></div>)}
@@ -117,7 +140,7 @@ export function Dashboard() {
               {issuesN > 0 && <div class="alert amber" style={{ cursor: 'pointer' }} onClick={() => { try { sessionStorage.setItem('lf.clientMiss', 'active'); } catch { /* ignore */ } setPage('clients'); }}><Icon name="triangle-alert" /><span>{toArDigits(issuesN)} موكل عندهم قضايا شغالة وبياناتهم ناقصة (تليفون أو توكيل)</span></div>}
               {calc.monthly > 0 && <div class="alert amber" style={{ cursor: 'pointer' }} onClick={() => setPage('monthly')}><Icon name="calendar-check" /><span>كشوف شهر {ymLabel(calc.lastYm)} جاهزة: <b>{toArDigits(calc.monthly)}</b> موكل لسه ماتبعتلهمش</span></div>}
               {(calc.billAlerts || []).map((a) => <div class={'alert ' + (a.overdue ? 'red' : 'amber')} key={'b' + a.bill.id + a.ym} style={{ cursor: 'pointer' }} onClick={() => setPage('bills')}><Icon name="calendar-sync" /><span><b>{a.bill.name}</b> ({toArDigits(a.label)}){a.bill.amt ? <> {money(a.bill.amt)}</> : ''} — {a.overdue ? `متأخر ${toArDigits(-a.left)} يوم` : a.left === 0 ? 'النهارده' : `بعد ${toArDigits(a.left)} يوم`}</span></div>)}
-              {calc.check.ok && !lowH.length && !staleH.length && !calc.feeAlerts.length && !(calc.billAlerts || []).length && !calc.monthly && !negClients.length && <div class="alert green"><Icon name="circle-check" />كله تمام، مفيش تنبيهات</div>}
+              {calc.check.ok && !belowSafe && !unlinked && !lowH.length && !staleH.length && !calc.feeAlerts.length && !(calc.billAlerts || []).length && !calc.monthly && !negClients.length && <div class="alert green"><Icon name="circle-check" />كله تمام، مفيش تنبيهات</div>}
             </div>
           </section>
 
@@ -139,6 +162,8 @@ export function Dashboard() {
           </section>
         </div>
 
+        <div class="grid2">
+        {seeMoney && <Liquidity custody={custodyTotal} owed={-negSum} />}
         <section class="card">
           <h3><Icon name="trending-up" />أكبر ٥ مراكز تكلفة صرفًا هذا الشهر</h3>
           {m.top.length ? m.top.map(([cc, v]) => (
@@ -148,6 +173,7 @@ export function Dashboard() {
             </div>
           )) : <Empty>لسه مفيش مصروفات الشهر ده</Empty>}
         </section>
+        </div>
       </div>
     </>
   );

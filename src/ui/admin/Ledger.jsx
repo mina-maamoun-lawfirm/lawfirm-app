@@ -1,5 +1,5 @@
 import { h } from 'preact';
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
 import { Money, Modal, Field, Combo, run, toast, Empty, Icon, SureButton, Tile, useLocal, DateInput } from '../kit.jsx';
 import { fmtDate, parseAmount, today, toArDigits, money } from '../format.js';
@@ -8,6 +8,7 @@ import { ccOptions, anaOptions, loose, norm, KIND_SIDE, travelTopUp } from '../.
 import { frequentCombos, findDuplicates } from '../../core/habits.js';
 import { Shortcuts, DupBox, usePins } from '../Shortcuts.jsx';
 import { cmpRow, TREASURY } from '../../core/calc.js';
+import { needsLink } from '../../core/dash.js';
 import { newId } from '../../data/db.js';
 
 export function Ledger() {
@@ -17,16 +18,18 @@ export function Ledger() {
   const [f, setF] = useLocal('ledgerFilter', { dir: '', ana: '', cc: '', h: '', from: '', to: '' });
   const [limit, setLimit] = useState(300);
   const [edit, setEdit] = useState(null);
+  const [only, setOnly] = useState(() => { try { const v = sessionStorage.getItem('lf.ledgerOnly'); sessionStorage.removeItem('lf.ledgerOnly'); return v || ''; } catch { return ''; } });
+  const kinds = useMemo(() => Object.fromEntries(lists.dirs.map((d) => [d.id, d.kind])), [lists.dirs]);
   const set = (k) => (v) => setF({ ...f, [k]: v });
   const list = useMemo(() => {
     const k = loose(q);
     return rows.filter((r) => (!f.dir || r.dir === f.dir) && (!f.ana || r.ana === f.ana) && (!f.cc || r.cc === f.cc) && (!f.h || r.h === f.h)
-      && (!f.from || r.d >= f.from) && (!f.to || r.d <= f.to)
+      && (!f.from || r.d >= f.from) && (!f.to || r.d <= f.to) && (only !== 'link' || needsLink(r, { kinds, ent: idx.ent, officeCc: lists.officeCc }))
       && (!k || loose([r.st, idx.ent[r.cc]?.name, idx.ana[r.ana]?.name, idx.hol[r.h]?.name, r.o, r.i].join(' ')).includes(k)))
       .sort((a, b) => -cmpRow(a, b));
-  }, [rows, q, f, idx]);
+  }, [rows, q, f, idx, only, kinds, lists.officeCc]);
   const tot = useMemo(() => list.reduce((a, r) => [a[0] + (+r.o || 0), a[1] + (+r.i || 0)], [0, 0]), [list]);
-  const active = Object.values(f).some(Boolean) || q;
+  const active = Object.values(f).some(Boolean) || q || only;
 
   return (
     <>
@@ -46,8 +49,9 @@ export function Ledger() {
             <Combo value={f.ana} onChange={set('ana')} options={lists.anas} placeholder="البند" allowEmpty render={(a) => <><Tile icon={a.icon} color={a.color} size={24} />{a.name}</>} />
             <label class="f fixed" style={{ flex: '0 1 160px' }}><span>من</span><DateInput value={f.from} onInput={(e) => set('from')(e.target.value)} /></label>
             <label class="f fixed" style={{ flex: '0 1 160px' }}><span>إلى</span><DateInput value={f.to} onInput={(e) => set('to')(e.target.value)} /></label>
-            {active && <button class="btn fixed" onClick={() => { setQ(''); setF({ dir: '', ana: '', cc: '', h: '', from: '', to: '' }); }}>مسح الفلاتر</button>}
+            {active && <button class="btn fixed" onClick={() => { setQ(''); setOnly(''); setF({ dir: '', ana: '', cc: '', h: '', from: '', to: '' }); }}>مسح الفلاتر</button>}
           </div>
+          {only === 'link' && <div class="alert amber"><Icon name="link" /><span>بتشوف بس المصروفات اللي محتاجة ربط: من غير موكل أو قضية، أو مسجلة على المكتب وهي مصروف قضية. افتح الحركة واختار مركز التكلفة الصح.</span></div>}
           <div class="mute" style={{ fontSize: 13 }}>{toArDigits(list.length)} حركة · منصرف <Money v={tot[0]} cls="exp" /> · وارد <Money v={tot[1]} cls="inc" /></div>
         </div>
         {!list.length ? <Empty>مفيش حركات مطابقة</Empty> : (
@@ -79,7 +83,8 @@ export function Ledger() {
 }
 
 /** Full entry form with the coding rules (التوجيه → مركز التكلفة / التحليلى). */
-export function EntryModal({ row, onClose, preset = {}, onSaved, title }) {
+/** kinds: show only the directions of these kinds (quick actions from the home screen). noTreasury: the holder must be a lawyer. */
+export function EntryModal({ row, onClose, preset = {}, onSaved, title, kinds, noTreasury }) {
   const { lists, idx, db, user, can, calc, closed, rows, settings, requests, isOwner } = useAdmin();
   const [pins, togglePin] = usePins('lf.apins.' + user.uid);
   const [ask, setAsk] = useState(false);
@@ -112,11 +117,13 @@ export function EntryModal({ row, onClose, preset = {}, onSaved, title }) {
     if (['clientDeposit', 'ownerDeposit', 'cashIn', 'cashOut'].includes(nd.kind)) setH(TREASURY);
     else if (nd.kind === 'lawyerCustody' && hh === TREASURY) setH('');
   };
+  const dirOpts = useMemo(() => lists.dirs.filter((x) => (!kinds || kinds.includes(x.kind)) && (!x.off || x.id === dir)), [lists.dirs, kinds, dir]);
+  useEffect(() => { if (!row && !init.dir && kinds && dirOpts.length === 1) pickDir(dirOpts[0].id); }, []);
   const useCombo = (c) => { pickDir(c.dir); setAna(c.ana); setSt(c.st); setAmt(String(c.amt)); setSide('o'); if (c.h) setH(c.h); setAsk(false); };
   const useLast = () => { pickDir(last.dir); setCc(last.cc); setAna(last.ana); setSt(last.st || ''); setAmt(String(+last.o)); setSide('o'); setH(last.h); setD(today()); setAsk(false); };
   const save = async (sure = false) => {
     const v = parseAmount(amt);
-    if (!D) return toast('اختار التوجيه'); if (!cc) return toast('اختار مركز التكلفة'); if (!ana) return toast('اختار البند');
+    if (!D) return toast('اختار التوجيه'); if (noTreasury && (!hh || hh === TREASURY)) return toast('اختار المحامي صاحب العهدة'); if (!cc) return toast('اختار مركز التكلفة'); if (!ana) return toast('اختار البند');
     if (!(v > 0)) return toast('اكتب مبلغ صحيح'); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return toast('اختار التاريخ');
     if (closed.has(+d.slice(0, 4))) return toast('السنة دي مقفولة، مينفعش تسجل فيها');
     if (D.kind === 'lawyerCustody' && (!hh || hh === TREASURY)) return toast('العهدة لازم تتصرف لمحامي، مش للخزنة');
@@ -130,14 +137,14 @@ export function EntryModal({ row, onClose, preset = {}, onSaved, title }) {
     if (ok) { if (onSaved) await onSaved(nr); onClose(); }
   };
   const del = async () => { if (await run(() => db.applyRows({ del: [row, ...companions] }), companions.length ? 'اتمسحت هي واستكمال الانتقال بتاعها' : 'اتمسحت')) onClose(); };
-  const holders = lists.holders.filter((x) => !x.off || x.id === hh);
+  const holders = lists.holders.filter((x) => (!x.off || x.id === hh) && !(noTreasury && x.id === TREASURY));
 
   return (
     <Modal title={title || (row ? (ro ? 'تفاصيل الحركة' : 'تعديل حركة') : 'حركة جديدة')} onClose={onClose} wide>
       <fieldset disabled={ro} style={{ border: 0, padding: 0, margin: 0 }} class="form">
-        {!row && !ro && !onSaved && <Shortcuts combos={combos} idx={idx} onPick={useCombo} onPin={togglePin} last={last && { label: `${idx.ana[last.ana]?.name || ''} — ${idx.ent[last.cc]?.name || ''} — ${money(+last.o)}`, go: useLast }} />}
+        {!row && !ro && !onSaved && !kinds && <Shortcuts combos={combos} idx={idx} onPick={useCombo} onPin={togglePin} last={last && { label: `${idx.ana[last.ana]?.name || ''} — ${idx.ent[last.cc]?.name || ''} — ${money(+last.o)}`, go: useLast }} />}
         <Field label="التوجيه">
-          <div class="seg">{lists.dirs.filter((x) => !x.off || x.id === dir).map((x) => <button type="button" key={x.id} aria-pressed={dir === x.id} onClick={() => pickDir(x.id)}><span class="dot" style={{ background: x.color, marginInlineEnd: 6 }} />{x.name}</button>)}</div>
+          <div class="seg">{dirOpts.map((x) => <button type="button" key={x.id} aria-pressed={dir === x.id} onClick={() => pickDir(x.id)}><span class="dot" style={{ background: x.color, marginInlineEnd: 6 }} />{x.name}</button>)}</div>
         </Field>
         <div class="f2">
           <Field label="مركز التكلفة (الموكل / الشركة / المكتب)"><Combo value={cc} onChange={setCc} options={ccs} disabled={ro || !D} /></Field>

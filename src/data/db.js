@@ -229,6 +229,18 @@ export function createDb(F, fs) {
     },
 
     // ---------- cases and sessions
+    /** One-time move of the old program's cases: adds cases and their sessions; never deletes anything. items: [{doc, sessions}] */
+    importCases: async (items, onStep = () => {}) => {
+      let b = F.writeBatch(fs), n = 0, done = 0;
+      const put = async (name, v) => { b.set(d(name, newId()), JSON.parse(JSON.stringify(v))); if (++n % 300 === 0) { await b.commit(); b = F.writeBatch(fs); } };
+      for (const it of items) {
+        const caseId = newId(); const ts = Date.now();
+        b.set(d('cases', caseId), JSON.parse(JSON.stringify({ ...it.doc, ts, by: actor.uid }))); if (++n % 300 === 0) { await b.commit(); b = F.writeBatch(fs); }
+        for (const s of it.sessions) await put('sessions', { ...s, caseId, ts, by: actor.uid, ...(s.status === 'done' ? { doneBy: actor.uid } : {}) }); // no doneAt on purpose: it would make every old decision look like a fresh one that still needs a message to the client
+        if (++done % 25 === 0) onStep(`${done} من ${items.length} قضية…`);
+      }
+      await b.commit();
+    },
     watchCases: (cb, err, { h } = {}) => F.onSnapshot(h ? F.query(c('cases'), F.where('lawyers', 'array-contains', h)) : c('cases'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
     saveCase: (v) => { const { id, ...rest } = v; const ref = d('cases', id || newId()); return F.setDoc(ref, JSON.parse(JSON.stringify(rest))).then(() => ref.id); },
     deleteCase: async (id) => { const s = await F.getDocs(F.query(c('sessions'), F.where('caseId', '==', id))); for (const x of s.docs) await F.deleteDoc(d('sessions', x.id)); await F.deleteDoc(d('cases', id)); },

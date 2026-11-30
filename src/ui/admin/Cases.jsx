@@ -12,6 +12,7 @@ import { legalLists, canonCourt, findCourt, findCircuit, withCourt, currentCircu
 import { SessionsDone } from '../SessionsDone.jsx';
 import { ArchiveModal, fileFromCase } from '../ArchiveParts.jsx';
 import { boxStats } from '../../core/archive.js';
+import { matchArchive } from '../../core/casesImport.js';
 import { htmlToPdf } from '../platform.js';
 import { esc } from '../format.js';
 import { HolderName } from './common.jsx';
@@ -181,7 +182,7 @@ function CaseList() {
   const ct = findCourt(L.courts, court);
   const list = rows.filter(({ c, status, cir: cc }) => (st === 'all' || (st === 'active' ? status !== 'closed' : status === st)) && (!who || (c.lawyers || []).includes(who))
     && (!court || loose(c.court) === loose(court)) && (!cir || loose(cc) === loose(cir))
-    && (!k || loose([c.no, c.year, c.opponent, c.subject, c.court, cc, c.poa, c.box, idx.ent[c.cc]?.name].join(' ')).includes(k)))
+    && (!k || loose([c.no, c.year, c.opponent, c.subject, c.court, cc, c.poa, c.box, c.fileNo, idx.ent[c.cc]?.name].join(' ')).includes(k)))
     .sort((a, b) => ((a.next?.d || '9') < (b.next?.d || '9') ? -1 : 1));
   const lawyers = lists.holders.filter((x) => x.id !== TREASURY && !x.off);
   return (<>
@@ -199,8 +200,8 @@ function CaseList() {
         <thead><tr><th>الدعوى</th><th>الأطراف</th><th>الجلسة الجاية</th><th>الحالة</th></tr></thead>
         <tbody>{list.map(({ c, status, next, cir: cc }) => (
           <tr key={c.id} class="click" onClick={() => setOpen(c)}>
-            <td><b>{caseTitle(c)}</b><br /><small class="mute">{c.court}{cc ? ` — دائرة ${cc}` : ''}</small></td>
-            <td>{idx.ent[c.cc]?.name} <small class="mute">({c.clientRole})</small><br /><small class="mute">ضد</small> {c.opponent || '—'}</td>
+            <td><b>{caseTitle(c)}</b>{c.imp?.length > 0 && <span class="tag amber" style={{ marginInlineStart: 6 }}>للمراجعة</span>}<br /><small class="mute">{c.court}{cc ? ` — دائرة ${cc}` : ''}{c.fileNo ? ` · ملف ${c.fileNo}` : ''}</small></td>
+            <td>{idx.ent[c.cc]?.name} {c.clientRole && <small class="mute">({c.clientRole})</small>}<br /><small class="mute">ضد</small> {c.opponent || '—'}</td>
             <td class="num">{next ? <>{fmtDate(next.d)}<br /><small class="mute">بعد {toArDigits(daysBetween(t, next.d))} يوم · {idx.hol[next.h]?.name?.split(' ')[0]}</small></> : '—'}</td>
             <td>{c.pending ? <span class="tag amber">مستنية اعتماد</span> : <span class={'tag ' + ST_TAG[status]}>{CASE_STATUS[status]}</span>}</td>
           </tr>))}</tbody>
@@ -250,6 +251,7 @@ export function CaseModal({ c: c0, onClose, newWork }) {
   const [arch, setArch] = useState(null);
   const [forked, setForked] = useState(false);
   const c = forked || !c0 ? null : cIdx[c0.id] || c0;
+  const maybeArch = useMemo(() => (c && !archive.some((f) => f.caseId === c.id) ? matchArchive(c, archive) : []), [c, archive]);
   const { cases = [] } = useAdmin();
   const L = useMemo(() => legalLists(settings, cases), [settings, cases]);
   const [f, setF] = useState(() => c0 ? { oppRole: '', ...c0 } : newWork ? emptyWork(L, today().slice(0, 4)) : emptyCase(L, today().slice(0, 4)));
@@ -284,19 +286,22 @@ export function CaseModal({ c: c0, onClose, newWork }) {
     <Modal title={c ? caseTitle(c) : f.work ? 'عمل إداري جديد' : 'قضية جديدة'} onClose={onClose} wide>
       {c && !edit && <div class="form">
         <div class="row" style={{ gap: 6 }}><span class={'tag ' + ST_TAG[status]}>{CASE_STATUS[status]}</span><span class="tag">{c.degree}</span>{c.parent && cIdx[c.parent] && <span class="tag">طعن على {caseTitle(cIdx[c.parent])}</span>}</div>
+        {c.imp?.length > 0 && <div class="alert amber" style={{ flexWrap: 'wrap' }}><Icon name="triangle-alert" /><span style={{ flex: 1 }}><b>جت من البرنامج القديم وفيها حاجة تتراجع:</b> {c.imp.join(' · ')}</span>{can('cases') && <button class="btn sm" onClick={() => run(() => db.saveCase({ ...c, imp: [] }), 'تمام')}>راجعتها</button>}</div>}
+        {c.fileNo && <div class="mute" style={{ fontSize: 13 }}>رقم الملف في البرنامج القديم: <b>{c.fileNo}</b></div>}
         {c.work && <WorkSteps c={c} ss={ss} L={L} />}
         {c.work ? <div class="f2" style={{ fontSize: 15 }}>
           <div><span class="mute">الموكل: </span><b>{idx.ent[c.cc]?.name}</b></div><div><span class="mute">الجهة: </span>{c.court}</div>
           <div><span class="mute">النوع: </span>{c.workType}</div><div><span class="mute">رقم الطلب: </span>{c.no || '—'}{c.year ? ' / ' + c.year : ''}</div>
           <div><span class="mute">المحامين: </span>{(c.lawyers || []).map((x) => idx.hol[x]?.name).join('، ')}</div><div><span class="mute">التوكيل: </span>{c.poa || '—'} · <span class="mute">مكان الملف: </span>{c.box || '—'}</div>
         </div> : <div class="f2" style={{ fontSize: 15 }}>
-          <div><span class="mute">الموكل: </span><b>{idx.ent[c.cc]?.name}</b> ({c.clientRole})</div><div><span class="mute">الخصم: </span><b>{c.opponent || '—'}</b>{c.oppRole ? ` (${c.oppRole})` : ''}</div>
+          <div><span class="mute">الموكل: </span><b>{idx.ent[c.cc]?.name}</b>{c.clientRole ? ` (${c.clientRole})` : ''}</div><div><span class="mute">الخصم: </span><b>{c.opponent || '—'}</b>{c.oppRole ? ` (${c.oppRole})` : ''}</div>
           <div><span class="mute">المحكمة: </span>{c.court}{currentCircuit(c, ss) ? ` — دائرة ${currentCircuit(c, ss)}` : ''}</div><div><span class="mute">الموضوع: </span>{c.subject || '—'}</div>
           <div><span class="mute">المحامين: </span>{(c.lawyers || []).map((x) => idx.hol[x]?.name).join('، ')}</div><div><span class="mute">التوكيل: </span>{c.poa || '—'} · <span class="mute">مكان الملف: </span>{c.box || '—'}</div>
           <div><span class="mute">مصاريف الموكل لحد دلوقتي: </span><Money v={spent} /></div>
         </div>}
         {c.notes && <div class="card" style={{ background: 'var(--bg)' }}>{c.notes}</div>}
         {archive.filter((f) => f.caseId === c.id).map((f) => <div key={f.id} class="alert green"><Icon name="archive" />{f.pending ? 'فيه طلب حفظ للملف مستني الاعتماد' : `الملف محفوظ في ${f.box} — رقم ${toArDigits(f.no)} (${f.status})`}</div>)}
+        {maybeArch.map((f) => <div key={f.id} class="alert amber" style={{ flexWrap: 'wrap' }}><Icon name="archive" /><span style={{ flex: 1 }}>فيه ملف حفظ بنفس رقم الدعوى وغير مربوط بالقضية دي: <b>{f.box}</b> — رقم {toArDigits(f.no)} ({f.status}). اتأكد إنه نفس الملف قبل الربط.</span>{can('cases') && <button class="btn sm" onClick={() => run(() => db.saveArchive({ ...f, caseId: c.id }), 'اتربط الملف بالقضية')}>ده نفس الملف: اربطه</button>}</div>)}
         <section class="card"><h3><Icon name="history" />{c.work ? 'المتابعات' : 'الجلسات'}</h3>
           {can('cases') && <div class="row" style={{ gap: 6, justifyContent: 'flex-start' }}><DateInput value={add} onInput={(e) => setAdd(e.target.value)} style={{ width: 170 }} /><button class="btn sm" onClick={addSession}>{c.work ? '+ متابعة' : '+ جلسة'}</button></div>}
           {!ss.length && <div class="mute">مفيش جلسات</div>}
@@ -309,7 +314,7 @@ export function CaseModal({ c: c0, onClose, newWork }) {
           <button class="btn" onClick={() => setEdit(true)}><Icon name="pencil" />{c.work ? 'تعديل بيانات العمل' : 'تعديل بيانات القضية'}</button>
           {!c.work && c.degree !== 'نقض' && <button class="btn" onClick={newDegree}><Icon name="git-branch-plus" />{c.degree === 'أول درجة' ? 'رفع استئناف' : 'طعن بالنقض'}</button>}
           <button class="btn" onClick={() => run(() => db.saveCase({ ...c, closed: !c.closed }), c.closed ? 'اتفتحت تاني' : 'اتقفل — تقدر تحفظ الملف دلوقتي')}>{c.closed ? (c.work ? 'افتح العمل تاني' : 'افتح القضية تاني') : (c.work ? 'اقفل العمل (خلص)' : 'اقفل القضية (انتهت)')}</button>
-          {!archive.some((f) => f.caseId === c.id) && <button class={'btn' + (c.closed ? ' pri' : '')} onClick={() => setArch(fileFromCase(c, sessions))}><Icon name="archive" />حفظ الملف</button>}
+          {!archive.some((f) => f.caseId === c.id) && !maybeArch.length && <button class={'btn' + (c.closed ? ' pri' : '')} onClick={() => setArch(fileFromCase(c, sessions))}><Icon name="archive" />حفظ الملف</button>}
           <SureButton onClick={() => run(() => db.deleteCase(c.id), 'اتمسحت').then(onClose)}>{c.work ? 'مسح العمل' : 'مسح القضية'}</SureButton>
         </div>}
       </div>}
