@@ -40,3 +40,7 @@ for (const perm of ['ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION']) if (!m.in
 if (!m.includes('USE_BIOMETRIC')) m = m.replace('<application', '<uses-permission android:name="android.permission.USE_BIOMETRIC" />\n    <application');
 fs.writeFileSync(man, m);
 console.log('android ready', pkg.version);
+
+// the live-update plugin needs Android 6+ (minSdk 23); every phone in the office is far newer
+const vars = 'android/variables.gradle';
+if (fs.existsSync(vars)) fs.writeFileSync(vars, fs.readFileSync(vars, 'utf8').replace(/minSdkVersion\s*=\s*\d+/, 'minSdkVersion = 23'));
