@@ -129,7 +129,7 @@ function RejectModal({ r, onClose }) {
 function EditApprove({ r, onClose, onApprove }) {
   const { lists } = useAdmin();
   const [cc, setCc] = useState(r.cc), [ana, setAna] = useState(r.ana), [st, setSt] = useState(r.st || ''), [amt, setAmt] = useState(String(r.amt)), [d, setD] = useState(r.d);
-  const ccs = lists.entities.filter((e) => !e.off);
+  const ccs = lists.entities.filter((e) => !e.off && !e.review);
   const anas = lawyerAnaOptions(lists, cc);
   return (
     <Modal title="تعديل واعتماد" onClose={onClose}>

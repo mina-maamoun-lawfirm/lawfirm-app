@@ -227,7 +227,7 @@ function NewExpense({ req, onDone, reqs = [], rows = [], preset, noShortcuts, ex
   const hasDraft = !req && !!(draft0 && (draft0.amt || draft0.st || draft0.ana));
   const clearDraft = () => { setAna(''); setSt(''); setAmt(''); setD(today()); try { localStorage.removeItem(dKey); } catch { /* ignore */ } };
   const [busy, setBusy] = useState(false);
-  const ccs = useMemo(() => [...lists.entities.filter((e) => e.type === 'office'), ...lists.entities.filter((e) => e.type !== 'office' && !e.off)].map((e) => e.type === 'office' ? { ...e, name: 'مصاريف المكتب' } : e), [lists]);
+  const ccs = useMemo(() => [...lists.entities.filter((e) => e.type === 'office'), ...lists.entities.filter((e) => e.type !== 'office' && !e.off && !e.review)].map((e) => e.type === 'office' ? { ...e, name: 'مصاريف المكتب' } : e), [lists]);
   const anas = useMemo(() => lawyerAnaOptions(lists, cc), [lists, cc]);
   useEffect(() => { if (ana && !anas.some((a) => a.id === ana)) setAna(''); }, [cc]);
   const mine = useMemo(() => reqs.filter((r) => r.type === 'exp' && r.status !== 'rejected'), [reqs]);

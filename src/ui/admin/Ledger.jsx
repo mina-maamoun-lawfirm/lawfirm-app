@@ -98,7 +98,7 @@ export function EntryModal({ row, onClose, preset = {}, onSaved, title }) {
   const companions = row ? rows.filter((r) => r.of === row.id) : [];
   const [topOn, setTopOn] = useState(() => (row ? companions.length > 0 : true));
   const preview = travelTopUp({ id: row?.id || 'new', d, dir, ana, cc, h: hh, [sideNow]: parseAmount(amt) || 0 }, lists, settings.travel);
-  const ccs = ccOptions(lists, D), anas = anaOptions(lists, D);
+  const ccs = ccOptions(lists, D, cc), anas = anaOptions(lists, D);
   const dd = sideNow === 'o' && !ro ? findDuplicates({ id: row?.id, req: row?.req, d, cc, ana, o: parseAmount(amt) || 0 }, { rows, reqs: requests, officeCc: lists.officeCc }) : { exact: [], soft: [] };
   const mineRows = useMemo(() => (row ? [] : rows.filter((r) => (r.by === user.uid || (!r.by && isOwner)) && +r.o > 0 && !r.of && !r.req)), [rows, row]);
   const combos = useMemo(() => frequentCombos(mineRows, { pins, today: today(), keyOf: (e) => e.dir + '|' + e.ana + '|' + norm(e.st || '') }), [mineRows, pins]);

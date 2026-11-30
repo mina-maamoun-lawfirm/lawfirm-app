@@ -61,7 +61,7 @@ function FeeModal({ fee, onClose }) {
   const s = feeStatus({ ...f, amt: parseAmount(f.amt) || 0, monthly: parseAmount(f.monthly) || 0, every: +toEnDigits(f.every) || 1, dueDay: +toEnDigits(f.dueDay) || 1 }, rows, (d) => calc?.caseDirs.has(d), fees);
   const [pay, setPay] = useState({ d: today(), amt: '', method: 'نقدي', ref: '', note: '' });
   const [nInst, setNInst] = useState(3);
-  const ccs = lists.entities.filter((e) => e.id !== lists.officeCc && !e.off);
+  const ccs = lists.entities.filter((e) => e.id !== lists.officeCc && !e.off && (!e.review || e.id === f?.cc));
   const split = () => {
     const total = s.due > 0 ? s.due : parseAmount(f.amt) || 0; const n = Math.max(1, +nInst || 1); const each = Math.floor((total / n) * 100) / 100;
     const start = f.d || today(); const [y, m, d] = start.split('-').map(Number);

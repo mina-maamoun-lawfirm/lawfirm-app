@@ -126,3 +126,40 @@ export function clientIssues(e, { phone = '', poas = [], active = [] } = {}) {
   }
   return out;
 }
+
+// ---------------------------------------------------------------- «maybe the same client»
+const nm = (s) => loose(s).replace(/\s+/g, ' ');
+const words = (s) => String(s || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/عبد\s+/g, 'عبد').replace(/ابو\s+/g, 'ابو').trim().split(/\s+/).filter(Boolean);
+function sim(a, b) { // share of characters in common order (cheap edit similarity)
+  if (a === b) return 1; const m = a.length, n = b.length; if (!m || !n) return 0;
+  const d = Array.from({ length: m + 1 }, (_, i) => [i]); for (let j = 1; j <= n; j++) d[0][j] = j;
+  for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return 1 - d[m][n] / Math.max(m, n);
+}
+/** Likely the same client written differently: one name is the other plus extra parts
+ *  (three-part vs four-part), or a small spelling difference in a name of the same length.
+ *  Different first names (brothers and sisters) never match. The office entity matches «مكتب …». */
+export function sameClient(a, b) {
+  if (a.id === b.id) return 0;
+  if (a.type === 'office' || b.type === 'office') return /^مكتب/.test(String((a.type === 'office' ? b : a).name).trim()) ? 0.9 : 0;
+  const x = words(a.name), y = words(b.name);
+  if (x.length < 2 || y.length < 2) return 0;
+  const [s, l] = x.length <= y.length ? [x, y] : [y, x];
+  if (sim(s[0], l[0]) < 0.8) return 0;
+  if (s.length >= 3 && s.every((w, i) => w === l[i])) return 0.95;
+  if (s.length >= 3 && s.every((w, i) => sim(w, l[i]) >= 0.6) && sim(s.join(' '), l.slice(0, s.length).join(' ')) >= 0.9) return s.length === l.length ? 0.9 : 0.85;
+  return 0;
+}
+/** Best existing client a reviewed name could be (not another unreviewed import unless nothing better). */
+export function suggestSame(e, entities) {
+  let best = null, score = 0;
+  for (const o of entities) {
+    if (o.id === e.id || o.off) continue;
+    let sc = sameClient(e, o); if (!sc) continue;
+    // two unreviewed imports: suggest only on one of them (the shorter name goes into the fuller one)
+    if (o.review && e.review) { const a = words(e.name).length, b = words(o.name).length; if (b < a || (b === a && String(o.id) > String(e.id))) continue; }
+    if (!o.review) sc += 0.05;
+    if (sc > score) { score = sc; best = o; }
+  }
+  return best;
+}

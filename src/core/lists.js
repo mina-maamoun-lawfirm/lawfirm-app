@@ -34,9 +34,10 @@ export function makeIndex(lists) {
 }
 
 /** Cost centres allowed for a direction (التوجيه → مركز التكلفة يفتح). */
-export function ccOptions(lists, dir) {
+/** Clients added by the sheet imports and not reviewed yet (e.review) stay out of expense pickers. keep: an id already chosen. */
+export function ccOptions(lists, dir, keep) {
   const s = dir?.scope || 'all';
-  return (lists.entities || []).filter((e) => !e.off && (s === 'all' || (s === 'office' && e.type === 'office') || (s === 'persons' && e.type === 'person') || (s === 'companies' && e.type === 'company')));
+  return (lists.entities || []).filter((e) => (e.id === keep || (!e.off && !e.review)) && (s === 'all' || (s === 'office' && e.type === 'office') || (s === 'persons' && e.type === 'person') || (s === 'companies' && e.type === 'company')));
 }
 /** Analytic items allowed for a direction (التوجيه → التحليلى يفتح). */
 export function anaOptions(lists, dir) {

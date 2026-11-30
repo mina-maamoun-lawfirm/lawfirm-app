@@ -1,9 +1,9 @@
 import { h } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
-import { Money, Modal, Field, Icon, Empty, run, toast, Combo } from '../kit.jsx';
+import { Money, Modal, Field, Icon, Empty, run, toast, Combo, SureButton } from '../kit.jsx';
 import { ArchiveTable, ArchiveModal, PoaTable, PoaModal, archSettings } from '../ArchiveParts.jsx';
-import { boxStats, clientIssues } from '../../core/archive.js';
+import { boxStats, clientIssues, suggestSame } from '../../core/archive.js';
 import { caseStatus, caseTitle } from '../../core/cases.js';
 import { money2, toArDigits, today } from '../format.js';
 import { loose, ENT_TYPES } from '../../core/lists.js';
@@ -141,38 +141,56 @@ function ClientStatement({ id, onClose }) {
   );
 }
 
-/** Clients added by the sheet imports: keep them as they are, or merge into the right existing client. */
+/** Clients added by the sheet imports: keep them as they are, or merge into the right client.
+ *  Next to each name: «maybe the same as …» with a one-tap merge. */
 function ReviewLinks() {
   const { lists, db, can, poas = [], archive = [], cases = [], phones, calc } = useAdmin();
-  const [to, setTo] = useState({});
+  const [to, setTo] = useState({}), [busy, setBusy] = useState(false);
   const list = lists.entities.filter((e) => e.review);
+  const sugg = useMemo(() => Object.fromEntries(list.map((e) => [e.id, suggestSame(e, lists.entities)]).filter(([, x]) => x)), [lists]);
   if (!list.length || !(can('clients') || can('settings'))) return null;
-  const keep = (e, type) => db.updateLists((cur) => ({ ...cur, entities: cur.entities.map((x) => (x.id === e.id ? (({ review, ...rest }) => ({ ...rest, type: type || rest.type }))(x) : x)) }));
-  const merge = (e) => {
-    const t = to[e.id]; if (!t) return toast('اختار الموكل الصح');
-    if (calc?.b.ccs[e.id] || calc?.b.ccOut[e.id]) return toast('الاسم ده عليه حركات في الحسابات، عدّلها الأول');
-    return run(async () => {
-      for (const p of poas.filter((x) => (x.ccs || []).includes(e.id))) await db.savePoa({ ...p, ccs: [...new Set(p.ccs.map((c) => (c === e.id ? t : c)))] });
-      for (const f of archive.filter((x) => x.cc === e.id)) await db.saveArchive({ ...f, cc: t });
-      if (can('cases')) for (const c of cases.filter((x) => x.cc === e.id)) await db.saveCase({ ...c, cc: t });
-      if (phones[e.id] && !phones[t]) await db.savePhones({ ...phones, [t]: phones[e.id] });
-      await db.updateLists((cur) => ({ ...cur, entities: cur.entities.filter((x) => x.id !== e.id) }));
-    }, 'اتدمج');
+  const used = (id) => calc?.b.ccs[id] || calc?.b.ccOut?.[id];
+  const keep = (e) => run(() => db.updateLists((cur) => ({ ...cur, entities: cur.entities.map((x) => (x.id === e.id ? (({ review, ...rest }) => rest)(x) : x)) })), 'تمام');
+  /** Move everything of e onto target t and remove e; the fuller name of the two is kept. */
+  const mergeOne = async (e, t) => {
+    for (const p of poas.filter((x) => (x.ccs || []).includes(e.id))) await db.savePoa({ ...p, ccs: [...new Set(p.ccs.map((c) => (c === e.id ? t.id : c)))] });
+    for (const f of archive.filter((x) => x.cc === e.id)) await db.saveArchive({ ...f, cc: t.id });
+    if (can('cases')) for (const c of cases.filter((x) => x.cc === e.id)) await db.saveCase({ ...c, cc: t.id });
+    if (phones[e.id] && !phones[t.id]) await db.savePhones({ ...phones, [t.id]: phones[e.id] });
+    const fuller = String(e.name).trim().split(/\s+/).length > String(t.name).trim().split(/\s+/).length && t.type !== 'office' ? e.name : null;
+    await db.updateLists((cur) => ({ ...cur, entities: cur.entities.filter((x) => x.id !== e.id).map((x) => (x.id === t.id ? { ...x, ...(fuller ? { name: fuller } : {}) } : x)) }));
   };
+  const merge = (e, tid) => {
+    const t = lists.entities.find((x) => x.id === tid); if (!t) return toast('اختار الموكل الصح');
+    if (used(e.id)) return toast('الاسم ده عليه حركات في الحسابات، عدّلها الأول');
+    return run(() => mergeOne(e, t), 'اتدمج');
+  };
+  const pairs = list.filter((e) => sugg[e.id] && !used(e.id));
+  const mergeAll = async () => { setBusy(true); await run(async () => { for (const e of pairs) await mergeOne(e, sugg[e.id]); }, `اتدمج ${pairs.length} اسم`); setBusy(false); };
+  const plain = list.filter((e) => !sugg[e.id]);
+  const keepAll = () => { const ids = new Set(plain.map((e) => e.id)); return run(() => db.updateLists((cur) => ({ ...cur, entities: cur.entities.map((x) => (ids.has(x.id) ? (({ review, ...rest }) => rest)(x) : x)) })), `اتراجع ${plain.length} اسم`); };
   const others = lists.entities.filter((e) => !e.review);
+  const sorted = [...list].sort((a, b) => (sugg[b.id] ? 1 : 0) - (sugg[a.id] ? 1 : 0));
   return (
-    <details class="card" open={list.length <= 30}>
-      <summary><b><Icon name="link" /> راجع الربط ({toArDigits(list.length)})</b> <small class="mute">— أسماء جت من شيت الحفظ أو دفتر التوكيلات ومالقيتلهاش موكل بنفس الاسم</small></summary>
-      <div class="mute" style={{ fontSize: 13, margin: '6px 0' }}>لو الاسم صح دوس «تمام». لو هو نفس موكل موجود بس مكتوب مختلف، اختاره ودوس «دمج»، فتوكيلاته وملفاته تتنقل عليه.</div>
-      {list.map((e) => <div key={e.id} class="act" style={{ flexWrap: 'wrap', gap: 6 }}>
-        <span style={{ minWidth: 200 }}><b>{e.name}</b> <small class="mute">· {toArDigits(poas.filter((p) => (p.ccs || []).includes(e.id)).length)} توكيل · {toArDigits(archive.filter((f) => f.cc === e.id).length)} ملف</small></span>
+    <details class="card" open>
+      <summary><b><Icon name="link" /> راجع الربط ({toArDigits(list.length)})</b> <small class="mute">— أسماء جت من شيت الحفظ أو دفتر التوكيلات ومالقيتلهاش موكل بنفس الاسم بالظبط. مش بتظهر في اختيار الموكل في المصروفات لحد ما تراجعها.</small></summary>
+      <div class="mute" style={{ fontSize: 13, margin: '6px 0' }}>اللي جنبه «ممكن يكون» غالبًا نفس الشخص مكتوب بشكل تاني (ثلاثي ورباعي، أو اختلاف في الكتابة): دوس «دمج»، فتوكيلاته وملفاته تتنقل، ويفضل الاسم الأكمل. الاسم الجديد الحقيقي دوس عليه «تمام».</div>
+      <div class="row" style={{ gap: 8, margin: '6px 0' }}>
+        {pairs.length > 1 && <SureButton cls="btn" onClick={mergeAll}>{busy ? 'لحظة…' : `ادمج كل المقترحات (${toArDigits(pairs.length)})`}</SureButton>}
+        {plain.length > 1 && <SureButton cls="btn" onClick={keepAll}>{`كل اللي مالهمش اقتراح تمام (${toArDigits(plain.length)})`}</SureButton>}
+        <small class="mute">راجع الأسماء تحت الأول</small>
+      </div>
+      {sorted.map((e) => { const sg = sugg[e.id]; return <div key={e.id} class="act" style={{ flexWrap: 'wrap', gap: 6, background: sg ? '#fef6d8' : '' }}>
+        <span style={{ minWidth: 220 }}><b>{e.name}</b> <small class="mute">· {toArDigits(poas.filter((p) => (p.ccs || []).includes(e.id)).length)} توكيل · {toArDigits(archive.filter((f) => f.cc === e.id).length)} ملف</small>
+          {sg && <div style={{ fontSize: 13 }}>ممكن يكون: <b>{sg.name}</b> <small class="mute">{sg.review ? '(جه من الاستيراد برضه)' : '(موكل في الحسابات)'}</small></div>}</span>
         <span class="row" style={{ gap: 6 }}>
+          {sg && <button class="btn sm pri" onClick={() => merge(e, sg.id)}>دمج</button>}
+          <button class="btn sm ok" onClick={() => keep(e)}>{sg ? 'لا، ده شخص تاني' : 'تمام'}</button>
           <select value={e.type} onChange={(ev) => run(() => db.updateLists((cur) => ({ ...cur, entities: cur.entities.map((x) => (x.id === e.id ? { ...x, type: ev.target.value } : x)) })))} style={{ width: 'auto', minHeight: 34 }}><option value="person">شخص</option><option value="company">شركة</option><option value="office">المكتب</option></select>
-          <button class="btn sm ok" onClick={() => run(() => keep(e))}>تمام</button>
-          <span style={{ width: 230 }}><Combo value={to[e.id] || ''} onChange={(v) => setTo({ ...to, [e.id]: v })} options={others} placeholder="أو دمج مع…" /></span>
-          {to[e.id] && <button class="btn sm" onClick={() => merge(e)}>دمج</button>}
+          <span style={{ width: 210 }}><Combo value={to[e.id] || ''} onChange={(v) => setTo({ ...to, [e.id]: v })} options={others} placeholder="دمج مع موكل تاني…" /></span>
+          {to[e.id] && <button class="btn sm" onClick={() => merge(e, to[e.id])}>دمج</button>}
         </span>
-      </div>)}
+      </div>; })}
     </details>
   );
 }

@@ -1836,5 +1836,17 @@
 "اكتب اللي تم": "Type what was done",
 "تفاصيل زيادة (اختياري)": "More details (optional)",
 "القرارات الخضرا البرنامج بيتصرف على أساسها (ميعاد الطعن، التجديد، النقل لدايرة تانية). أي قرار تاني اكتبه بإيدك من «قرار تاني».": "The app acts on the green decisions (appeal deadline, renewal, moving to another circuit). Type any other decision yourself from \"Another decision\".",
-"✎ قرار تاني (اكتبه)": "✎ Another decision (type it)"
+"✎ قرار تاني (اكتبه)": "✎ Another decision (type it)",
+"— أسماء جت من شيت الحفظ أو دفتر التوكيلات ومالقيتلهاش موكل بنفس الاسم بالظبط. مش بتظهر في اختيار الموكل في المصروفات لحد ما تراجعها.": "— names from the archive sheet or POA book with no client of exactly the same name. They are hidden from the client choice in expenses until you review them.",
+"اللي جنبه «ممكن يكون» غالبًا نفس الشخص مكتوب بشكل تاني (ثلاثي ورباعي، أو اختلاف في الكتابة): دوس «دمج»، فتوكيلاته وملفاته تتنقل، ويفضل الاسم الأكمل. الاسم الجديد الحقيقي دوس عليه «تمام».": "A name marked \"maybe\" is most likely the same person written differently (three vs four parts, or spelling): tap \"Merge\" to move its POAs and files and keep the fuller name. For a real new name tap \"OK\".",
+"ادمج كل المقترحات ({})": "Merge all suggestions ({})",
+"كل اللي مالهمش اقتراح تمام ({})": "All without a suggestion are OK ({})",
+"راجع الأسماء تحت الأول": "Review the names below first",
+"ممكن يكون:": "Maybe:",
+"(جه من الاستيراد برضه)": "(also from the import)",
+"(موكل في الحسابات)": "(client in the accounts)",
+"لا، ده شخص تاني": "No, a different person",
+"دمج مع موكل تاني…": "Merge with another client…",
+"اتدمج {} اسم": "{} names merged",
+"اتراجع {} اسم": "{} names reviewed"
 }

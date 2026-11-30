@@ -32,3 +32,18 @@ test('missing client data', () => {
   expect(iss.some((x) => x.includes('ملغي'))).toBe(true);
   expect(clientIssues({ id: 'o', type: 'office', name: 'المكتب' })).toEqual([]);
 });
+import { sameClient, suggestSame } from '../src/core/archive.js';
+test('«maybe the same client»: three vs four parts and small spelling, never brothers', () => {
+  const E = (id, name, x = {}) => ({ id, name, type: 'person', ...x });
+  expect(sameClient(E(1, 'هاني حنا عبد الملاك شنوده'), E(2, 'هانى حنا عبد الملاك'))).toBeGreaterThan(0);
+  expect(sameClient(E(1, 'فيفان جميل داود ميساك'), E(2, 'فيفيان جميل داود مساك'))).toBeGreaterThan(0);
+  expect(sameClient(E(1, 'وليد نصحى فرج أبو اليمن'), E(2, 'وليد نصحى فرج أبو اليمين'))).toBeGreaterThan(0);
+  expect(sameClient(E(1, 'سوزان ألبرت فليكس ونيس'), E(2, 'سوزان البرت فيلكس ونيس'))).toBeGreaterThan(0);
+  expect(sameClient(E(1, 'ميمي شفيق رومان فرج'), E(2, 'مريم شفيق رومان فرج'))).toBe(0);
+  expect(sameClient(E(1, 'سوزان ميشيل سلوانس دانيال'), E(2, 'سالى ميشيل سلوانس دانيال'))).toBe(0);
+  expect(sameClient(E(1, 'أسماء كمال احمد على'), E(2, 'أسماء كمال احمد السيد'))).toBe(0);
+  expect(sameClient(E(1, 'يوستينا عادل نجيب فرج'), E(2, 'مينا عادل نجيب فرج'))).toBe(0);
+  const office = { id: 'o', name: 'مكتب الأستاذ مينا', type: 'office' };
+  expect(suggestSame(E(9, 'مكتب المستشار مينا مامون المحامى', { review: 'import' }), [office]).id).toBe('o');
+  expect(suggestSame(E(3, 'نبيل سلوانس دانيال', { review: 'import' }), [E(4, 'نبيل سلوانس دانيال جرجس', { review: 'import' }), E(5, 'سالى ميشيل سلوانس دانيال')]).id).toBe(4);
+});
