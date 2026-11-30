@@ -27,7 +27,8 @@ export function lastStatement(marks = {}, closings = {}) {
 }
 
 /**
- * Clients whose spending since their last statement (or since `yearFrom` when none was ever sent) reached the limit of their type.
+ * Clients whose spending since their last statement (or since `yearFrom` when none was ever sent) reached the limit of their type
+ * AND who still owe the office something (a client who paid up, or is in credit, has nothing to be chased for).
  * Threshold 0/empty = type off. Carried-forward balances are not spending. Biggest first.
  */
 export function overLimit(rows, lists, { company = 0, person = 0 } = {}, last = {}, { today, yearFrom }) {
@@ -46,6 +47,7 @@ export function overLimit(rows, lists, { company = 0, person = 0 } = {}, last = 
     const m = r2(spent[e.id] || 0); if (m < t) continue;
     const from = fromOf(e.id);
     const closing = statement(rows, (r) => r.cc === e.id, { from, to: today }).closing;
+    if (closing >= 0) continue;
     out.push({ cc: e.id, name: e.name, type: e.type, spent: m, limit: t, from, last: last[e.id] || '', closing });
   }
   return out.sort((a, b) => b.spent - a.spent);

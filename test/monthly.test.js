@@ -13,7 +13,7 @@ test('a client appears once what was spent on him reaches the limit of his type'
     { d: '2026-11-03', dir: 'c', cc: 'C', o: 1500 },                                                      // exactly the limit
     { d: '2025-12-31', dir: 'c', cc: 'D', o: 9000 },                                                      // before this year, never sent → not counted
     { d: '2026-01-01', dir: 'car', cc: 'B', o: 20000 },                                                   // carried balance is not spending
-    { d: '2026-11-05', dir: 'd', cc: 'A', i: 9000 },                                                      // a deposit is not spending
+    { d: '2026-11-05', dir: 'd', cc: 'A', i: 900 },                                                       // a deposit is not spending
     { d: '2026-12-02', dir: 'c', cc: 'B', o: 9999 },                                                      // future
   ];
   const r = overLimit(rows, lists, lim, {}, T);
@@ -39,6 +39,15 @@ test('a type with limit 0 is off; the office itself is never listed', () => {
 test('the closing balance shown is the client\'s balance in the same period', () => {
   const rows = [{ d: '2026-11-02', dir: 'd', cc: 'A', i: 2000 }, { d: '2026-11-03', dir: 'c', cc: 'A', o: 6000 }];
   expect(overLimit(rows, lists, lim, {}, T)[0].closing).toBe(-4000);
+});
+
+test('a client who paid up (or is in credit) is not listed even if a lot was spent on him', () => {
+  const rows = [
+    { d: '2026-11-02', dir: 'd', cc: 'A', i: 6000 }, { d: '2026-11-03', dir: 'c', cc: 'A', o: 6000 },   // spent 6000, balance exactly 0
+    { d: '2026-11-02', dir: 'd', cc: 'D', i: 9000 }, { d: '2026-11-03', dir: 'c', cc: 'D', o: 6000 },   // in credit
+    { d: '2026-11-03', dir: 'c', cc: 'B', o: 2000 },                                                      // owes 2000
+  ];
+  expect(overLimit(rows, lists, lim, {}, T).map((x) => [x.cc, x.closing])).toEqual([['B', -2000]]);
 });
 
 test('last statement: latest of the sent marks and the closed periods', () => {

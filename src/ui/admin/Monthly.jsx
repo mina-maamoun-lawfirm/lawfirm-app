@@ -56,7 +56,7 @@ export function Monthly() {
           <div class="fig"><span>مصاريف متراكمة عليهم</span><b><Money v={total} /></b></div>
           <div class="fig"><span>اتبعتلهم آخر ٣٠ يوم</span><b class="inc">{toArDigits(sent30)}</b></div>
         </div>
-        <div class="mute" style={{ fontSize: 13 }}>الحد: الشركات {+cfg.company ? <Money v={+cfg.company} /> : 'مقفول'} · الأشخاص {+cfg.person ? <Money v={+cfg.person} /> : 'مقفول'} — على اللي اتصرف على الموكل من آخر كشف اتبعتله (أو من أول السنة لو ماتبعتلوش). أول ما تبعتله، العدّ بيبدأ من صفر.</div>
+        <div class="mute" style={{ fontSize: 13 }}>الحد: الشركات {+cfg.company ? <Money v={+cfg.company} /> : 'مقفول'} · الأشخاص {+cfg.person ? <Money v={+cfg.person} /> : 'مقفول'} — على اللي اتصرف على الموكل من آخر كشف اتبعتله (أو من أول السنة لو ماتبعتلوش). أول ما تبعتله، العدّ بيبدأ من صفر. والموكل اللي دفع كل اللي اتصرف عليه (رصيده صفر أو لصالحه) مابيظهرش هنا.</div>
 
         {cur && (
           <section class="card" style={{ borderInlineStart: '4px solid var(--gold)' }}>
@@ -72,7 +72,7 @@ export function Monthly() {
           </section>
         )}
 
-        {!list.length ? <Empty>مفيش موكل عدّت مصاريفه الحد. التنبيه هيجيلك أول ما ده يحصل.</Empty> : (
+        {!list.length ? <Empty>مفيش موكل عدّت مصاريفه الحد وعليه فلوس للمكتب. التنبيه هيجيلك أول ما ده يحصل.</Empty> : (
           <div class="tbl-wrap"><table class="tbl">
             <thead><tr><th>الموكل</th><th class="n">اتصرف عليه</th><th>من إمتى</th><th class="n">رصيده</th><th></th></tr></thead>
             <tbody>{list.map((x) => (
