@@ -101,7 +101,7 @@ export async function bioVerify(reason = 'افتح البرنامج') {
     if (E && E.bioVerify) return !!(await E.bioVerify(reason)).ok;
     if (isAndroid) {
       const B = await androidBio();
-      await B.authenticate({ reason, androidTitle: 'MINA MAAMOUN LAWFIRM', androidSubtitle: reason, cancelTitle: 'استخدم الرقم السري', allowDeviceCredential: false });
+      await B.authenticate({ reason, androidTitle: 'MINA MAAMOUN LAWFIRM', androidSubtitle: reason, cancelTitle: 'اكتب الباسورد', allowDeviceCredential: false });
       return true;
     }
   } catch (e) { console.warn('bio', e); }

@@ -10,6 +10,7 @@ import { newId } from '../../data/db.js';
 import { notify, checkAndroidUpdate, openExternal, appVersion, isElectron } from '../platform.js';
 import { APP_NAME } from '../Login.jsx';
 import { UpdateBox } from '../UpdateBox.jsx';
+import { BioBox } from '../LockGate.jsx';
 import { CheckInCard, MyAttendance, useDayStatus } from './Attendance.jsx';
 import { SessionsCard, MySessions } from './MySessions.jsx';
 import { missingDecisions, addDays } from '../../core/cases.js';
@@ -338,6 +339,7 @@ function Account() {
       <Field label="الكود الجديد تاني"><input type="password" inputmode="numeric" value={n2} onInput={(e) => setN2(e.target.value)} /></Field>
       <button class="btn">غيّر</button>
     </form>
+    <BioBox />
     <UpdateBox />
     <div class="row"><button class="btn bad" onClick={() => auth.signOut()}>خروج</button></div>
   </>);

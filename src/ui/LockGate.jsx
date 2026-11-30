@@ -33,7 +33,47 @@ export function LockGate({ children }) {
 
   if (!enabled) return children;
   if (locked) return <Unlock uid={user.uid} auth={auth} lawyer={me?.role === 'lawyer'} onOpen={() => { setLocked(false); last.current = Date.now(); }} />;
-  return children;
+  return <>{children}<BioOffer uid={user.uid} /></>;
+}
+
+/** Turn fingerprint unlock on/off from the settings / «أنا» page (asks for the fingerprint once to be sure it works). */
+export function BioBox() {
+  const { user } = useApp();
+  const [avail, setAvail] = useState(null), [on, setOn] = useState(() => bioOn(user.uid)), [msg, setMsg] = useState('');
+  useEffect(() => { bioAvailable().then(setAvail); }, []);
+  if (avail === null) return null;
+  const toggle = async () => {
+    setMsg('');
+    if (on) { setBio(user.uid, false); setOn(false); return setMsg('البصمة اتقفلت، القفل هيطلب الباسورد بس'); }
+    if (await bioVerify('فعّل الفتح بالبصمة')) { setBio(user.uid, true); setOn(true); setMsg('تمام، البرنامج هيفتح بالبصمة'); }
+    else setMsg('البصمة ما اتأكدتش، جرّب تاني');
+  };
+  return (
+    <div class="card form">
+      <h3><Icon name="fingerprint-pattern" />{bioName()}</h3>
+      {avail ? <>
+        <div class="mute" style={{ fontSize: 13 }}>{on ? 'مفعّلة: لما البرنامج يقفل هيطلب البصمة الأول.' : 'مش مفعّلة على الجهاز ده.'}</div>
+        <button class={'btn fixed' + (on ? '' : ' pri')} onClick={toggle}>{on ? 'اقفل البصمة' : 'فعّل البصمة'}</button>
+      </> : <div class="mute" style={{ fontSize: 13 }}>الجهاز ده مفيهوش بصمة متسجلة. سجّل بصمتك من إعدادات التليفون (الأمان ← البصمة) وارجع هنا.</div>}
+      {msg && <div class="mute" style={{ fontSize: 13 }}>{msg}</div>}
+    </div>
+  );
+}
+
+/** Once per device after signing in: offer fingerprint unlock if the device has one and it isn't on. */
+function BioOffer({ uid }) {
+  const k = 'lf.bio.asked.' + uid;
+  const [show, setShow] = useState(false);
+  useEffect(() => { try { if (bioOn(uid) || localStorage.getItem(k)) return; } catch { return; } bioAvailable().then(setShow); }, []);
+  if (!show) return null;
+  const done = () => { try { localStorage.setItem(k, '1'); } catch { /* ignore */ } setShow(false); };
+  const yes = async () => { if (await bioVerify('فعّل الفتح بالبصمة')) setBio(uid, true); done(); };
+  return (
+    <div class="card form" style={{ position: 'fixed', insetInline: 12, bottom: 84, zIndex: 50, boxShadow: '0 6px 24px rgba(0,0,0,.25)' }}>
+      <div><Icon name="fingerprint-pattern" /> تحب البرنامج يفتح بـ{bioName()} بدل ما تكتب الباسورد كل مرة؟</div>
+      <div class="row"><button class="btn pri fixed" onClick={yes}>أيوه فعّلها</button><button class="btn fixed" onClick={done}>لا</button></div>
+    </div>
+  );
 }
 
 function Shell({ children }) {
