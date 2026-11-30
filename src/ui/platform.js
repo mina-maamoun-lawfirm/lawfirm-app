@@ -54,13 +54,16 @@ export const updater = E ? { check: () => E.checkUpdate(), onStatus: (cb) => E.o
 export function cmpVer(a, b) { const x = a.split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; }
 
 // ---- Fingerprint / face unlock (Android biometrics, Windows Hello) ----
-async function androidBio() { const m = await import('@aparajita/capacitor-biometric-auth'); return m.BiometricAuth; }
+// The plugin object is a Capacitor proxy: returning it from an async function makes `await` call its "then",
+// which the plugin doesn't have, so the await never finishes. Hand it back wrapped instead.
+async function androidBio() { const m = await import('@aparajita/capacitor-biometric-auth'); return { B: m.BiometricAuth }; }
 export let bioInfo = '';
 export async function bioAvailable() {
   try {
     if (E && E.bioAvailable) return !!(await E.bioAvailable());
     if (isAndroid) {
-      const B = await androidBio(); const r = await B.checkBiometry();
+      const { B } = await androidBio();
+      const r = await Promise.race([B.checkBiometry(), new Promise((_, no) => setTimeout(() => no(new Error('no answer from fingerprint')), 6000))]);
       bioInfo = `isAvailable=${r.isAvailable} strong=${r.strongBiometryIsAvailable} type=${r.biometryType} code=${r.code || '-'} ${r.reason || ''}`;
       return !!r.isAvailable;
     }
@@ -72,7 +75,7 @@ export async function bioVerify(reason = 'افتح البرنامج') {
   try {
     if (E && E.bioVerify) return !!(await E.bioVerify(reason)).ok;
     if (isAndroid) {
-      const B = await androidBio();
+      const { B } = await androidBio();
       await B.authenticate({ reason, androidTitle: 'MINA MAAMOUN LAWFIRM', androidSubtitle: reason, cancelTitle: 'اكتب الباسورد', allowDeviceCredential: false, androidConfirmationRequired: false });
       bioInfo = 'last: ok';
       return true;
