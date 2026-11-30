@@ -6,7 +6,7 @@ import { fmtDate, today, toArDigits } from '../format.js';
 import { loose } from '../../core/lists.js';
 import { addDays, missingDecisions, caseTitle, CASE_STATUS, caseStatus, openDeadlines } from '../../core/cases.js';
 import { DecisionModal } from '../Decision.jsx';
-import { CaseForm, emptyCase } from '../CaseForm.jsx';
+import { CaseForm, emptyCase, WorkForm, emptyWork } from '../CaseForm.jsx';
 import { legalLists, canonCourt, toRecord } from '../../core/legal.js';
 import { SessionsDone } from '../SessionsDone.jsx';
 import { ArchiveModal, fileFromCase } from '../ArchiveParts.jsx';
@@ -80,8 +80,8 @@ export function MySessions({ sessions, cases, onExp, all = [], me, extraEnts = [
     </div>
     <OfficeAgenda all={all} me={me} />
     {past.length > 0 && <div class="card"><b><Icon name="history" /> آخر القرارات</b>{past.map((s) => <SessionRow key={s.id} s={s} cIdx={cIdx} onDec={setDec} showDate />)}</div>}
-    <button class="btn pri" onClick={() => setNewCase(true)}><Icon name="file-plus" />سجّل دعوى جديدة</button>
-    {newCase && <NewCaseModal all={all} extraEnts={extraEnts} poas={poas} onClose={() => setNewCase(false)} />}
+    <div class="row" style={{ gap: 8 }}><button class="btn pri" onClick={() => setNewCase('case')}><Icon name="file-plus" />سجّل دعوى جديدة</button><button class="btn" onClick={() => setNewCase('work')}><Icon name="landmark" />سجّل عمل إداري</button></div>
+    {newCase && <NewCaseModal work={newCase === 'work'} all={all} extraEnts={extraEnts} poas={poas} onClose={() => setNewCase(false)} />}
     {arch && <ArchiveModal f0={arch} files={archive} boxes={boxStats(boxes, archive)} entities={lists.entities} settings={settings} db={db} by={user.uid} reqH={me.h} idx={idx} mode="request" onClose={() => setArch(null)} />}
     <div class="card"><b><Icon name="folder-open" /> قضاياي ({toArDigits(cases.length)})</b>
       <input value={q} onInput={(e) => setQ(e.target.value)} placeholder="دوّر برقم الدعوى أو الموكل أو الخصم" style={{ margin: '8px 0' }} />
@@ -118,24 +118,25 @@ function OfficeAgenda({ all, me }) {
 }
 
 /** A lawyer files a new case he's on; it waits for the office's approval. */
-function NewCaseModal({ all, extraEnts, onClose, poas = [] }) {
+function NewCaseModal({ all, extraEnts, onClose, poas = [], work }) {
   const { db, me, user, lists, settings } = useApp();
   const L = legalLists(settings, []);
-  const [f, setF] = useState(() => emptyCase(L, today().slice(0, 4)));
+  const [f, setF] = useState(() => (work ? emptyWork(L, today().slice(0, 4)) : emptyCase(L, today().slice(0, 4))));
   const clients = [...lists.entities.filter((e) => e.type !== 'office' && !e.off), ...extraEnts];
   const save = async () => {
-    if (!f.no.trim()) return toast('اكتب رقم الدعوى'); if (!f.cc) return toast('اختار الموكل'); if (!f.court.trim()) return toast('اكتب المحكمة'); if (!f.first) return toast('اكتب ميعاد أول جلسة');
+    if (!work && !f.no.trim()) return toast('اكتب رقم الدعوى'); if (!f.cc) return toast('اختار الموكل'); if (!f.court.trim()) return toast(work ? 'اكتب الجهة' : 'اكتب المحكمة'); if (!f.first) return toast(work ? 'اكتب ميعاد أول متابعة' : 'اكتب ميعاد أول جلسة');
     const { first, ...rest } = f;
-    const c = { ...rest, no: f.no.trim(), court: canonCourt(L.courts, f.court), circuit: (f.circuit || '').trim(), opponent: (f.opponent || '').trim(), lawyers: [me.h], pending: true, by: user.uid, ts: Date.now() };
+    const c = { ...rest, no: f.no.trim(), court: work ? (L.bodies.find((b) => loose(b) === loose(f.court)) || f.court.trim()) : canonCourt(L.courts, f.court), circuit: (f.circuit || '').trim(), opponent: (f.opponent || '').trim(), lawyers: [me.h], pending: true, by: user.uid, ts: Date.now() };
     const ok = await run(async () => {
       const id = await db.saveCase(c);
       await db.saveSession({ caseId: id, d: first, h: me.h, court: c.court, circuit: c.circuit, cc: c.cc, title: caseTitle(c), status: 'upcoming', ts: Date.now(), by: user.uid });
-    }, 'اتسجلت الدعوى، والمكتب هيراجعها');
+    }, work ? 'اتسجل العمل، والمكتب هيراجعه' : 'اتسجلت الدعوى، والمكتب هيراجعها');
     if (ok) onClose();
   };
   return (
-    <Modal title="دعوى جديدة" onClose={onClose}>
-      <CaseForm f={f} setF={setF} L={L} poas={poas} clients={clients} isNew clientHint="لو الموكل مش في القايمة، ضيفه الأول من «مصروف جديد» ← «+ موكل جديد»." />
+    <Modal title={work ? 'عمل إداري جديد' : 'دعوى جديدة'} onClose={onClose}>
+      {work ? <WorkForm f={f} setF={setF} L={L} poas={poas} clients={clients} isNew clientHint="لو الموكل مش في القايمة، ضيفه الأول من «مصروف جديد» ← «+ موكل جديد»." />
+        : <CaseForm f={f} setF={setF} L={L} poas={poas} clients={clients} isNew canAddCircuit clientHint="لو الموكل مش في القايمة، ضيفه الأول من «مصروف جديد» ← «+ موكل جديد»." />}
       <div class="acts"><button class="btn pri" onClick={save}>تسجيل</button><button class="btn" onClick={onClose}>إلغاء</button></div>
     </Modal>
   );

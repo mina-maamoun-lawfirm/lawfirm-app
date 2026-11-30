@@ -5,7 +5,7 @@ import { useAdmin } from './AdminApp.jsx';
 import { Modal, Icon, run, toast, SureButton } from '../kit.jsx';
 import { toArDigits, fmtDate, today } from '../format.js';
 import { loose } from '../../core/lists.js';
-import { legalLists, pendingCourts, currentCircuit, findCourt, SPECIAL } from '../../core/legal.js';
+import { legalLists, pendingCourts, pendingBodies, pendingCircuits, currentCircuit, findCourt, withCourt, SPECIAL } from '../../core/legal.js';
 import { caseStatus, caseTitle } from '../../core/cases.js';
 
 const nid = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
@@ -29,15 +29,15 @@ function Words({ items, onChange, fixed = [] }) {
 export function LegalLists() {
   const { settings, db, cases = [], sessions = [], idx, can } = useAdmin();
   const L0 = useMemo(() => legalLists(settings, cases), [settings, cases]);
-  const [L, setL] = useState(() => JSON.parse(JSON.stringify({ courts: L0.courts, roles: L0.roles, kinds: L0.kinds, degrees: L0.degrees, decisions: L0.decisions })));
+  const [L, setL] = useState(() => JSON.parse(JSON.stringify({ courts: L0.courts, roles: L0.roles, kinds: L0.kinds, degrees: L0.degrees, decisions: L0.decisions, bodies: L0.bodies, workTypes: L0.workTypes })));
   const [open, setOpen] = useState(null), [show, setShow] = useState(null), [q, setQ] = useState('');
   const [nc, setNc] = useState('');
-  const dirty = JSON.stringify(L) !== JSON.stringify({ courts: L0.courts, roles: L0.roles, kinds: L0.kinds, degrees: L0.degrees, decisions: L0.decisions }) || !L0.saved;
+  const dirty = JSON.stringify(L) !== JSON.stringify({ courts: L0.courts, roles: L0.roles, kinds: L0.kinds, degrees: L0.degrees, decisions: L0.decisions, bodies: L0.bodies, workTypes: L0.workTypes }) || !L0.saved;
   const save = () => {
     const courts = L.courts.filter((c) => c.name.trim()).map((c) => ({ ...c, name: c.name.trim(), circuits: c.circuits.filter((d) => d.name.trim()).map((d) => ({ ...d, name: d.name.trim(), desc: (d.desc || '').trim() })) }));
     const names = courts.map((c) => loose(c.name)); if (new Set(names).size !== names.length) return toast('فيه محكمة مكتوبة مرتين');
     for (const c of courts) { const n = c.circuits.map((d) => loose(d.name)); if (new Set(n).size !== n.length) return toast(`فيه دايرة مكررة في ${c.name}`); }
-    return run(() => db.saveSettings({ legal: { ...L, courts, roles: L.roles.filter((r) => r.name.trim()) } }), 'اتحفظت القوايم القانونية');
+    return run(() => db.saveSettings({ legal: { ...L, courts, roles: L.roles.filter((r) => r.name.trim()), workTypes: L.workTypes.filter((t) => t.name.trim()).map((t) => ({ name: t.name.trim(), steps: (t.steps || []).map((x) => x.trim()).filter(Boolean) })) } }), 'اتحفظت القوايم القانونية');
   };
 
   // how many active cases sit in each court / circuit now
@@ -47,6 +47,7 @@ export function LegalLists() {
   const inCircuit = (ct, d) => inCourt(ct).filter((x) => loose(x.cir) === loose(d.name));
 
   const pend = pendingCourts(L0, cases);
+  const pendB = pendingBodies(L0, cases), pendC = pendingCircuits(L0, cases);
   const setCourt = (id, f) => setL((x) => ({ ...x, courts: x.courts.map((c) => (c.id === id ? f(c) : c)) }));
   const k = loose(q);
   const courts = L.courts.filter((c) => !k || loose(c.name).includes(k) || c.circuits.some((d) => loose(d.name + d.desc).includes(k)));
@@ -57,6 +58,11 @@ export function LegalLists() {
       {pend.map((p) => <PendingCourt key={p.name} p={p} courts={L0.courts} />)}
     </section>}
 
+    {(pendB.length > 0 || pendC.length > 0) && <section class="card" style={{ border: '2px solid #ef9f27' }}>
+      <h3><Icon name="inbox" />دوائر وجهات ضافها المحامين ومستنية اعتمادك</h3>
+      {pendC.map((p) => <PendingCircuit key={p.court + p.name} p={p} />)}
+      {pendB.map((p) => <PendingBody key={p.name} p={p} bodies={L0.bodies} />)}
+    </section>}
     <section class="card form">
       <h3><Icon name="landmark" />المحاكم والدوائر</h3>
       <div class="row" style={{ gap: 8 }}>
@@ -100,6 +106,19 @@ export function LegalLists() {
       <div><button class="btn sm" onClick={() => setL((x) => ({ ...x, roles: [...x.roles, { name: '', opp: '' }] }))}>+ صفة</button></div>
     </section>
 
+    <section class="card form"><h3><Icon name="building-2" />الجهات الإدارية</h3>
+      <div class="mute" style={{ fontSize: 13 }}>الجهات اللي بيتعمل عندها شغل إداري (الشهر العقاري، السجل التجاري، الضرائب…).</div>
+      <Words items={L.bodies} onChange={(v) => setL((x) => ({ ...x, bodies: v }))} />
+    </section>
+    <section class="card form"><h3><Icon name="list-checks" />أنواع الأعمال الإدارية وخطواتها</h3>
+      <div class="mute" style={{ fontSize: 13 }}>كل نوع ليه خطوات ثابتة بالترتيب (كل خطوة في سطر). المحامي بيعلّم على الخطوة لما تخلص، فتعرف كل عمل واقف فين.</div>
+      {L.workTypes.map((t, i) => <div key={i} class="row" style={{ gap: 8, alignItems: 'flex-start', flexWrap: 'nowrap' }}>
+        <input value={t.name} onInput={(e) => setL((x) => ({ ...x, workTypes: x.workTypes.map((y, j) => (j === i ? { ...y, name: e.target.value } : y)) }))} placeholder="نوع العمل" style={{ maxWidth: 280 }} />
+        <textarea rows={Math.max(2, (t.steps || []).length)} value={(t.steps || []).join('\n')} onInput={(e) => setL((x) => ({ ...x, workTypes: x.workTypes.map((y, j) => (j === i ? { ...y, steps: e.target.value.split('\n') } : y)) }))} placeholder="الخطوات، كل خطوة في سطر" />
+        <button class="btn sm bad fixed" onClick={() => setL((x) => ({ ...x, workTypes: x.workTypes.filter((_, j) => j !== i) }))}>×</button>
+      </div>)}
+      <div><button class="btn sm" onClick={() => setL((x) => ({ ...x, workTypes: [...x.workTypes, { name: '', steps: [] }] }))}>+ نوع عمل</button></div>
+    </section>
     <section class="card form"><h3><Icon name="folder" />أنواع القضايا</h3><Words items={L.kinds} onChange={(v) => setL((x) => ({ ...x, kinds: v }))} /></section>
     <section class="card form"><h3><Icon name="layers" />درجات التقاضي</h3><Words items={L.degrees} onChange={(v) => setL((x) => ({ ...x, degrees: v }))} /></section>
     <section class="card form"><h3><Icon name="gavel" />قرارات الجلسات</h3>
@@ -123,7 +142,7 @@ function PendingCourt({ p, courts }) {
   const [to, setTo] = useState('');
   const approve = () => run(async () => {
     const L = legalLists(settings);
-    await db.saveSettings({ legal: { courts: [...L.courts, { id: nid('c'), name: p.name, circuits: [] }], roles: L.roles, kinds: L.kinds, degrees: L.degrees, decisions: L.decisions } });
+    await db.saveSettings({ legal: { ...(settings.legal || {}), courts: [...L.courts, { id: nid('c'), name: p.name, circuits: [] }], roles: L.roles, kinds: L.kinds, degrees: L.degrees, decisions: L.decisions } });
   }, 'اتضافت للمحاكم');
   const replace = () => { if (!to) return toast('اختار المحكمة الصح'); return run(async () => { for (const c of p.cases) await db.saveCase({ ...c, court: to }); }, 'اتصلّحت في القضايا'); };
   return (
@@ -132,6 +151,41 @@ function PendingCourt({ p, courts }) {
       <span class="row" style={{ gap: 6 }}>
         <button class="btn sm ok" onClick={approve}>اعتمدها</button>
         <select value={to} onChange={(e) => setTo(e.target.value)} style={{ width: 'auto', minHeight: 34 }}><option value="">أو استبدلها بـ…</option>{courts.map((c) => <option value={c.name}>{c.name}</option>)}</select>
+        {to && <button class="btn sm" onClick={replace}>استبدل</button>}
+      </span>
+    </div>
+  );
+}
+
+function PendingCircuit({ p }) {
+  const { db, settings } = useAdmin();
+  const [to, setTo] = useState('');
+  const L = legalLists(settings);
+  const ct = findCourt(L.courts, p.court);
+  const approve = () => run(() => db.saveSettings({ legal: { ...(settings.legal || {}), courts: withCourt(L.courts, p.court, p.name) } }), 'اتضافت للدوائر');
+  const replace = () => { if (!to) return toast('اختار الدايرة الصح'); return run(async () => { for (const c of p.cases) await db.saveCase({ ...c, circuit: to }); }, 'اتصلّحت في القضايا'); };
+  return (
+    <div class="act" style={{ flexWrap: 'wrap' }}>
+      <span>دائرة <b>{p.name}</b> — {p.court} <small class="mute">· {toArDigits(p.cases.length)} قضية</small></span>
+      <span class="row" style={{ gap: 6 }}>
+        <button class="btn sm ok" onClick={approve}>اعتمدها</button>
+        <select value={to} onChange={(e) => setTo(e.target.value)} style={{ width: 'auto', minHeight: 34 }}><option value="">أو استبدلها بـ…</option>{(ct?.circuits || []).map((d) => <option value={d.name}>{d.name}{d.desc ? ` (${d.desc})` : ''}</option>)}</select>
+        {to && <button class="btn sm" onClick={replace}>استبدل</button>}
+      </span>
+    </div>
+  );
+}
+function PendingBody({ p, bodies }) {
+  const { db, settings } = useAdmin();
+  const [to, setTo] = useState('');
+  const approve = () => run(() => db.saveSettings({ legal: { ...(settings.legal || {}), bodies: [...legalLists(settings).bodies, p.name] } }), 'اتضافت للجهات');
+  const replace = () => { if (!to) return toast('اختار الجهة الصح'); return run(async () => { for (const c of p.cases) await db.saveCase({ ...c, court: to }); }, 'اتصلّحت في الأعمال'); };
+  return (
+    <div class="act" style={{ flexWrap: 'wrap' }}>
+      <span>جهة <b>{p.name}</b> <small class="mute">· {toArDigits(p.cases.length)} عمل</small></span>
+      <span class="row" style={{ gap: 6 }}>
+        <button class="btn sm ok" onClick={approve}>اعتمدها</button>
+        <select value={to} onChange={(e) => setTo(e.target.value)} style={{ width: 'auto', minHeight: 34 }}><option value="">أو استبدلها بـ…</option>{bodies.map((b) => <option value={b}>{b}</option>)}</select>
         {to && <button class="btn sm" onClick={replace}>استبدل</button>}
       </span>
     </div>

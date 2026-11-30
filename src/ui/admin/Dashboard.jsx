@@ -1,5 +1,7 @@
 import { h } from 'preact';
 import { openDeadlines, missingDecisions } from '../../core/cases.js';
+import { useClientIssues } from './Clients.jsx';
+import { toRecord } from '../../core/legal.js';
 import { useMemo } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
 import { Money, Icon, Empty } from '../kit.jsx';
@@ -12,6 +14,7 @@ export function Dashboard() {
   const A = useAdmin();
   const { calc, rows, lists, idx, requests, loaded, setPage, can, settings } = A;
   const ym = thisMonth();
+  const issues = useClientIssues();
   const m = useMemo(() => {
     let spent = 0; const byCc = {};
     for (const r of rows) if (r.d.startsWith(ym) && +r.o) { spent += +r.o; if (r.cc) byCc[r.cc] = (byCc[r.cc] || 0) + +r.o; }
@@ -29,6 +32,7 @@ export function Dashboard() {
   const negSum = negClients.reduce((a, e) => a + calc.b.ccs[e.id], 0);
   const lowH = calc.holders.filter((x) => x.low), staleH = calc.holders.filter((x) => x.stale);
   const al = settings.alerts || {};
+  const issuesN = issues.urgent;
 
   return (
     <>
@@ -50,11 +54,12 @@ export function Dashboard() {
               {staleH.map((x) => <div class="alert amber" key={'s' + x.h}><Icon name="clock" /><span><b>{idx.hol[x.h]?.name}</b> معاه عهدة <Money v={x.bal} /> ومسوّاش من {toArDigits(x.days)} يوم</span></div>)}
               {calc.feeAlerts.map((f, i) => <div class={'alert ' + (f.overdue ? 'red' : 'amber')} key={'f' + i} style={{ cursor: 'pointer' }} onClick={() => setPage('fees')}><Icon name="hand-coins" /><span>{f.fee.type === 'sub' ? 'اشتراك' : 'قسط أتعاب'} <b>{idx.ent[f.fee.cc]?.name}</b> ({f.fee.case}) {money(f.inst.amt)} — {f.overdue ? `متأخر ${toArDigits(-f.left)} يوم` : f.left === 0 ? 'النهارده' : `بعد ${toArDigits(f.left)} يوم`}</span></div>)}
               {negClients.length > 0 && <div class="alert" style={{ cursor: 'pointer' }} onClick={() => setPage('clients')}><Icon name="users" /><span>{toArDigits(negClients.length)} موكل رصيدهم بالسالب (عليهم للمكتب) بإجمالي <Money v={-negSum} /></span></div>}
-              {(() => { const sessions = A.sessions || []; const t = today(); const miss = missingDecisions(sessions, t).length, dl = openDeadlines(sessions, t).filter((x) => x.left <= 7), tod = sessions.filter((x) => x.d === t).length; return (<>
+              {(() => { const sessions = A.sessions || []; const t = today(); const miss = toRecord(sessions, t).filter((x) => x.d < t).length, dl = openDeadlines(sessions, t).filter((x) => x.left <= 7), tod = sessions.filter((x) => x.d === t).length; return (<>
                 {dl.map((x) => <div key={'dl' + x.session.id} class={'alert ' + (x.left <= 3 ? 'red' : 'amber')} style={{ cursor: 'pointer' }} onClick={() => setPage('cases')}><Icon name="gavel" /><span>آخر ميعاد <b>{x.name}</b> في {x.session.title}: {fmtDate(x.due)} ({x.left < 0 ? 'فات' : x.left === 0 ? 'النهارده' : `فاضل ${toArDigits(x.left)} يوم`})</span></div>)}
-                {miss > 0 && <div class="alert red" style={{ cursor: 'pointer' }} onClick={() => setPage('cases')}><Icon name="scale" /><span>{toArDigits(miss)} جلسة عدّت ومفيش قرار متسجل</span></div>}
+                {miss > 0 && <div class="alert red" style={{ cursor: 'pointer' }} onClick={() => setPage('cases')}><Icon name="scale" /><span>{toArDigits(miss)} جلسة عدّت ومفيش قرار متسجل — سجّلها من «ما تم بالجلسات»</span></div>}
                 {tod > 0 && <div class="alert" style={{ cursor: 'pointer' }} onClick={() => setPage('cases')}><Icon name="scale" /><span>عندكم النهارده {toArDigits(tod)} جلسة</span></div>}
               </>); })()}
+              {issuesN > 0 && <div class="alert amber" style={{ cursor: 'pointer' }} onClick={() => { try { sessionStorage.setItem('lf.clientMiss', 'active'); } catch { /* ignore */ } setPage('clients'); }}><Icon name="triangle-alert" /><span>{toArDigits(issuesN)} موكل عندهم قضايا شغالة وبياناتهم ناقصة (تليفون أو توكيل)</span></div>}
               {calc.monthly > 0 && <div class="alert amber" style={{ cursor: 'pointer' }} onClick={() => setPage('monthly')}><Icon name="calendar-check" /><span>كشوف شهر {ymLabel(calc.lastYm)} جاهزة: <b>{toArDigits(calc.monthly)}</b> موكل لسه ماتبعتلهمش</span></div>}
               {(calc.billAlerts || []).map((a) => <div class={'alert ' + (a.overdue ? 'red' : 'amber')} key={'b' + a.bill.id + a.ym} style={{ cursor: 'pointer' }} onClick={() => setPage('bills')}><Icon name="calendar-sync" /><span><b>{a.bill.name}</b> ({toArDigits(a.label)}){a.bill.amt ? <> {money(a.bill.amt)}</> : ''} — {a.overdue ? `متأخر ${toArDigits(-a.left)} يوم` : a.left === 0 ? 'النهارده' : `بعد ${toArDigits(a.left)} يوم`}</span></div>)}
               {calc.check.ok && !lowH.length && !staleH.length && !calc.feeAlerts.length && !(calc.billAlerts || []).length && !calc.monthly && !negClients.length && <div class="alert green"><Icon name="circle-check" />كله تمام، مفيش تنبيهات</div>}

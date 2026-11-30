@@ -109,3 +109,20 @@ export function readPoaSheet(XLSX, wb) {
   }
   return { poas };
 }
+
+// ---------------------------------------------------------------- missing client data
+/** What's missing for a client. active: the client's cases/works that are still running. */
+export function clientIssues(e, { phone = '', poas = [], active = [] } = {}) {
+  if (!e || e.type === 'office') return [];
+  const out = [];
+  if (e.type !== 'company' && String(e.name || '').trim().split(/\s+/).length < 4) out.push('الاسم أقل من رباعي');
+  if (!String(phone).trim()) out.push('مفيش تليفون');
+  const mine = poas.filter((p) => !p.pending && (p.ccs || []).includes(e.id));
+  if (active.length && !mine.some((p) => p.status === 'ساري')) out.push('عنده قضايا شغالة ومفيش توكيل ساري');
+  for (const c of active) {
+    const p = mine.find((x) => x.id === c.poaId || (c.poa && String(x.seq) === String(c.poa)));
+    if (!c.poa && !c.poaId) out.push(`«${c.title}» من غير توكيل`);
+    else if (p && p.status !== 'ساري') out.push(`«${c.title}» على توكيل ${p.status} (${p.seq})`);
+  }
+  return out;
+}

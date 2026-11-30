@@ -2,7 +2,7 @@
 // case kinds, degrees and session decisions. Kept in settings.legal; until the office saves them once,
 // they start from the defaults plus every court/circuit already written on cases.
 import { loose } from './lists.js';
-import { CASE_KINDS, DEGREES, DECISIONS } from './cases.js';
+import { CASE_KINDS, DEGREES, DECISIONS, WORK_DONE } from './cases.js';
 
 export const TRANSFER = 'إحالة لدائرة أخرى';
 /** Decisions the app acts on (next date / judgment / deadline); always offered even if removed from the list. */
@@ -20,6 +20,7 @@ const uid = (p) => p + Math.random().toString(36).slice(2, 8);
 export function courtsFromCases(cases = []) {
   const out = [];
   for (const c of cases) {
+    if (c.work) continue;
     const name = tidy(c.court); if (!name) continue;
     let ct = out.find((x) => loose(x.name) === loose(name));
     if (!ct) { ct = { id: uid('c'), name, circuits: [] }; out.push(ct); }
@@ -42,7 +43,53 @@ export function legalLists(settings, cases = []) {
     degrees: L.degrees?.length ? L.degrees : [...DEGREES, 'تنفيذ'],
     decisions,
     allDecisions: [...decisions.filter((d) => !SPECIAL.includes(d)), ...SPECIAL],
+    bodies: L.bodies || [],
+    workTypes: L.workTypes?.length ? L.workTypes : DEFAULT_WORK_TYPES,
   };
+}
+
+// ---------------------------------------------------------------- administrative works (الأعمال الإدارية)
+export const FOLLOW = 'متابعة';
+export const DEFAULT_WORK_TYPES = [
+  { name: 'تسجيل شقة بالشهر العقاري', steps: ['تقديم الطلب', 'الرفع المساحي', 'المراجعة', 'التوقيع', 'الشهر'] },
+  { name: 'توثيق / صحة توقيع بالشهر العقاري', steps: ['تجهيز المستندات', 'التقديم', 'التوقيع', 'الاستلام'] },
+  { name: 'تأسيس شركة', steps: ['حجز الاسم', 'العقد', 'السجل التجاري', 'البطاقة الضريبية'] },
+  { name: 'تعديل سجل تجاري', steps: ['تجهيز المستندات', 'التقديم', 'الاستلام'] },
+  { name: 'أخرى', steps: [] },
+];
+export const workTypeOf = (L, name) => L.workTypes.find((t) => t.name === name) || { name, steps: [] };
+/** Steps done: ticked by the office on the work, or recorded as a follow-up result. */
+export function workProgress(c, sessions, L) {
+  const steps = workTypeOf(L, c.workType).steps || [];
+  const done = new Set([...(c.stepsDone || []), ...sessions.filter((s) => s.caseId === c.id && s.status === 'done').map((s) => s.decision)]);
+  return { steps, done: steps.filter((x) => done.has(x)), next: steps.find((x) => !done.has(x)) || '', finished: done.has(WORK_DONE) };
+}
+/** Choices when recording a follow-up: the steps not done yet, then a plain follow-up, then «work finished». */
+export const workChoices = (c, sessions, L) => { const p = workProgress(c, sessions, L); return [...p.steps.filter((x) => !p.done.includes(x)), FOLLOW, WORK_DONE]; };
+
+/** Bodies written on works that aren't in the list yet. */
+export function pendingBodies(L, cases = []) {
+  const out = [];
+  for (const c of cases) {
+    if (!c.work) continue;
+    const name = tidy(c.court); if (!name || L.bodies.some((b) => loose(b) === loose(name))) continue;
+    let p = out.find((x) => loose(x.name) === loose(name)); if (!p) { p = { name, cases: [] }; out.push(p); }
+    p.cases.push(c);
+  }
+  return out;
+}
+/** Circuits written on cases of listed courts that aren't in that court's list yet. */
+export function pendingCircuits(L, cases = []) {
+  if (!L.saved) return [];
+  const out = [];
+  for (const c of cases) {
+    if (c.work) continue;
+    const ct = findCourt(L.courts, c.court); const cir = tidy(c.circuit);
+    if (!ct || !cir || findCircuit(ct, cir)) continue;
+    let p = out.find((x) => x.court === ct.name && loose(x.name) === loose(cir)); if (!p) { p = { court: ct.name, name: cir, cases: [] }; out.push(p); }
+    p.cases.push(c);
+  }
+  return out;
 }
 
 export const findCourt = (courts, name) => courts.find((x) => loose(x.name) === loose(name));
@@ -65,6 +112,7 @@ export function pendingCourts(L, cases = []) {
   if (!L.saved) return [];
   const out = [];
   for (const c of cases) {
+    if (c.work) continue;
     const name = tidy(c.court); if (!name || findCourt(L.courts, name)) continue;
     let p = out.find((x) => loose(x.name) === loose(name));
     if (!p) { p = { name, cases: [] }; out.push(p); }

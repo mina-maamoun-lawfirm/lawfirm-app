@@ -3,7 +3,8 @@ import { useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
 import { Money, Modal, Field, Icon, Empty, run, toast, Combo } from '../kit.jsx';
 import { ArchiveTable, ArchiveModal, PoaTable, PoaModal, archSettings } from '../ArchiveParts.jsx';
-import { boxStats } from '../../core/archive.js';
+import { boxStats, clientIssues } from '../../core/archive.js';
+import { caseStatus, caseTitle } from '../../core/cases.js';
 import { money2, toArDigits, today } from '../format.js';
 import { loose, ENT_TYPES } from '../../core/lists.js';
 import { StatementModal } from './Holders.jsx';
@@ -43,21 +44,39 @@ export function openWhatsApp(phone, text) {
   openExternal(isAndroid ? `https://api.whatsapp.com/send?${p ? `phone=${p}&` : ''}text=${t}` : `whatsapp://send?${p ? `phone=${p}&` : ''}text=${t}`);
 }
 
+/** Missing data per client; «urgent» = clients with running cases/works. */
+export function useClientIssues() {
+  const { lists, phones = {}, poas = [], cases = [], sessions = [] } = useAdmin();
+  return useMemo(() => {
+    const ss = {}; for (const x of sessions) (ss[x.caseId] ||= []).push(x);
+    const active = {};
+    for (const c of cases) if (!c.pending && caseStatus(c, ss[c.id] || []) !== 'closed') (active[c.cc] ||= []).push({ title: caseTitle(c), poa: c.poa, poaId: c.poaId });
+    const byId = {}; let urgent = 0;
+    for (const e of lists.entities) {
+      if (e.off) continue;
+      const iss = clientIssues(e, { phone: phones[e.id], poas, active: active[e.id] || [] });
+      if (iss.length) { byId[e.id] = iss; if (active[e.id]) urgent++; }
+    }
+    return { byId, active, urgent };
+  }, [lists, phones, poas, cases, sessions]);
+}
+
 export function Clients() {
   const A = useAdmin();
   const { lists, calc, phones, can, db } = A;
   const [q, setQ] = useState('');
   const [type, setType] = useState('');
-  const [neg, setNeg] = useState(false);
+  const [neg, setNeg] = useState(false), [miss, setMiss] = useLocalMiss();
   const [open, setOpen] = useState(null);
+  const issues = useClientIssues();
   const [add, setAdd] = useState(false);
   const list = useMemo(() => {
     if (!calc) return [];
     const k = loose(q);
-    return lists.entities.filter((e) => (!type || e.type === type) && (!k || loose(e.name).includes(k) || (phones[e.id] || '').includes(q)) && (!neg || (calc.b.ccs[e.id] || 0) < 0) && (!e.off || calc.b.ccs[e.id]))
+    return lists.entities.filter((e) => (!type || e.type === type) && (!k || loose(e.name).includes(k) || (phones[e.id] || '').includes(q)) && (!neg || (calc.b.ccs[e.id] || 0) < 0) && (!miss || (issues.byId[e.id] && (miss === 'all' || issues.active[e.id]))) && (!e.off || calc.b.ccs[e.id]))
       .map((e) => ({ e, bal: calc.b.ccs[e.id] || 0, out: calc.b.ccOut[e.id] || 0, inn: calc.b.ccIn[e.id] || 0 }))
       .sort((a, b) => a.bal - b.bal);
-  }, [lists, calc, q, type, neg, phones]);
+  }, [lists, calc, q, type, neg, phones, miss, issues]);
   if (!calc) return <><Top title="الموكلين" /><div class="page"><Empty>جاري التحميل…</Empty></div></>;
   const exportBalances = () => saveWorkbook([['أرصدة الموكلين', sheetFromAoA([['م', 'الموكل / الشركة', 'النوع', 'التليفون', 'إجمالي المصروفات', 'إجمالي السداد', 'الرصيد'], ...list.map((x, i) => [i + 1, x.e.name, ENT_TYPES[x.e.type], phones[x.e.id] || '', x.out, x.inn, x.bal])], [5, 40, 8, 14, 16, 16, 14])]], `أرصدة الموكلين ${today()}.xlsx`);
   return (
@@ -73,13 +92,14 @@ export function Clients() {
           <input placeholder="دوّر بالاسم أو التليفون" value={q} onInput={(e) => setQ(e.target.value)} style={{ flex: '2 1 240px' }} />
           <div class="seg fixed"><button aria-pressed={!type} onClick={() => setType('')}>الكل</button><button aria-pressed={type === 'person'} onClick={() => setType('person')}>أشخاص</button><button aria-pressed={type === 'company'} onClick={() => setType('company')}>شركات</button></div>
           <label class="fixed row" style={{ gap: 6 }}><input type="checkbox" checked={neg} onChange={(e) => setNeg(e.target.checked)} style={{ width: 20, minHeight: 20 }} />عليهم فلوس بس</label>
+          <select class="fixed" value={miss} onChange={(e) => setMiss(e.target.value)} style={{ width: 'auto' }}><option value="">كل الموكلين</option><option value="active">بياناتهم ناقصة وعندهم قضايا شغالة ({toArDigits(issues.urgent)})</option><option value="all">كل اللي بياناتهم ناقصة</option></select>
         </div>
         <div class="tbl-wrap">
           <table class="tbl">
             <thead><tr><th>الموكل / الشركة</th><th>التليفون</th><th class="n">المصروفات</th><th class="n">المسدد</th><th class="n">الرصيد</th></tr></thead>
             <tbody>{list.map(({ e, bal, out, inn }) => (
               <tr key={e.id} class="click" onClick={() => setOpen(e.id)}>
-                <td><span class="cell-main"><span class="tag">{ENT_TYPES[e.type]}</span>{e.name}</span></td>
+                <td><span class="cell-main"><span class="tag">{ENT_TYPES[e.type]}</span>{e.name}{issues.byId[e.id] && <span title={issues.byId[e.id].join(' · ')} style={{ color: '#d97706', marginInlineStart: 6 }}><Icon name="triangle-alert" size={15} /></span>}</span>{miss && issues.byId[e.id] && <small class="mute" style={{ display: 'block' }}>{issues.byId[e.id].join(' · ')}</small>}</td>
                 <td class="num">{phones[e.id] || <span class="mute">—</span>}</td>
                 <td class="n"><Money v={out} /></td><td class="n"><Money v={inn} /></td>
                 <td class="n"><b><Money v={bal} sign /></b></td>
@@ -104,8 +124,10 @@ function ClientStatement({ id, onClose }) {
   const myPoas = poas.filter((p) => (p.ccs || []).includes(id));
   const myFiles = archive.filter((f) => f.cc === id);
   const stats = boxStats(boxes, archive);
+  const iss = useClientIssues().byId[id] || [];
   return (
     <Modal title={idx.ent[id]?.name} onClose={onClose} wide>
+      {iss.length > 0 && <div class="alert amber" style={{ marginBottom: 8 }}><Icon name="triangle-alert" /><span><b>بيانات ناقصة:</b> {iss.join(' · ')}</span></div>}
       <div class="row" style={{ gap: 8, marginBottom: 10, justifyContent: 'space-between' }}>
         <div class="seg">{[['stmt', 'كشف الحساب'], ['poa', `التوكيلات (${toArDigits(myPoas.length)})`], ['arch', `ملفات الحفظ (${toArDigits(myFiles.length)})`]].map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
         {(can('settings') || can('reports')) && <span class="row" style={{ gap: 6 }}><input value={phone} onInput={(e) => setPhone(e.target.value)} placeholder="تليفون الموكل (للواتساب)" style={{ width: 200 }} inputmode="tel" /><button class="btn sm" onClick={savePhone}>حفظ التليفون</button></span>}
@@ -197,4 +219,9 @@ function AddClient({ onClose }) {
       <div class="acts"><button class="btn pri" onClick={save}>إضافة</button><button class="btn" onClick={onClose}>إلغاء</button></div>
     </Modal>
   );
+}
+
+function useLocalMiss() {
+  const [v, setV] = useState(() => { try { return sessionStorage.getItem('lf.clientMiss') || ''; } catch { return ''; } });
+  return [v, (x) => { try { sessionStorage.setItem('lf.clientMiss', x); } catch { /* ignore */ } setV(x); }];
 }

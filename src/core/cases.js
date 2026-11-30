@@ -42,6 +42,7 @@ export function caseStatus(caseDoc, sessions) {
   const up = sessions.filter((s) => s.status !== 'done').sort((a, b) => (a.d < b.d ? -1 : 1));
   const last = done[0];
   if (!last) return 'open';
+  if (last.decision === WORK_DONE && !up.length) return 'closed';
   if (last.decision === 'حكم') return 'judged';
   if (last.decision === 'حجز للحكم' || last.decision === 'مد أجل الحكم') return up.length ? 'reserved' : 'reserved';
   if (last.decision === 'شطب' && !up.length) return 'struck';
@@ -63,4 +64,5 @@ export function openDeadlines(sessions, today) {
 /** Sessions whose date passed with no decision recorded. */
 export const missingDecisions = (sessions, today) => sessions.filter((s) => s.status !== 'done' && s.d < today).sort((a, b) => (a.d < b.d ? -1 : 1));
 
-export const caseTitle = (c) => (c ? `${c.no || '؟'}${c.year ? ' لسنة ' + c.year : ''}${c.kind ? ' ' + c.kind : ''}` : '');
+export const WORK_DONE = 'انتهى العمل';
+export const caseTitle = (c) => (!c ? '' : c.work ? `${c.workType || 'عمل إداري'}${c.subject ? ' — ' + c.subject : ''}` : `${c.no || '؟'}${c.year ? ' لسنة ' + c.year : ''}${c.kind ? ' ' + c.kind : ''}`);

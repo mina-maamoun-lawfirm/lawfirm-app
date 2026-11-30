@@ -16,7 +16,7 @@ export const entName = (idx, f) => idx.ent[f.cc]?.name || f.client || '';
 /** Prefill an archive file from a case and its last decision. */
 export function fileFromCase(c, sessions = []) {
   const done = sessions.filter((s) => s.caseId === c.id && s.status === 'done').sort((a, b) => (a.d < b.d ? 1 : -1))[0];
-  return { caseId: c.id, cc: c.cc, opponent: c.opponent || '', caseNo: c.no || '', year: c.year || '', court: c.court || '', circuit: c.circuit || '', subject: c.subject || '', type: 'قضية',
+  return { caseId: c.id, cc: c.cc, opponent: c.opponent || '', caseNo: c.no || '', year: c.year || '', court: c.court || '', circuit: c.circuit || '', subject: c.work ? [c.workType, c.subject].filter(Boolean).join(' — ') : c.subject || '', type: c.work ? 'عمل إداري' : 'قضية',
     last: done ? (done.decision === 'حكم' ? (done.note || 'حكم') : done.decision) : '', poa: c.poa || '' };
 }
 

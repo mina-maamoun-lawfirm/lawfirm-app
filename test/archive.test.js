@@ -21,3 +21,14 @@ test('POA wording and client matching', () => {
   expect(ids['محمود نبية السعيد محمد']).toBe('x');
   expect(entities.find((e) => e.id === ids['شركة جديدة'])).toMatchObject({ type: 'company', review: 'import' });
 });
+import { clientIssues } from '../src/core/archive.js';
+test('missing client data', () => {
+  const e = { id: 'a', name: 'أحمد علي', type: 'person' };
+  const poas = [{ id: 'p', seq: 7, ccs: ['a'], status: 'ملغي' }];
+  const iss = clientIssues(e, { poas, active: [{ title: '12 لسنة 2026', poa: '7' }] });
+  expect(iss).toContain('الاسم أقل من رباعي');
+  expect(iss).toContain('مفيش تليفون');
+  expect(iss).toContain('عنده قضايا شغالة ومفيش توكيل ساري');
+  expect(iss.some((x) => x.includes('ملغي'))).toBe(true);
+  expect(clientIssues({ id: 'o', type: 'office', name: 'المكتب' })).toEqual([]);
+});

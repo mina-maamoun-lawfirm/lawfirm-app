@@ -30,8 +30,8 @@ export function CaseForm({ f, setF, L, clients, lawyers, isNew, canAddCircuit, c
           <input value={f.court} list="courts-list" onInput={(e) => set('court')(e.target.value)} onBlur={(e) => { const c = canonCourt(L.courts, e.target.value); if (c !== f.court) set('court')(c); }} placeholder="اختار من القايمة" />
           <datalist id="courts-list">{L.courts.map((c) => <option value={c.name} />)}</datalist>
         </Field>
-        <Field label="الدائرة" hint={!court ? 'اختار المحكمة الأول' : circuits.length || canAddCircuit ? '' : 'لو الدايرة مش في القايمة سيبها فاضية، والمكتب هيكمّلها'}>
-          {newCir ? <input value={f.circuit} onInput={(e) => set('circuit')(e.target.value)} placeholder="رقم الدايرة الجديدة" autofocus />
+        <Field label="الدائرة" hint={!court && !f.court ? 'اختار المحكمة الأول' : !court ? '' : circuits.length || canAddCircuit ? '' : 'لو الدايرة مش في القايمة سيبها فاضية، والمكتب هيكمّلها'}>
+          {newCir || (!court && f.court && canAddCircuit) ? <input value={f.circuit} onInput={(e) => set('circuit')(e.target.value)} placeholder="رقم الدايرة" />
             : <select value={f.circuit || ''} disabled={!court && !legacy} onChange={(e) => { if (e.target.value === '__new') { setNewCir(true); set('circuit')(''); } else set('circuit')(e.target.value); }}>
               <option value="">—</option>
               {circuits.map((d) => <option value={d.name}>{d.name}{d.desc ? ` (${d.desc})` : ''}</option>)}
@@ -66,3 +66,39 @@ export function CaseForm({ f, setF, L, clients, lawyers, isNew, canAddCircuit, c
 }
 
 export const emptyCase = (L, year) => ({ no: '', year, kind: L.kinds[0] || '', degree: L.degrees[0] || '', court: '', circuit: '', cc: '', clientRole: L.roles[0]?.name || '', oppRole: L.roles[0]?.opp || '', opponent: '', subject: '', lawyers: [], poa: '', box: '', notes: '', first: '' });
+
+/** An administrative work (عمل إداري): client, body, type with its steps, subject, lawyer and first follow-up. */
+export function WorkForm({ f, setF, L, clients, lawyers, isNew, clientHint, poas = [] }) {
+  const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
+  const known = !f.court || L.bodies.some((b) => b.replace(/\s+/g, '') === f.court.replace(/\s+/g, ''));
+  const type = L.workTypes.find((t) => t.name === f.workType);
+  const [more, setMore] = useState(!!(f.poa || f.box || f.notes));
+  const clientPoas = poas.filter((p) => !p.pending && (p.ccs || []).includes(f.cc));
+  return (
+    <div class="form">
+      <div class="f2">
+        <Field label="الموكل" hint={clientHint}><Combo value={f.cc} onChange={set('cc')} options={clients} /></Field>
+        <Field label="الجهة" hint={known ? '' : 'جهة جديدة مش في القايمة — هتتراجع من المكتب'}><input value={f.court} list="bodies-list" onInput={(e) => set('court')(e.target.value)} placeholder="مثلًا: الشهر العقاري" /><datalist id="bodies-list">{L.bodies.map((b) => <option value={b} />)}</datalist></Field>
+      </div>
+      <div class="f2">
+        <Field label="نوع العمل" hint={type?.steps?.length ? `الخطوات: ${type.steps.join(' ← ')}` : ''}><select value={f.workType} onChange={(e) => set('workType')(e.target.value)}>{L.workTypes.map((t) => <option>{t.name}</option>)}{f.workType && !type && <option>{f.workType}</option>}</select></Field>
+        <Field label="الموضوع"><input value={f.subject} onInput={(e) => set('subject')(e.target.value)} placeholder="مثلًا: شقة 302 — 29 شارع بغداد" /></Field>
+      </div>
+      <div class="f2">
+        <Field label="رقم الطلب / الملف عند الجهة (اختياري)"><input value={f.no} onInput={(e) => set('no')(e.target.value)} /></Field>
+        <Field label="السنة"><input value={f.year} onInput={(e) => set('year')(e.target.value)} inputmode="numeric" /></Field>
+      </div>
+      {lawyers && <Field label="المحامين المسؤولين" hint="أول واحد بتروحله المتابعات تلقائي"><div class="row" style={{ gap: 6 }}>{lawyers.map((x) => <button type="button" key={x.id} class={'btn sm fixed' + (f.lawyers.includes(x.id) ? ' pri' : '')} onClick={() => set('lawyers')(f.lawyers.includes(x.id) ? f.lawyers.filter((y) => y !== x.id) : [...f.lawyers, x.id])}>{x.name}</button>)}</div></Field>}
+      {isNew && <Field label="ميعاد أول متابعة"><input type="date" value={f.first} onInput={(e) => set('first')(e.target.value)} style={{ maxWidth: 220 }} /></Field>}
+      <button type="button" class="lnk" style={{ justifySelf: 'start' }} onClick={() => setMore(!more)}>{more ? '− اخفي التفاصيل الإضافية' : '+ تفاصيل إضافية (التوكيل، مكان الملف، ملاحظات)'}</button>
+      {more && <>
+        <div class="f2">
+          <Field label="التوكيل">{clientPoas.length ? <select value={f.poaId || ''} onChange={(e) => { const p = clientPoas.find((x) => x.id === e.target.value); setF((x) => ({ ...x, poaId: p?.id || '', poa: p ? String(p.seq) : '' })); }}><option value="">—</option>{clientPoas.map((p) => <option value={p.id}>{p.seq} — {poaTitle(p)}{p.status !== 'ساري' ? ` (${p.status})` : ''}</option>)}</select> : <input value={f.poa || ''} onInput={(e) => set('poa')(e.target.value)} />}</Field>
+          <Field label="مكان الملف"><input value={f.box || ''} onInput={(e) => set('box')(e.target.value)} /></Field>
+        </div>
+        <Field label="ملاحظات"><textarea value={f.notes || ''} onInput={(e) => set('notes')(e.target.value)} /></Field>
+      </>}
+    </div>
+  );
+}
+export const emptyWork = (L, year) => ({ work: true, no: '', year, workType: L.workTypes[0]?.name || '', court: '', cc: '', subject: '', lawyers: [], poa: '', box: '', notes: '', first: '', stepsDone: [] });

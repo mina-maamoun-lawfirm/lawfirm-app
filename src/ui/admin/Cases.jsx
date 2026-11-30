@@ -7,8 +7,8 @@ import { loose } from '../../core/lists.js';
 import { TREASURY } from '../../core/calc.js';
 import { CASE_KINDS, DEGREES, CASE_STATUS, caseStatus, openDeadlines, missingDecisions, caseTitle, addDays, daysBetween, deadlineTypes, DEFAULT_DEADLINES } from '../../core/cases.js';
 import { DecisionModal } from '../Decision.jsx';
-import { CaseForm, emptyCase } from '../CaseForm.jsx';
-import { legalLists, canonCourt, findCourt, findCircuit, withCourt, currentCircuit, toRecord } from '../../core/legal.js';
+import { CaseForm, emptyCase, WorkForm, emptyWork } from '../CaseForm.jsx';
+import { legalLists, canonCourt, findCourt, findCircuit, withCourt, currentCircuit, toRecord, workProgress } from '../../core/legal.js';
 import { SessionsDone } from '../SessionsDone.jsx';
 import { ArchiveModal, fileFromCase } from '../ArchiveParts.jsx';
 import { boxStats } from '../../core/archive.js';
@@ -93,7 +93,7 @@ export function Cases() {
   const { cases = [] } = useAdmin();
   const msgs = clientMsgCount(sessions, cases);
   const nRec = toRecord(sessions, t).length;
-  const TABS = [['done', `ما تم بالجلسات${nRec ? ` (${toArDigits(nRec)})` : ''}`], ['agenda', 'الأجندة'], ['cases', 'القضايا'], ['dl', `مواعيد الطعن${dls ? ` (${toArDigits(dls)})` : ''}`], ['msg', `رسايل الموكلين${msgs ? ` (${toArDigits(msgs)})` : ''}`]];
+  const TABS = [['done', `ما تم بالجلسات${nRec ? ` (${toArDigits(nRec)})` : ''}`], ['agenda', 'الأجندة'], ['cases', 'القضايا'], ['works', 'الأعمال الإدارية'], ['dl', `مواعيد الطعن${dls ? ` (${toArDigits(dls)})` : ''}`], ['msg', `رسايل الموكلين${msgs ? ` (${toArDigits(msgs)})` : ''}`]];
   return (
     <>
       <Top title="القضايا والجلسات"><div class="seg">{TABS.map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div></Top>
@@ -103,6 +103,7 @@ export function Cases() {
         {tab === 'agenda' && <Agenda goDone={() => setTab('done')} />}
         {tab === 'msg' && <ClientMessages />}
         {tab === 'cases' && <CaseList />}
+        {tab === 'works' && <WorkList />}
         {tab === 'dl' && <Deadlines />}
       </div>
     </>
@@ -175,7 +176,7 @@ function CaseList() {
   const [open, setOpen] = useState(null);
   const t = today();
   const L = useMemo(() => legalLists(settings, cases), [settings, cases]);
-  const rows = useMemo(() => cases.map((c) => { const ss = byCase[c.id] || []; const up = ss.filter((s) => s.status !== 'done' && s.d >= t).sort((a, b) => (a.d < b.d ? -1 : 1))[0]; return { c, ss, status: caseStatus(c, ss), next: up, cir: currentCircuit(c, ss) }; }), [cases, byCase]);
+  const rows = useMemo(() => cases.filter((c) => !c.work).map((c) => { const ss = byCase[c.id] || []; const up = ss.filter((s) => s.status !== 'done' && s.d >= t).sort((a, b) => (a.d < b.d ? -1 : 1))[0]; return { c, ss, status: caseStatus(c, ss), next: up, cir: currentCircuit(c, ss) }; }), [cases, byCase]);
   const k = loose(q);
   const ct = findCourt(L.courts, court);
   const list = rows.filter(({ c, status, cir: cc }) => (st === 'all' || (st === 'active' ? status !== 'closed' : status === st)) && (!who || (c.lawyers || []).includes(who))
@@ -209,8 +210,41 @@ function CaseList() {
   </>);
 }
 
+// ---------------------------------------------------------------- administrative works
+function WorkList() {
+  const { cases = [], idx, settings } = useAdmin();
+  const { byCase } = useCaseIndex();
+  const [q, setQ] = useState(''), [st, setSt] = useLocal('workSt', 'active'), [type, setType] = useState('');
+  const [open, setOpen] = useState(null);
+  const t = today();
+  const L = useMemo(() => legalLists(settings, cases), [settings, cases]);
+  const k = loose(q);
+  const rows = cases.filter((c) => c.work).map((c) => { const ss = byCase[c.id] || []; return { c, status: caseStatus(c, ss), next: ss.filter((s) => s.status !== 'done').sort((a, b) => (a.d < b.d ? -1 : 1))[0], p: workProgress(c, ss, L) }; })
+    .filter(({ c, status }) => (st === 'all' || (st === 'active' ? status !== 'closed' : status === 'closed')) && (!type || c.workType === type) && (!k || loose([c.workType, c.subject, c.court, c.no, idx.ent[c.cc]?.name].join(' ')).includes(k)))
+    .sort((a, b) => ((a.next?.d || '9') < (b.next?.d || '9') ? -1 : 1));
+  return (<>
+    <div class="row" style={{ gap: 8 }}>
+      <input value={q} onInput={(e) => setQ(e.target.value)} placeholder="دوّر بالموكل أو الجهة أو الموضوع" style={{ flex: 1, minWidth: 220 }} />
+      <select value={type} onChange={(e) => setType(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="">كل الأنواع</option>{L.workTypes.map((x) => <option>{x.name}</option>)}</select>
+      <select value={st} onChange={(e) => setSt(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="active">الشغالة</option><option value="closed">اللي خلصت</option><option value="all">الكل</option></select>
+      <button class="btn pri" onClick={() => setOpen('new')}><Icon name="plus" />عمل إداري جديد</button>
+    </div>
+    {!rows.length ? <Empty>مفيش أعمال إدارية</Empty> : <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>العمل</th><th>الموكل / الجهة</th><th>الخطوات</th><th>المتابعة الجاية</th><th>الحالة</th></tr></thead>
+      <tbody>{rows.map(({ c, status, next, p }) => <tr key={c.id} class="click" onClick={() => setOpen(c)}>
+        <td><b>{c.workType}</b>{c.subject ? <><br /><small class="mute">{c.subject}</small></> : ''}</td>
+        <td>{idx.ent[c.cc]?.name}<br /><small class="mute">{c.court}</small></td>
+        <td>{p.steps.length ? <>{toArDigits(p.done.length)} / {toArDigits(p.steps.length)}<br /><small class="mute">{p.next ? `الجاية: ${p.next}` : 'الخطوات خلصت'}</small></> : '—'}</td>
+        <td class="num">{next ? <>{fmtDate(next.d)}<br /><small class="mute">{idx.hol[next.h]?.name?.split(' ')[0]}</small></> : '—'}</td>
+        <td>{c.pending ? <span class="tag amber">مستني اعتماد</span> : status === 'closed' ? <span class="tag">خلص</span> : <span class="tag green">شغال</span>}</td>
+      </tr>)}</tbody>
+    </table></div>}
+    {open && <CaseModal c={open === 'new' ? null : open} newWork={open === 'new'} onClose={() => setOpen(null)} />}
+  </>);
+}
+
 // ---------------------------------------------------------------- one case
-export function CaseModal({ c: c0, onClose }) {
+export function CaseModal({ c: c0, onClose, newWork }) {
   const { db, lists, idx, user, settings, can, rows = [], fees = [], archive = [], boxes = [], sessions = [], poas = [] } = useAdmin();
   const { byCase, cIdx } = useCaseIndex();
   const [arch, setArch] = useState(null);
@@ -218,7 +252,7 @@ export function CaseModal({ c: c0, onClose }) {
   const c = forked || !c0 ? null : cIdx[c0.id] || c0;
   const { cases = [] } = useAdmin();
   const L = useMemo(() => legalLists(settings, cases), [settings, cases]);
-  const [f, setF] = useState(() => c0 ? { oppRole: '', ...c0 } : emptyCase(L, today().slice(0, 4)));
+  const [f, setF] = useState(() => c0 ? { oppRole: '', ...c0 } : newWork ? emptyWork(L, today().slice(0, 4)) : emptyCase(L, today().slice(0, 4)));
   const [edit, setEdit] = useState(!c);
   const [dec, setDec] = useState(null);
   const [add, setAdd] = useState('');
@@ -229,13 +263,14 @@ export function CaseModal({ c: c0, onClose }) {
   const status = c ? caseStatus(c, ss) : 'open';
   const spent = c ? rows.filter((r) => r.cc === c.cc).reduce((a, r) => a + (+r.o || 0), 0) : 0;
   const save = async () => {
-    if (!f.no.trim()) return toast('اكتب رقم الدعوى'); if (!f.cc) return toast('اختار الموكل'); if (!f.court.trim()) return toast('اكتب المحكمة'); if (!f.lawyers.length) return toast('اختار المحامي المسؤول');
+    if (!f.work && !f.no.trim()) return toast('اكتب رقم الدعوى'); if (!f.cc) return toast('اختار الموكل'); if (!f.court.trim()) return toast(f.work ? 'اكتب الجهة' : 'اكتب المحكمة'); if (!f.lawyers.length) return toast('اختار المحامي المسؤول');
     const { first, ...rest } = f;
-    const out = { ...rest, no: f.no.trim(), court: canonCourt(L.courts, f.court), circuit: (f.circuit || '').trim(), opponent: (f.opponent || '').trim(), ts: c?.ts || Date.now(), by: c?.by || user.uid, upd: Date.now() };
+    const out = { ...rest, no: f.no.trim(), court: f.work ? (L.bodies.find((b) => loose(b) === loose(f.court)) || f.court.trim()) : canonCourt(L.courts, f.court), circuit: (f.circuit || '').trim(), opponent: (f.opponent || '').trim(), ts: c?.ts || Date.now(), by: c?.by || user.uid, upd: Date.now() };
     const ok = await run(async () => {
       // a court / circuit the office typed goes straight into the legal lists
       const ct = findCourt(L.courts, out.court);
-      if (L.saved && can('settings') && (!ct || (out.circuit && !findCircuit(ct, out.circuit)))) await db.saveSettings({ legal: { courts: withCourt(L.courts, out.court, out.circuit), roles: L.roles, kinds: L.kinds, degrees: L.degrees, decisions: L.decisions } });
+      if (out.work && can('settings') && !L.bodies.some((b) => loose(b) === loose(out.court))) await db.saveSettings({ legal: { ...(settings.legal || {}), bodies: [...L.bodies, out.court] } });
+      if (!out.work && L.saved && can('settings') && (!ct || (out.circuit && !findCircuit(ct, out.circuit)))) await db.saveSettings({ legal: { ...(settings.legal || {}), courts: withCourt(L.courts, out.court, out.circuit), roles: L.roles, kinds: L.kinds, degrees: L.degrees, decisions: L.decisions } });
       const id = await db.saveCase(out);
       if (!c && first) await db.saveSession({ caseId: id, d: first, h: f.lawyers[0], court: out.court, circuit: out.circuit, cc: out.cc, title: caseTitle(out), status: 'upcoming', ts: Date.now(), by: user.uid });
       // keep the copies on upcoming sessions in step with the case
@@ -246,19 +281,24 @@ export function CaseModal({ c: c0, onClose }) {
   const addSession = () => { if (!add) return toast('اختار التاريخ'); run(() => db.saveSession({ caseId: c.id, d: add, h: (c.lawyers || [])[0], court: c.court, circuit: c.circuit || '', cc: c.cc, title: caseTitle(c), status: 'upcoming', ts: Date.now(), by: user.uid }), 'اتضافت الجلسة').then(() => setAdd('')); };
   const newDegree = () => { const { id, closed, ts, by, upd, ...base } = c; setF({ ...base, parent: c.id, degree: c.degree === 'أول درجة' ? 'استئناف' : 'نقض', no: '', year: today().slice(0, 4), court: '', circuit: '', first: '', clientRole: /مدعى عليه|مستأنف ضده/.test(c.clientRole) ? 'مستأنف ضده' : 'مستأنف', oppRole: /مدعى عليه|مستأنف ضده/.test(c.clientRole) ? 'مستأنف' : 'مستأنف ضده' }); setForked(true); setEdit(true); };
   return (
-    <Modal title={c ? caseTitle(c) : 'قضية جديدة'} onClose={onClose} wide>
+    <Modal title={c ? caseTitle(c) : f.work ? 'عمل إداري جديد' : 'قضية جديدة'} onClose={onClose} wide>
       {c && !edit && <div class="form">
         <div class="row" style={{ gap: 6 }}><span class={'tag ' + ST_TAG[status]}>{CASE_STATUS[status]}</span><span class="tag">{c.degree}</span>{c.parent && cIdx[c.parent] && <span class="tag">طعن على {caseTitle(cIdx[c.parent])}</span>}</div>
-        <div class="f2" style={{ fontSize: 15 }}>
+        {c.work && <WorkSteps c={c} ss={ss} L={L} />}
+        {c.work ? <div class="f2" style={{ fontSize: 15 }}>
+          <div><span class="mute">الموكل: </span><b>{idx.ent[c.cc]?.name}</b></div><div><span class="mute">الجهة: </span>{c.court}</div>
+          <div><span class="mute">النوع: </span>{c.workType}</div><div><span class="mute">رقم الطلب: </span>{c.no || '—'}{c.year ? ' / ' + c.year : ''}</div>
+          <div><span class="mute">المحامين: </span>{(c.lawyers || []).map((x) => idx.hol[x]?.name).join('، ')}</div><div><span class="mute">التوكيل: </span>{c.poa || '—'} · <span class="mute">مكان الملف: </span>{c.box || '—'}</div>
+        </div> : <div class="f2" style={{ fontSize: 15 }}>
           <div><span class="mute">الموكل: </span><b>{idx.ent[c.cc]?.name}</b> ({c.clientRole})</div><div><span class="mute">الخصم: </span><b>{c.opponent || '—'}</b>{c.oppRole ? ` (${c.oppRole})` : ''}</div>
           <div><span class="mute">المحكمة: </span>{c.court}{currentCircuit(c, ss) ? ` — دائرة ${currentCircuit(c, ss)}` : ''}</div><div><span class="mute">الموضوع: </span>{c.subject || '—'}</div>
           <div><span class="mute">المحامين: </span>{(c.lawyers || []).map((x) => idx.hol[x]?.name).join('، ')}</div><div><span class="mute">التوكيل: </span>{c.poa || '—'} · <span class="mute">مكان الملف: </span>{c.box || '—'}</div>
           <div><span class="mute">مصاريف الموكل لحد دلوقتي: </span><Money v={spent} /></div>
-        </div>
+        </div>}
         {c.notes && <div class="card" style={{ background: 'var(--bg)' }}>{c.notes}</div>}
         {archive.filter((f) => f.caseId === c.id).map((f) => <div key={f.id} class="alert green"><Icon name="archive" />{f.pending ? 'فيه طلب حفظ للملف مستني الاعتماد' : `الملف محفوظ في ${f.box} — رقم ${toArDigits(f.no)} (${f.status})`}</div>)}
-        <section class="card"><h3><Icon name="history" />الجلسات</h3>
-          {can('cases') && <div class="row" style={{ gap: 6, justifyContent: 'flex-start' }}><input type="date" value={add} onInput={(e) => setAdd(e.target.value)} style={{ width: 170 }} /><button class="btn sm" onClick={addSession}>+ جلسة</button></div>}
+        <section class="card"><h3><Icon name="history" />{c.work ? 'المتابعات' : 'الجلسات'}</h3>
+          {can('cases') && <div class="row" style={{ gap: 6, justifyContent: 'flex-start' }}><input type="date" value={add} onInput={(e) => setAdd(e.target.value)} style={{ width: 170 }} /><button class="btn sm" onClick={addSession}>{c.work ? '+ متابعة' : '+ جلسة'}</button></div>}
           {!ss.length && <div class="mute">مفيش جلسات</div>}
           {ss.map((s) => <div key={s.id} class="act">
             <span style={{ minWidth: 0 }}><b class="num">{fmtDate(s.d)}</b>{' ← '}{s.status === 'done' ? <>{s.decision}{s.judgment ? <span class={'tag ' + (s.judgment.outcome === 'لصالحنا' ? 'green' : s.judgment.outcome === 'ضدنا' ? 'red' : 'amber')} style={{ marginInlineStart: 6 }}>{s.judgment.outcome}</span> : ''}{s.next ? <>{' ← '}<span class="num">{fmtDate(s.next)}</span></> : ''}{s.deadline?.due && !s.deadline.done ? <small class="mute"> · آخر ميعاد {s.deadline.name}: {fmtDate(s.deadline.due)}</small> : ''}{s.note ? <small class="mute" style={{ display: 'block' }}>{s.note}</small> : ''}</> : s.d < today() ? <span class="bad">عدّت ومفيش قرار</span> : <span class="mute">جاية · {idx.hol[s.h]?.name?.split(' ')[0]}</span>}</span>
@@ -266,15 +306,15 @@ export function CaseModal({ c: c0, onClose }) {
           </div>)}
         </section>
         {can('cases') && <div class="acts" style={{ justifyContent: 'flex-start' }}>
-          <button class="btn" onClick={() => setEdit(true)}><Icon name="pencil" />تعديل بيانات القضية</button>
-          {c.degree !== 'نقض' && <button class="btn" onClick={newDegree}><Icon name="git-branch-plus" />{c.degree === 'أول درجة' ? 'رفع استئناف' : 'طعن بالنقض'}</button>}
-          <button class="btn" onClick={() => run(() => db.saveCase({ ...c, closed: !c.closed }), c.closed ? 'اتفتحت تاني' : 'اتقفلت القضية — تقدر تحفظ الملف دلوقتي')}>{c.closed ? 'افتح القضية تاني' : 'اقفل القضية (انتهت)'}</button>
+          <button class="btn" onClick={() => setEdit(true)}><Icon name="pencil" />{c.work ? 'تعديل بيانات العمل' : 'تعديل بيانات القضية'}</button>
+          {!c.work && c.degree !== 'نقض' && <button class="btn" onClick={newDegree}><Icon name="git-branch-plus" />{c.degree === 'أول درجة' ? 'رفع استئناف' : 'طعن بالنقض'}</button>}
+          <button class="btn" onClick={() => run(() => db.saveCase({ ...c, closed: !c.closed }), c.closed ? 'اتفتحت تاني' : 'اتقفل — تقدر تحفظ الملف دلوقتي')}>{c.closed ? (c.work ? 'افتح العمل تاني' : 'افتح القضية تاني') : (c.work ? 'اقفل العمل (خلص)' : 'اقفل القضية (انتهت)')}</button>
           {!archive.some((f) => f.caseId === c.id) && <button class={'btn' + (c.closed ? ' pri' : '')} onClick={() => setArch(fileFromCase(c, sessions))}><Icon name="archive" />حفظ الملف</button>}
-          <SureButton onClick={() => run(() => db.deleteCase(c.id), 'اتمسحت القضية وجلساتها').then(onClose)}>مسح القضية</SureButton>
+          <SureButton onClick={() => run(() => db.deleteCase(c.id), 'اتمسحت').then(onClose)}>{c.work ? 'مسح العمل' : 'مسح القضية'}</SureButton>
         </div>}
       </div>}
       {edit && <>
-        <CaseForm f={f} setF={setF} L={L} poas={poas} clients={clients} lawyers={lawyers} isNew={!c} canAddCircuit={can('settings')} clientHint={can('settings') ? '' : 'لو الموكل مش موجود، اطلب من المدير يضيفه'} />
+        {f.work ? <WorkForm f={f} setF={setF} L={L} poas={poas} clients={clients} lawyers={lawyers} isNew={!c} clientHint={can('settings') ? '' : 'لو الموكل مش موجود، اطلب من المدير يضيفه'} /> : <CaseForm f={f} setF={setF} L={L} poas={poas} clients={clients} lawyers={lawyers} isNew={!c} canAddCircuit={can('settings')} clientHint={can('settings') ? '' : 'لو الموكل مش موجود، اطلب من المدير يضيفه'} />}
         <div class="acts"><button class="btn pri" onClick={save}>حفظ</button><button class="btn" onClick={() => (c ? setEdit(false) : onClose())}>إلغاء</button></div>
       </>}
       {arch && <ArchiveModal f0={arch} files={archive} boxes={boxStats(boxes, archive)} entities={lists.entities} settings={settings} db={db} by={user.uid} idx={idx} onClose={() => setArch(null)} />}
@@ -312,4 +352,18 @@ function Deadlines() {
     </section>}
     {open && <CaseModal c={open} onClose={() => setOpen(null)} />}
   </>);
+}
+
+/** Steps of an administrative work: the office can tick them; results recorded on follow-ups tick them too. */
+function WorkSteps({ c, ss, L }) {
+  const { db, can } = useAdmin();
+  const p = workProgress(c, ss, L);
+  if (!p.steps.length) return null;
+  const toggle = (x) => can('cases') && run(() => db.saveCase({ ...c, stepsDone: (c.stepsDone || []).includes(x) ? c.stepsDone.filter((y) => y !== x) : [...(c.stepsDone || []), x] }));
+  return (
+    <div class="card" style={{ background: 'var(--bg)' }}>
+      <b><Icon name="list-checks" /> الخطوات ({toArDigits(p.done.length)} / {toArDigits(p.steps.length)})</b>
+      <div class="row" style={{ gap: 6, marginTop: 6 }}>{p.steps.map((x, i) => { const d = p.done.includes(x); return <button key={x} class={'btn sm fixed' + (d ? ' ok' : '')} onClick={() => toggle(x)} title={can('cases') ? 'دوس علشان تعلّم أو تشيل العلامة' : ''}>{d ? '✓ ' : `${toArDigits(i + 1)}. `}{x}</button>; })}</div>
+    </div>
+  );
 }
