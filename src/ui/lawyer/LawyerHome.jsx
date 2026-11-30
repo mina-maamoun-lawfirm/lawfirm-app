@@ -86,15 +86,17 @@ export function LawyerHome({ rows, reqs, checks, leaves, outs, go, onQuick, extr
   const s = useLawyerStats({ rows, reqs, leaves });
   return (<>
     <div class="lh-top">
-      <div><small class="mute">{greeting()} · {dateLine()}</small><div style={{ fontWeight: 700, fontSize: 17 }}>{me.name}</div></div>
-      <button class="lh-av" style={{ border: 0, cursor: 'pointer' }} onClick={() => go('me')}>{(me.name || '؟').trim()[0]}</button>
+      <div><small class="lh-k">{greeting()} · {dateLine()}</small><div class="lh-name">{me.name}</div></div>
+      <button class="lh-av" style={{ cursor: 'pointer' }} onClick={() => go('me')}>{(me.name || '؟').trim()[0]}</button>
     </div>
     <div class="body page-in">
       <CheckInCard checks={checks} leaves={leaves} outs={outs} todayCourts={todayCourts} />
       {extras}
-      <BalanceRing s={s} loading={!rows} />
-      {s.pendOut > 0 && <div class="mute" style={{ textAlign: 'center', fontSize: 13, marginTop: -4 }}>بعد اعتماد اللي مستني ({money(s.pendOut)}) هيبقى {money(s.bal - s.pendOut)}</div>}
-      <StatPills s={s} go={go} />
+      <div class="card ring-card">
+        <BalanceRing s={s} loading={!rows} />
+        {s.pendOut > 0 && <div class="mute" style={{ textAlign: 'center', fontSize: 13, marginTop: 6 }}>بعد اعتماد اللي مستني ({money(s.pendOut)}) هيبقى {money(s.bal - s.pendOut)}</div>}
+        <StatPills s={s} go={go} />
+      </div>
       <QuickAdd reqs={reqs} onPick={onQuick} />
       <div class="card"><div class="row" style={{ justifyContent: 'space-between' }}><b>آخر الطلبات</b><button class="lnk" onClick={() => go('reqs')}>الكل</button></div><Recent reqs={reqs} go={go} /></div>
     </div>

@@ -3,7 +3,7 @@ import { useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
 import { Money, Modal, Field, Icon, Empty, run, toast, Combo, SureButton } from '../kit.jsx';
 import { ArchiveTable, ArchiveModal, PoaTable, PoaModal, archSettings } from '../ArchiveParts.jsx';
-import { boxStats, clientIssues, suggestSame, officeLike } from '../../core/archive.js';
+import { boxStats, clientIssues, suggestSame, officeLike, isCompany } from '../../core/archive.js';
 import { caseStatus, caseTitle } from '../../core/cases.js';
 import { money2, toArDigits, today } from '../format.js';
 import { loose, ENT_TYPES } from '../../core/lists.js';
@@ -120,6 +120,7 @@ function ClientStatement({ id, onClose }) {
   const [phone, setPhone] = useState(phones[id] || '');
   const [tab, setTab] = useState('stmt');
   const [openP, setOpenP] = useState(null), [openF, setOpenF] = useState(null);
+  const setType = (t) => run(() => db.updateLists((cur) => ({ ...cur, entities: cur.entities.map((x) => (x.id === id ? { ...x, type: t } : x)) })), t === 'company' ? 'اتحول لشركة: مش مطلوب تليفون ولا اسم رباعي' : 'اتحول لشخص');
   const savePhone = () => run(() => db.savePhones({ ...phones, [id]: phone.trim() }), 'اتحفظ التليفون');
   const myPoas = poas.filter((p) => (p.ccs || []).includes(id));
   const myFiles = archive.filter((f) => f.cc === id);
@@ -129,8 +130,9 @@ function ClientStatement({ id, onClose }) {
     <Modal title={idx.ent[id]?.name} onClose={onClose} wide>
       {iss.length > 0 && <div class="alert amber" style={{ marginBottom: 8 }}><Icon name="triangle-alert" /><span><b>بيانات ناقصة:</b> {iss.join(' · ')}</span></div>}
       <div class="row" style={{ gap: 8, marginBottom: 10, justifyContent: 'space-between' }}>
-        <div class="seg">{[['stmt', 'كشف الحساب'], ['poa', `التوكيلات (${toArDigits(myPoas.length)})`], ['arch', `ملفات الحفظ (${toArDigits(myFiles.length)})`]].map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
-        {(can('settings') || can('reports')) && <span class="row" style={{ gap: 6 }}><input value={phone} onInput={(e) => setPhone(e.target.value)} placeholder="تليفون الموكل (للواتساب)" style={{ width: 200 }} inputmode="tel" /><button class="btn sm" onClick={savePhone}>حفظ التليفون</button></span>}
+        <div class="seg" style={{ flex: 'none', flexWrap: 'nowrap' }}>{[['stmt', 'كشف الحساب'], ['poa', `التوكيلات (${toArDigits(myPoas.length)})`], ['arch', `ملفات الحفظ (${toArDigits(myFiles.length)})`]].map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
+        {(can('clients') || can('settings')) && idx.ent[id] && idx.ent[id].type !== 'office' && <div class="seg" title="النوع" style={{ flex: 'none', flexWrap: 'nowrap' }}>{[['person', 'شخص'], ['company', 'شركة']].map(([t, l]) => <button key={t} aria-pressed={(isCompany(idx.ent[id]) ? 'company' : 'person') === t} onClick={() => setType(t)}>{l}</button>)}</div>}
+        {(can('settings') || can('reports')) && <span class="row" style={{ gap: 6 }}><input value={phone} onInput={(e) => setPhone(e.target.value)} placeholder={isCompany(idx.ent[id]) ? 'تليفون (اختياري)' : 'تليفون الموكل (للواتساب)'} style={{ width: 170 }} inputmode="tel" /><button class="btn sm" onClick={savePhone}>حفظ</button></span>}
       </div>
       {tab === 'stmt' && <ClientSheetPanel cc={id} />}
       {tab === 'poa' && <>{(can('cases') || can('clients')) && <button class="btn sm" onClick={() => setOpenP({ ccs: [id] })}><Icon name="plus" />توكيل جديد</button>}<PoaTable poas={myPoas} idx={idx} onOpen={(can('cases') || can('clients')) ? setOpenP : null} /></>}

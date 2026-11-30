@@ -68,7 +68,7 @@ export function ensureEntities(entities, names, mkId, owners = []) {
     const n = tidy(raw); if (!n || ids[n] !== undefined) continue;
     if (office && officeLike(n, owners)) { ids[n] = office.id; continue; }
     let e = matchEntity(list, n);
-    if (!e) { e = { id: mkId(), name: n, type: /^(شركة|شركه|مؤسسة|مكتب)/.test(n) ? 'company' : 'person', review: 'import' }; list.push(e); }
+    if (!e) { e = { id: mkId(), name: n, type: companyLike(n) ? 'company' : 'person', review: 'import' }; list.push(e); }
     ids[n] = e.id;
   }
   return { entities: list, ids };
@@ -122,13 +122,29 @@ export function readPoaSheet(XLSX, wb) {
   return { poas };
 }
 
+// ---------------------------------------------------------------- companies
+const CO_FIRST = /^(شركه|مؤسسه|بنك|مجموعه|مصنع|مستشفي|مدرسه|جامعه|هيئه|جمعيه|نقابه|وزاره|محافظه|فندق|مطعم|صيدليه|معمل|مخبز|مكتب)$/;
+/** A name that reads like a company (starts with «شركة / مؤسسة / بنك …» or carries «ش.م.م / للتجارة / Co.»). */
+export function companyLike(name) {
+  const raw = String(name || '').trim(); if (!raw) return false;
+  if (/(^|[\s(])(ش\.?\s?م\.?\s?م|ذ\.?\s?م\.?\s?م|ش\.?\s?م\.?\s?ع)(?=$|[\s).،])/.test(raw)) return true;
+  if (/\b(co|ltd|llc|inc|corp|group|company|holding|bank|gmbh|plc)\b\.?/i.test(raw)) return true;
+  const w = words(raw).map((x) => x.replace(/^ال(?=.{3})/, '')); if (!w.length) return false;
+  if (CO_FIRST.test(w[0])) return true;
+  return w.slice(1).some((x) => /^لل.{3,}/.test(x) || /^(وشركاه|وشركاوه|واولاده|واخوانه|اخوان|المحدوده|مساهمه)$/.test(x));
+}
+/** Companies have no phone and no four-part name to ask for: by the saved type, or by how the name reads. */
+export const isCompany = (e) => !!e && (e.type === 'company' || companyLike(e.name));
+
 // ---------------------------------------------------------------- missing client data
 /** What's missing for a client. active: the client's cases/works that are still running. */
 export function clientIssues(e, { phone = '', poas = [], active = [] } = {}) {
   if (!e || e.type === 'office') return [];
   const out = [];
-  if (e.type !== 'company' && String(e.name || '').trim().split(/\s+/).length < 4) out.push('الاسم أقل من رباعي');
-  if (!String(phone).trim()) out.push('مفيش تليفون');
+  if (!isCompany(e)) { // a company has no phone and no four-part name to ask for
+    if (String(e.name || '').trim().split(/\s+/).length < 4) out.push('الاسم أقل من رباعي');
+    if (!String(phone).trim()) out.push('مفيش تليفون');
+  }
   const mine = poas.filter((p) => !p.pending && (p.ccs || []).includes(e.id));
   if (active.length && !mine.some((p) => p.status === 'ساري')) out.push('عنده قضايا شغالة ومفيش توكيل ساري');
   for (const c of active) {

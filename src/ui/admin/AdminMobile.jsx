@@ -43,15 +43,20 @@ export function AdminMobile({ pendCount }) {
   ].filter((t) => t[3]);
   const go = (k) => { if (k === 'add') return setEntry(true); setSub(null); setTab(k); };
   const logo = settings.office?.logo;
+  const todaySess = (A.sessions || []).filter((x) => x.d === today()).length;
   return (
     <div class="mob mob-admin">
       <header>
         <div class="row" style={{ justifyContent: 'space-between' }}>
-          <span class="fixed row" style={{ gap: 8 }}>{logo && <img src={logo} style={{ width: 32, height: 32, objectFit: 'contain' }} />}<b style={{ fontSize: 13, letterSpacing: 0.4 }}>{APP_NAME}</b></span>
-          <span class="fixed" style={{ fontSize: 14 }}>{me?.name || 'المدير'}</span>
+          <span class="fixed row" style={{ gap: 10 }}>{logo ? <img class="mh-logo" src={logo} /> : <span class="mh-logo">م</span>}<b style={{ fontSize: 13, letterSpacing: 0.4 }}>{APP_NAME}</b></span>
+          <span class="fixed mh-user">{me?.name || 'المدير'}</span>
         </div>
-        <div style={{ marginTop: 14, opacity: 0.85, fontSize: 14 }}>رصيد الخزنة {calc && !calc.check.ok ? '— فيه فرق في الفحص' : ''}</div>
+        <div class="mh-k">رصيد الخزنة {calc && !calc.check.ok ? '— فيه فرق في الفحص' : ''}</div>
         <div class="bal num">{calc ? money(calc.b.treasury) : '…'}</div>
+        {(pendCount > 0 || todaySess > 0) && <div class="hchips">
+          {pendCount > 0 && (can('approve') || can('custody')) && <button class="hc c1" onClick={() => go('req')}><Icon name="inbox" size={16} /><b>{toArDigits(pendCount)}</b> طلب مستني</button>}
+          {todaySess > 0 && can('cases') && <button class="hc c2" onClick={() => go('cases')}><Icon name="scale" size={16} /><b>{toArDigits(todaySess)}</b> جلسة النهارده</button>}
+        </div>}
       </header>
       {upd && <div class="alert amber" style={{ margin: '12px 14px 0' }}><Icon name="download" />فيه نسخة جديدة ({upd.version}). <button class="lnk" onClick={() => openExternal(upd.url)}>نزّلها</button></div>}
       <div class="mob-page">

@@ -49,7 +49,7 @@ test('«maybe the same client»: three vs four parts and small spelling, never b
 });
 
 
-import { officeLike, ensureEntities as ensureE } from '../src/core/archive.js';
+import { officeLike, ensureEntities as ensureE, companyLike, isCompany } from '../src/core/archive.js';
 describe('office names are not clients', () => {
   const owners = ['مينا مأمون جرجس'];
   it('recognises the office and its owner', () => {
@@ -63,5 +63,33 @@ describe('office names are not clients', () => {
     let k = 0; const r = ensureE(ents, ['المكتب', 'مكتب المستشار مينا مامون المحامى', 'سمير علي حسن محمد'], () => 'n' + ++k, owners);
     expect(r.ids['المكتب']).toBe('o'); expect(r.ids['مكتب المستشار مينا مامون المحامى']).toBe('o');
     expect(r.entities.length).toBe(2);
+  });
+});
+
+describe('companies have no phone and no four-part name', () => {
+  it('a company is not asked for a phone or a long name', () => {
+    expect(clientIssues({ id: 'c', type: 'company', name: 'ميمكو' }, {})).toEqual([]);
+    // typed as a person by an import, but the name reads like a company
+    expect(clientIssues({ id: 'c', type: 'person', name: 'الشركة المصرية للمطارات' }, {})).toEqual([]);
+    expect(clientIssues({ id: 'c', type: 'person', name: 'دار مصر للتنمية السياحية' }, {})).toEqual([]);
+  });
+  it('a person still is', () => {
+    expect(clientIssues({ id: 'p', type: 'person', name: 'سالي عوني' }, {})).toEqual(['الاسم أقل من رباعي', 'مفيش تليفون']);
+    expect(clientIssues({ id: 'p', type: 'person', name: 'مينا مأمون جرجس سلوانس' }, { phone: '0100' })).toEqual([]);
+  });
+  it('a company still gets the power-of-attorney checks', () => {
+    const iss = clientIssues({ id: 'c', type: 'company', name: 'كيانكو ستوك' }, { active: [{ title: '5 لسنة 2026' }] });
+    expect(iss.some((x) => /توكيل/.test(x))).toBe(true);
+    expect(iss.some((x) => /تليفون|رباعي/.test(x))).toBe(false);
+  });
+  it('company-like names', () => {
+    for (const n of ['شركة المدينة الهندسية', 'مؤسسة الأهرام', 'ميمكو للمشروبات والأغذية', 'الشركة المصرية للمطارات', 'النصر ش.م.م', 'Hi Light Co.', 'بنك مصر', 'عبد الرحمن وشركاه']) expect(companyLike(n), n).toBe(true);
+    for (const n of ['مينا مأمون جرجس', 'سالي عوني', 'عبد الله محمد', 'حماده الباز', 'ابراهيم سعيد']) expect(companyLike(n), n).toBe(false);
+  });
+  it('imports type them as companies; the saved type wins too', () => {
+    const { entities } = ensureE([], ['ميمكو للمشروبات', 'أيمن محمد السيد'], (() => { let i = 0; return () => 'n' + ++i; })());
+    expect(entities.map((e) => e.type)).toEqual(['company', 'person']);
+    expect(isCompany({ type: 'company', name: 'بليكونى مصر' })).toBe(true);
+    expect(isCompany({ type: 'person', name: 'بليكونى مصر' })).toBe(false);
   });
 });

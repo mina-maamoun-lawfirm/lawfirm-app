@@ -441,3 +441,104 @@ kbd { font: 600 11.5px 'IBM Plex Sans Arabic', sans-serif; background: rgba(255,
 .hero-mark { inset-inline-start: auto; inset-inline-end: 36px; }
 .topnav .main { background: radial-gradient(520px 320px at 96% 0, rgba(201, 162, 74, .10), transparent 70%), radial-gradient(620px 420px at 0 100%, rgba(42, 90, 140, .07), transparent 70%); }
 :root[data-mode=dark] .topnav .main { background: none; }
+
+/* ===== v2.9.2 — the same office look on phones and in the lawyer app ===== */
+.ring > div { background: var(--card); }
+@keyframes pop { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
+
+/* phone frame: navy header with gold glow, tab bar with a gold marker */
+.mob header { position: relative; overflow: hidden; color: #fff; border-radius: 0 0 30px 30px; padding: calc(16px + env(safe-area-inset-top)) 20px 22px;
+  background: radial-gradient(340px 180px at 100% 0, rgba(201, 162, 74, .38), transparent 70%), radial-gradient(300px 200px at 0 110%, rgba(74, 160, 232, .28), transparent 70%), linear-gradient(135deg, #0d2a47, var(--p) 68%, #24527f);
+  box-shadow: 0 22px 36px -24px rgba(15, 45, 75, .95); }
+.mob header::after { content: ""; position: absolute; inset-inline: 28px; bottom: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--gold), transparent); }
+.mob header .bal { font: 700 38px/1.15 'Readex Pro'; color: #fff; direction: ltr; text-align: start; }
+.mh-logo { width: 36px; height: 36px; border-radius: 11px; border: 1.5px solid var(--gold); object-fit: contain; display: grid; place-items: center; color: var(--goldl); font: 700 20px 'Amiri', serif; box-shadow: 0 0 16px rgba(201, 162, 74, .35); }
+.mh-user { font-size: 14px; color: #dbe6f3; }
+.mh-k { margin-top: 16px; font-size: 12.5px; font-weight: 700; letter-spacing: .05em; color: var(--goldl); }
+.mob header .hchips { margin-top: 14px; }
+.mob header .hc { border: 0; color: #fff; cursor: pointer; font: inherit; font-size: 13.5px; padding: 6px 14px 6px 12px; }
+.mob header .hc b { font-size: 17px; }
+.mob header .hc.c1 svg { color: #ff9f8c; } .mob header .hc.c2 svg { color: var(--goldl); }
+.mob .body > *, .mob-page .page > * { animation: pop .38s cubic-bezier(.2, .7, .2, 1) both; }
+.mob .body > *:nth-child(2) { animation-delay: .05s; } .mob .body > *:nth-child(3) { animation-delay: .1s; } .mob .body > *:nth-child(4) { animation-delay: .15s; } .mob .body > *:nth-child(5) { animation-delay: .2s; }
+@media (prefers-reduced-motion: reduce) { .mob .body > *, .mob-page .page > * { animation: none; } }
+.mob .card { border-radius: 20px; }
+.mob .fig { position: relative; overflow: hidden; }
+.mob .fig::before { content: ""; position: absolute; inset-inline: 0; top: 0; height: 4px; background: var(--mc, var(--p)); }
+.mob .figs .fig:nth-child(1) { --mc: var(--p); } .mob .figs .fig:nth-child(2) { --mc: var(--coral); } .mob .figs .fig:nth-child(3) { --mc: #b8892a; } .mob .figs .fig:nth-child(4) { --mc: var(--teal); }
+.mob .figs .fig b { color: var(--mc, inherit); }
+.mob .figs .fig b.exp, .mob .figs .fig b.inc { color: inherit; }
+
+.tabbar { background: rgba(255, 255, 255, .92); backdrop-filter: blur(12px); border-top: 1px solid var(--line); box-shadow: 0 -14px 30px -22px rgba(15, 45, 75, .6); }
+:root[data-mode=dark] .tabbar { background: rgba(21, 33, 48, .94); }
+.tabbar button { transition: color .15s; }
+.tabbar button[aria-current=true] { color: var(--p); }
+:root[data-mode=dark] .tabbar button[aria-current=true] { color: var(--goldl); }
+.tabbar button[aria-current=true]:not(.plus)::before { content: ""; position: absolute; top: 0; width: 30px; height: 3px; border-radius: 0 0 4px 4px; background: var(--gold); box-shadow: 0 0 12px var(--gold); }
+.tabbar button[aria-current=true]:not(.plus) svg { transform: translateY(-1px) scale(1.08); }
+.tabbar svg { transition: transform .15s; }
+.tabbar .badge { background: var(--coral); font-weight: 700; box-shadow: 0 0 0 2px var(--card); }
+.tabbar .plus span { background: linear-gradient(135deg, #2a5a8c, var(--p)); box-shadow: 0 12px 22px -8px rgba(15, 45, 75, .75), 0 0 0 4px var(--bg), 0 0 0 5.5px rgba(201, 162, 74, .75); }
+
+/* lawyer phone home */
+.lh-top { position: relative; overflow: hidden; color: #fff; padding: calc(18px + env(safe-area-inset-top)) 18px 26px; border-radius: 0 0 30px 30px; margin-bottom: 4px;
+  background: radial-gradient(340px 180px at 100% 0, rgba(201, 162, 74, .38), transparent 70%), radial-gradient(300px 200px at 0 110%, rgba(74, 160, 232, .28), transparent 70%), linear-gradient(135deg, #0d2a47, var(--p) 68%, #24527f);
+  box-shadow: 0 22px 36px -24px rgba(15, 45, 75, .95); }
+.lh-top::after { content: ""; position: absolute; inset-inline: 28px; bottom: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--gold), transparent); }
+.lh-k { display: block; font-size: 12.5px; font-weight: 700; letter-spacing: .04em; color: var(--goldl); }
+.lh-name { font: 700 27px/1.25 'Amiri', serif; margin-top: 2px; }
+.lh-av { border: 1.5px solid var(--gold); background: rgba(255, 255, 255, .12); color: var(--goldl); box-shadow: 0 0 18px rgba(201, 162, 74, .35); font-family: 'Amiri', serif; font-size: 21px; }
+.ring-card { display: grid; gap: 4px; padding: 18px 16px 16px; }
+.ring { filter: drop-shadow(0 10px 14px rgba(15, 45, 75, .14)); }
+.ring b { font-size: 30px; }
+.pill { font-weight: 600; }
+.qk button { border-radius: 999px; transition: transform .12s, box-shadow .15s; } .qk button:hover { transform: translateY(-1px); box-shadow: 0 0 0 1px var(--gold) inset; }
+.ci { border-radius: 20px; box-shadow: var(--sh); }
+.ci-ok { background: #dcf3ec; color: #0b5a4a; border-inline-start: 4px solid var(--teal); }
+.ci-due { border-inline-start: 4px solid var(--gold); }
+.ci-off { border-inline-start: 4px solid var(--p); }
+.ci-btn { background: linear-gradient(135deg, #2a5a8c, var(--p)); box-shadow: inset 0 -2px 0 rgba(201, 162, 74, .6); }
+.ci-late .ci-btn { background: var(--coral); box-shadow: none; }
+:root[data-mode=dark] .ci-ok { background: #123a35; color: #6fdac4; }
+
+/* lawyer desktop: navy sidebar with a gold marker, ivory paper beside it */
+.shell.law-desk { padding: 0; gap: 0; grid-template-columns: 268px minmax(0, 1fr); height: 100vh; }
+.law-desk .side { border-radius: 0; box-shadow: none; padding: 22px 14px 16px; color: #fff; position: relative;
+  background: radial-gradient(300px 220px at 100% 0, rgba(201, 162, 74, .3), transparent 70%), linear-gradient(180deg, #0d2a47, var(--p) 62%, #1d4468); }
+.law-desk .side::after { content: ""; position: absolute; inset-block: 0; inset-inline-end: 0; width: 2px; background: linear-gradient(180deg, var(--gold), transparent 70%); }
+.law-desk .brand { padding: 2px 8px 16px; }
+.law-desk .brand img, .law-desk .brand .logo { border: 1.5px solid var(--gold); background: none; box-shadow: 0 0 18px rgba(201, 162, 74, .35); color: var(--goldl); font-family: 'Amiri', serif; font-size: 24px; }
+.law-desk .brand b { color: #fff; }
+.law-desk .nav { gap: 3px; }
+.law-desk .nav button { color: #b9c8da; border-radius: 12px; min-height: 44px; padding: 6px 12px; position: relative; transition: background .15s, color .15s; }
+.law-desk .nav button:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+.law-desk .nav button[aria-current=true] { background: rgba(255, 255, 255, .13); color: #fff; font-weight: 700; box-shadow: inset 0 0 0 1px rgba(227, 194, 116, .4); }
+.law-desk .nav button[aria-current=true]::after { content: ""; position: absolute; inset-inline-start: -14px; top: 9px; bottom: 9px; width: 4px; border-radius: 4px 0 0 4px; background: var(--gold); box-shadow: 0 0 12px var(--gold); }
+[dir=ltr] .law-desk .nav button[aria-current=true]::after { border-radius: 0 4px 4px 0; }
+.law-desk .nav button[aria-current=true] svg { color: var(--goldl); }
+.law-desk .nav .badge { background: var(--coral); font-weight: 700; }
+.law-desk .side .foot { background: rgba(255, 255, 255, .08); color: #dbe6f3; border-radius: 16px; padding: 12px; opacity: 1; }
+.law-desk .side .foot button { background: rgba(255, 255, 255, .12); color: #fff; border-radius: 10px; }
+.law-desk .side .foot button:hover { background: rgba(255, 255, 255, .2); }
+.law-desk .main { border-radius: 0; padding: 0 30px; background: radial-gradient(520px 320px at 96% 0, rgba(201, 162, 74, .10), transparent 70%), radial-gradient(620px 420px at 0 100%, rgba(42, 90, 140, .07), transparent 70%); }
+:root[data-mode=dark] .law-desk .main { background: none; }
+.law-desk .topbar { padding: 22px 0 10px; background: var(--bg); }
+.law-desk .topbar h1 { font-size: 32px; font-weight: 700; }
+.law-desk .topbar h1::after, .topnav .topbar h1::after { content: ""; display: block; width: 46px; height: 3px; border-radius: 3px; background: var(--gold); margin-top: 6px; }
+.law-desk .topbar .tag { background: #fbefcf; color: #7a5a12; font-size: 14px; }
+:root[data-mode=dark] .law-desk .topbar .tag { background: #3a2f12; color: var(--goldl); }
+.law-desk .page { padding: 8px 0 80px; }
+.law-desk .page > * { animation: rise .42s cubic-bezier(.2, .7, .2, 1) both; }
+.law-desk .page > *:nth-child(2) { animation-delay: .05s; } .law-desk .page > *:nth-child(3) { animation-delay: .1s; } .law-desk .page > *:nth-child(4) { animation-delay: .15s; }
+@media (prefers-reduced-motion: reduce) { .law-desk .page > * { animation: none; } }
+@media (max-width: 860px) { .shell.law-desk { grid-template-columns: 1fr; } .law-desk .side { padding: 8px; } .law-desk .side::after, .law-desk .nav button[aria-current=true]::after { display: none; } .law-desk .main { padding: 0 12px; } }
+.mob header .row > * { flex: 0 1 auto; }
+.mob header .bal { direction: rtl; }
+.mob header .bal { unicode-bidi: isolate; direction: rtl; text-align: start; }
+/* «المزيد» menu rows: icon + label on one line, chevron at the end */
+.mob button.card.row { flex-wrap: nowrap; padding: 14px 16px; min-height: 58px; transition: transform .12s, box-shadow .15s; }
+.mob button.card.row:active { transform: scale(.985); }
+.mob button.card.row > .fixed { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; }
+.mob button.card.row svg { flex: none; }
+.mob button.card.row > .fixed > svg { color: var(--gold-ink); }
+.mob button.card.row > svg:last-child { color: var(--mute); }
