@@ -5,11 +5,7 @@ import { today, toArDigits, money, timeAgo, thisMonth } from '../format.js';
 import { frequentCombos } from '../../core/habits.js';
 import { leaveTaken, DEFAULT_WORKDAYS } from '../../core/payroll.js';
 import { usePins } from '../Shortcuts.jsx';
-import { CheckInCard } from './Attendance.jsx';
 
-const DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
-export function greeting() { const hr = new Date().getHours(); return hr < 12 ? 'صباح الخير' : hr < 18 ? 'مساء النور' : 'مساء الخير'; }
-export function dateLine() { const d = new Date(); return `${DAYS[d.getDay()]} ${d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' })}`; }
 export const STATUS = { pending: ['مستني', 'hourglass', '#854f0b', '#faeeda'], approved: ['تم اعتماده', 'check', '#0f6e56', '#e1f5ee'], paid: ['تم صرفها', 'check', '#0f6e56', '#e1f5ee'], rejected: ['تم رفضه', 'x', '#a32d2d', '#fcebeb'] };
 
 export function useLawyerStats({ rows, reqs, leaves }) {
@@ -29,24 +25,13 @@ export function useLawyerStats({ rows, reqs, leaves }) {
   }, [rows, reqs, leaves, me]);
 }
 
-export function BalanceRing({ s, loading }) {
-  const base = Math.max(s.got, s.bal + s.spent, 1);
-  const pct = loading ? 0 : s.bal < 0 ? 1 : Math.max(0, Math.min(1, s.bal / base));
-  const color = s.bal < 0 ? '#e24b4a' : pct < .2 ? '#ef9f27' : '#1d9e75';
-  return (
-    <div class="ring" style={{ '--deg': `${Math.round(pct * 360)}deg`, '--ring': color }}>
-      <div><small>رصيد عهدتك</small><b class="num" style={{ color: s.bal < 0 ? '#c0392b' : undefined }}>{loading ? '…' : money(s.bal)}</b><small>صرفت الشهر ده {money(s.spent)}</small></div>
-    </div>
-  );
-}
-
 export function StatPills({ s, go }) {
   return (
     <div class="pills">
       <button class="pill am" onClick={() => go('reqs', 'pending')}>{toArDigits(s.pend.length)} مستني</button>
       <button class="pill gr" onClick={() => go('reqs', 'approved')}>{toArDigits(s.appr)} تم اعتمادهم الشهر ده</button>
       {s.rej > 0 && <button class="pill rd" onClick={() => go('reqs', 'rejected')}>{toArDigits(s.rej)} مرفوض</button>}
-      {s.leaveLeft != null && <button class="pill" style={{ background: 'var(--card)', border: '1px solid var(--line)' }} onClick={() => go('me')}>إجازاتك {toArDigits(s.leaveLeft)} يوم</button>}
+      {s.leaveLeft != null && <button class="pill" style={{ background: 'var(--card)', border: '1px solid var(--line)' }} onClick={() => go('att')}>إجازاتك {toArDigits(s.leaveLeft)} يوم</button>}
     </div>
   );
 }
@@ -78,27 +63,4 @@ export function Recent({ reqs, go, n = 5 }) {
         </div>); })}
     </div>
   );
-}
-
-/** Phone home (design C). */
-export function LawyerHome({ rows, reqs, checks, leaves, outs, go, onQuick, extras, todayCourts }) {
-  const { me } = useApp();
-  const s = useLawyerStats({ rows, reqs, leaves });
-  return (<>
-    <div class="lh-top">
-      <div><small class="lh-k">{greeting()} · {dateLine()}</small><div class="lh-name">{me.name}</div></div>
-      <button class="lh-av" style={{ cursor: 'pointer' }} onClick={() => go('me')}>{(me.name || '؟').trim()[0]}</button>
-    </div>
-    <div class="body page-in">
-      <CheckInCard checks={checks} leaves={leaves} outs={outs} todayCourts={todayCourts} />
-      {extras}
-      <div class="card ring-card">
-        <BalanceRing s={s} loading={!rows} />
-        {s.pendOut > 0 && <div class="mute" style={{ textAlign: 'center', fontSize: 13, marginTop: 6 }}>بعد اعتماد اللي مستني ({money(s.pendOut)}) هيبقى {money(s.bal - s.pendOut)}</div>}
-        <StatPills s={s} go={go} />
-      </div>
-      <QuickAdd reqs={reqs} onPick={onQuick} />
-      <div class="card"><div class="row" style={{ justifyContent: 'space-between' }}><b>آخر الطلبات</b><button class="lnk" onClick={() => go('reqs')}>الكل</button></div><Recent reqs={reqs} go={go} /></div>
-    </div>
-  </>);
 }

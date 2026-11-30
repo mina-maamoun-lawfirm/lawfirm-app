@@ -69,13 +69,13 @@ export function CheckInCard({ checks, leaves = [], outs = [], compact, todayCour
     await run(() => db.checkIn(v), 'اتسجل حضورك، يوم موفق');
     setBusy(false);
   };
-  const cls = s.late ? 'ci ci-late' : s.work ? 'ci ci-due' : 'ci ci-off';
+  const cls = s.work ? 'ci ci-due' : 'ci ci-off'; // a late check-in is a gentle reminder, not an alarm
   return (
     <div class={cls} style={{ display: 'grid', gap: 10 }}>
       <div class="row" style={{ gap: 10, flexWrap: 'nowrap' }}>
-        <Icon name={s.late ? 'alarm-clock' : 'sun'} />
-        <div style={{ flex: 1 }}><b>{s.late ? 'لسه ماسجلتش حضورك النهارده!' : s.work ? 'صباح الخير — ابدأ يومك' : 'النهارده مش يوم شغل'}</b>
-          <small>{s.late ? `آخر ميعاد كان ${toArDigits(s.by)}، سجّل دلوقتي علشان اليوم مايتحسبش غياب` : s.work ? `سجّل حضورك قبل الساعة ${toArDigits(s.by)}` : 'لو نازل شغل، سجّل حضورك عادي'}</small></div>
+        <Icon name="sun" />
+        <div style={{ flex: 1 }}><b>{s.late ? 'لسه ماسجلتش حضورك النهارده' : s.work ? 'صباح الخير — ابدأ يومك' : 'النهارده مش يوم شغل'}</b>
+          <small>{s.late ? `الميعاد كان ${toArDigits(s.by)} — سجّله دلوقتي علشان اليوم يتحسب حضور` : s.work ? `سجّل حضورك قبل الساعة ${toArDigits(s.by)}` : 'لو نازل شغل، سجّل حضورك عادي'}</small></div>
         {!open && <button class="btn ci-btn fixed" onClick={() => setOpen(true)}><Icon name="map-pin" />ابدأ يومك</button>}
       </div>
       {open && <>

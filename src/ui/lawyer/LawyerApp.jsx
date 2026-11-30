@@ -13,14 +13,19 @@ import { UpdateBox } from '../UpdateBox.jsx';
 import { findUpdate } from '../ota.js';
 import { BioBox } from '../LockGate.jsx';
 import { CheckInCard, MyAttendance, useDayStatus } from './Attendance.jsx';
-import { SessionsCard, MySessions } from './MySessions.jsx';
+import { MySessions } from './MySessions.jsx';
+import { CaseFile } from './CaseFile.jsx';
+import { DayHome } from './DayHome.jsx';
 import { LawyerArchive, LawyerPoas } from './LawyerArchive.jsx';
 import { overdueOut } from '../../core/archive.js';
 import { archSettings } from '../ArchiveParts.jsx';
 import { missingDecisions, addDays } from '../../core/cases.js';
 import { markPending } from '../../core/edits.js';
-import { TasksCard, RejectedCard, LowBalanceCard, MonthSummary, SettleCard, DisplayPrefs } from './Extras.jsx';
-import { LawyerHome, BalanceRing, StatPills, QuickAdd, Recent, useLawyerStats, greeting, dateLine } from './LawyerHome.jsx';
+import { TasksCard, SettleCard, DisplayPrefs } from './Extras.jsx';
+
+/** The four doors, same on desktop (top bar) and phone (tab bar). Every page belongs to one door. */
+const DOOR_OF = { home: 'اليوم', sess: 'القضايا', tasks: 'القضايا', poas: 'القضايا', arch: 'القضايا', new: 'فلوسي', reqs: 'فلوسي', stmt: 'فلوسي', cust: 'فلوسي', att: 'أنا', acct: 'أنا' };
+const DOOR_LIST = [['اليوم', 'house', ['home']], ['القضايا', 'scale', ['sess', 'tasks', 'poas', 'arch']], ['فلوسي', 'wallet', ['new', 'reqs', 'stmt', 'cust']], ['أنا', 'user-round', ['att', 'acct']]];
 
 export function LawyerApp() {
   const app = useApp();
@@ -32,6 +37,8 @@ export function LawyerApp() {
   const [cases, setCases] = useState([]), [sessionsRaw, setSessions] = useState([]), [myClients, setMyClients] = useState([]), [edits, setEdits] = useState([]);
   const [archive, setArchive] = useState([]), [boxes, setBoxes] = useState([]), [poas, setPoas] = useState([]);
   const [tab, setTab] = useState('home');
+  const [doorLast, setDoorLast] = useState({}); // the page he was last on inside each door
+  const [openCase, setOpenCase] = useState(null);
   const [edit, setEdit] = useState(null);
   const [upd, setUpd] = useState(null);
   const prev = useRef(null);
@@ -113,104 +120,92 @@ export function LawyerApp() {
   const bal = useMemo(() => (rows ? rows.reduce((a, r) => a + (+r.i || 0) - (+r.o || 0), 0) : 0), [rows]);
   const rejected = reqs.filter((r) => r.status === 'rejected');
   const logo = app.login?.brand?.logo;
-  const go = (t, f) => { if (t === 'reqs') setReqFilter(f || 'all'); setTab(t); try { document.querySelector('.main')?.scrollTo(0, 0); scrollTo(0, 0); } catch { /* ignore */ } };
-  const todayCourts = [...new Set(sessions.filter((x) => x.h === me.h && x.d === today()).map((x) => x.court).filter(Boolean))];
+  const go = (t, f) => {
+    if (t === 'reqs') setReqFilter(f || 'all');
+    if (t !== 'new') setDoorLast((m) => ({ ...m, [DOOR_OF[t]]: t }));
+    setTab(t);
+    try { document.querySelector('.main')?.scrollTo(0, 0); scrollTo(0, 0); } catch { /* ignore */ }
+  };
+  const mine = useMemo(() => sessions.filter((x) => x.h === me.h), [sessions, me.h]);
+  const todayCourts = [...new Set(mine.filter((x) => x.d === today()).map((x) => x.court).filter(Boolean))];
   const sessExp = (se) => { setPreset({ cc: se.cc, st: `${se.court}${se.circuit ? ' دائرة ' + se.circuit : ''} — جلسة ${se.title || ''}`.trim(), k: Date.now() }); go('new'); };
-  const quick = (c) => { setPreset({ ...c, k: Date.now() }); if (!(desk && (tab === 'home' || !tab))) go('new'); };
-  const lateBar = day.late && tab !== 'home' && <button class="alert red" style={{ width: '100%', border: 0, cursor: 'pointer', textAlign: 'start' }} onClick={() => go('home')}><Icon name="alarm-clock" />لسه ماسجلتش حضورك النهارده — دوس هنا وابدأ يومك</button>;
-  const pendCust = reqs.some((r) => r.type === 'cust' && r.status === 'pending');
-  const homeExtras = <>
-    <RejectedCard reqs={reqs} onEdit={setEdit} />
-    <LowBalanceCard bal={bal} loading={!rows} go={go} pendCust={pendCust} />
-    <MonthSummary rows={rows} reqs={reqs} checks={checks} fixes={fixes} leaves={leaves} />
-    <SessionsCard sessions={sessions.filter((x) => x.h === me.h)} cases={cases} onExp={sessExp} go={go} />
-    <TasksCard tasks={tasks} />
-  </>;
+  const quick = (c) => { setPreset({ ...c, k: Date.now() }); go('new'); };
+  const lateBar = day.late && tab !== 'home' && <button class="alert amber" style={{ width: '100%', border: 0, cursor: 'pointer', textAlign: 'start' }} onClick={() => go('home')}><Icon name="sun" />لسه ماسجلتش حضورك النهارده — دوس هنا وابدأ يومك</button>;
   const extraEnts = myClients.filter((x) => x.status === 'pending' && !lists.entities.some((e) => e.id === x.id)).map((x) => ({ id: x.id, name: x.name + ' (جديد)', type: x.type, pending: true }));
-  const newForm = <NewExpense extraEnts={extraEnts} reqs={reqs} rows={rows} preset={preset} noShortcuts={desk && tab === 'home'} />;
+  const openTasks = tasks.filter((x) => x.status !== 'done').length;
+  // page → [title, icon, badge]
+  const PAGES = { home: ['اليوم', 'house'], sess: ['القضايا والجلسات', 'scale', missN], tasks: ['مهامي', 'list-checks', openTasks], poas: ['التوكيلات', 'stamp'], arch: ['الحفظ', 'archive', archOut],
+    new: ['مصروف جديد', 'circle-plus'], reqs: ['طلباتي', 'inbox', rejected.length], stmt: ['كشف حسابي', 'file-text'], cust: ['العهدة والتسوية', 'hand-coins'], att: ['حضوري وإجازاتي', 'calendar-days'], acct: ['حسابي', 'user-round'] };
+  const sumBadge = (keys) => { let n = 0; for (const k of keys) { const b = PAGES[k][2]; if (b === '!') return '!'; n += b || 0; } return n; };
+  const DOORS = DOOR_LIST.map(([name, icon, keys]) => ({ name, icon, items: keys.filter((k) => desk || k !== 'new').map((k) => [k, ...PAGES[k]]), badge: sumBadge(keys) }));
+  const cur = DOOR_OF[tab] ? tab : 'home';
+  const door = DOORS.find((d) => d.name === DOOR_OF[cur]);
+  const openDoor = (d) => go(doorLast[d.name] || d.items[0][0]);
+  const badgeOf = (b) => (typeof b === 'string' ? b : toArDigits(b));
+  const newForm = <NewExpense extraEnts={extraEnts} reqs={reqs} rows={rows} preset={preset} />;
   const pages = {
-    home: null,
+    home: <DayHome rows={rows} reqs={reqs} checks={checks} fixes={fixes} leaves={leaves} outs={outs} go={go} onQuick={quick} onEdit={setEdit} onOpenCase={setOpenCase} onExp={sessExp}
+      mine={mine} allSessions={sessions} cases={cases} edits={edits} tasks={tasks} missN={missN} archLate={archLate} todayCourts={todayCourts} />,
     new: newForm,
     reqs: <MyRequests key={reqFilter} initial={reqFilter} reqs={reqs} onEdit={setEdit} />,
     stmt: <MyStatement rows={rows} />,
     cust: <><CustodyForm bal={bal} /><SettleCard rows={rows} reqs={reqs} /></>,
     tasks: <TasksCard tasks={tasks} all />,
-    sess: <MySessions extraEnts={extraEnts} sessions={sessions.filter((x) => x.h === me.h)} all={sessions} cases={cases} edits={edits} onExp={sessExp} me={me} archive={archive} boxes={boxes} poas={poas} />,
+    sess: <MySessions extraEnts={extraEnts} sessions={mine} all={sessions} cases={cases} edits={edits} onExp={sessExp} me={me} archive={archive} boxes={boxes} poas={poas} />,
     arch: <LawyerArchive archive={archive} />,
     poas: <LawyerPoas poas={poas} cases={cases.filter((c) => (c.lawyers || []).includes(me.h))} />,
     att: <MyAttendance checks={checks} fixes={fixes} leaves={leaves} slips={slips} />,
     acct: <><DisplayPrefs /><Account /></>,
-    me: <><button class="card row" style={{ justifyContent: 'space-between', cursor: 'pointer', border: '1px solid var(--line)', width: '100%' }} onClick={() => go('sess')}><span><Icon name="scale" /> القضايا والجلسات</span>{missN > 0 ? <span class="tag red">{toArDigits(missN)} من غير قرار</span> : <Icon name="chevron-left" />}</button><button class="card row" style={{ justifyContent: 'space-between', cursor: 'pointer', border: '1px solid var(--line)', width: '100%' }} onClick={() => go('arch')}><span><Icon name="archive" /> الحفظ</span>{archOut > 0 ? <span class="tag amber">{toArDigits(archOut)} ملف معاك</span> : <Icon name="chevron-left" />}</button><TasksCard tasks={tasks} all /><MyAttendance checks={checks} fixes={fixes} leaves={leaves} slips={slips} /><CustodyForm bal={bal} /><SettleCard rows={rows} reqs={reqs} /><DisplayPrefs /><Account /></>,
   };
   const editModal = edit && <Modal title="تعديل الطلب" onClose={() => setEdit(null)}><NewExpense req={edit} extraEnts={extraEnts} reqs={reqs} rows={rows} onDone={() => setEdit(null)} /></Modal>;
+  const caseModal = openCase && <CaseFile id={openCase} cases={cases} sessions={sessions} edits={edits} extraEnts={extraEnts} archive={archive} boxes={boxes} poas={poas} onClose={() => setOpenCase(null)} />;
   const updBar = upd && <div class="alert amber"><Icon name="download" />فيه نسخة جديدة ({upd.version}). <button class="lnk" onClick={() => openExternal(upd.url)}>نزّلها</button></div>;
+  const subRow = door.items.length > 1 && <div class="sub">{door.items.map(([k, label, icon, b]) => <button key={k} aria-current={cur === k} onClick={() => go(k)}><Icon name={icon} size={16} />{label}{b ? <span class="badge">{badgeOf(b)}</span> : null}</button>)}</div>;
 
   if (desk) {
-    const openTasks = tasks.filter((x) => x.status !== 'done').length;
-    const NAV = [['home', 'الرئيسية', 'house'], ['new', 'مصروف جديد', 'circle-plus'], ['reqs', 'طلباتي', 'inbox', rejected.length], ['sess', 'القضايا والجلسات', 'scale', missN], ['tasks', 'مهامي', 'list-checks', openTasks], ['stmt', 'كشف حسابي', 'file-text'], ['poas', 'التوكيلات', 'stamp'], ['arch', 'الحفظ', 'archive', archOut], ['cust', 'العهدة والتسوية', 'wallet'], ['att', 'حضوري وإجازاتي', 'calendar-days', day.need ? 1 : 0], ['acct', 'حسابي', 'user-round']];
-    const cur = NAV.some((x) => x[0] === tab) ? tab : 'home';
     return (
-      <div class="shell law-desk">
-        <aside class="side">
-          <div class="brand">{logo ? <img src={logo} alt="" /> : <span class="logo">م</span>}<b>{APP_NAME}</b></div>
-          <nav class="nav">{NAV.map(([k, l, ic, b]) => <button key={k} aria-current={cur === k} onClick={() => go(k)}><Icon name={ic} />{l}{b ? <span class="badge">{k === 'att' ? '!' : toArDigits(b)}</span> : null}</button>)}</nav>
-          <div class="foot"><span>{me.name}</span>{app.deputy && <button onClick={() => app.switchView('admin')}>واجهة الإدارة</button>}<button onClick={() => auth.signOut()}>خروج</button></div>
-        </aside>
-        <main class="main">
-          <div class="topbar"><h1>{cur === 'home' ? `${greeting()}، ${(me.name || '').split(' ')[0]}` : NAV.find((x) => x[0] === cur)[1]}</h1><div class="sp" /><span class="mute">{dateLine()}</span><span class="tag" style={{ fontSize: 14 }}>عهدتك <b class="num">{rows ? money(bal) : '…'}</b></span></div>
-          <div class="page page-in" key={cur}>
-            {updBar}{lateBar}
-            {cur === 'home' ? <DeskHome rows={rows} reqs={reqs} checks={checks} leaves={leaves} outs={outs} go={go} newForm={newForm} onQuick={quick} extras={homeExtras} todayCourts={todayCourts} /> : pages[cur]}
+      <div class="shell topnav lw">
+        <header class="tn">
+          <div class="tn-brand">{logo ? <img src={logo} alt="" /> : <span class="logo">م</span>}<span><b>{APP_NAME}</b></span></div>
+          <nav class="tn-tabs">
+            {DOORS.map((d) => <button key={d.name} aria-current={d === door} onClick={() => openDoor(d)}><Icon name={d.icon} size={18} />{d.name}{d.badge ? <span class="badge">{badgeOf(d.badge)}</span> : null}</button>)}
+          </nav>
+          <div class="tn-end">
+            <span class="tn-user">{me.name}</span>
+            {app.deputy && <button class="tn-link" onClick={() => app.switchView('admin')}>واجهة الإدارة</button>}
+            <button class="tn-link" onClick={() => auth.signOut()}>خروج</button>
           </div>
+        </header>
+        {subRow}
+        <main class="main">
+          {cur !== 'home' && <div class="topbar"><h1>{PAGES[cur][0]}</h1><div class="sp" /><span class="tag" style={{ fontSize: 14 }}>عهدتك <b class="num">{rows ? money(bal) : '…'}</b></span></div>}
+          <div class={'page page-in' + (['new', 'cust', 'acct'].includes(cur) ? ' narrow' : '')} key={cur} style={cur === 'home' ? { paddingTop: 22 } : undefined}>{updBar}{lateBar}{pages[cur]}</div>
         </main>
-        {editModal}
+        {editModal}{caseModal}
       </div>
     );
   }
-  const TABS = [['home', 'الرئيسية', 'house'], ['reqs', 'طلباتي', 'inbox', rejected.length], ['new', '', 'plus'], ['stmt', 'كشفي', 'file-text'], ['me', 'أنا', 'user-round', day.need ? '!' : tasks.filter((x) => x.status !== 'done').length]];
-  const cur = TABS.some((x) => x[0] === tab) || tab === 'sess' || tab === 'cust' || tab === 'arch' ? tab : 'home';
+  // phone: الرئيسية / القضايا / + / فلوسي / أنا
+  const TABS = [['home', 'الرئيسية', 'house'], ['sess', 'القضايا', 'scale', missN], ['new', '', 'plus'], ['reqs', 'فلوسي', 'wallet', rejected.length], ['att', 'أنا', 'user-round']];
+  const on = (k) => (k === 'new' ? cur === 'new' : cur !== 'new' && DOOR_OF[cur] === DOOR_OF[k]);
   return (
     <div class="mob">
-      {cur === 'home' ? <LawyerHome rows={rows} reqs={reqs} checks={checks} leaves={leaves} outs={outs} go={go} onQuick={quick} extras={homeExtras} todayCourts={todayCourts} /> : (
+      {cur === 'home' ? null : (
         <header style={{ paddingBottom: 14 }}>
           <div class="row" style={{ justifyContent: 'space-between' }}>
-            <b style={{ fontSize: 17 }}>{{ new: 'مصروف جديد', reqs: 'طلباتي', stmt: 'كشف حسابي', me: me.name, sess: 'القضايا والجلسات', arch: 'الحفظ', cust: 'العهدة والتسوية' }[cur]}</b>
+            <b style={{ fontSize: 17 }}>{PAGES[cur][0]}</b>
             <span class="fixed" style={{ fontSize: 13, opacity: .9 }}>عهدتك <b class="num">{rows ? money(bal) : '…'}</b></span>
           </div>
         </header>
       )}
-      {cur !== 'home' && <div class="body page-in" key={cur}>{updBar}{lateBar}{pages[cur]}</div>}
-      {cur === 'home' && updBar && <div style={{ padding: '0 14px' }}>{updBar}</div>}
+      {subRow}
+      <div class={'body page-in' + (cur === 'home' ? ' home' : '')} key={cur}>{updBar}{lateBar}{pages[cur]}</div>
       <nav class="tabbar"><div>{TABS.map(([k, l, ic, b]) => k === 'new'
-        ? <button key={k} class="plus" aria-label="مصروف جديد" aria-current={cur === k} onClick={() => go('new')}><span><Icon name="plus" /></span></button>
-        : <button key={k} aria-current={cur === k} onClick={() => go(k)}><Icon name={ic} />{l}{b ? <span class="badge">{typeof b === 'string' ? b : toArDigits(b)}</span> : null}</button>)}</div></nav>
-      {editModal}
+        ? <button key={k} class="plus" aria-label="مصروف جديد" aria-current={on(k)} onClick={() => go('new')}><span><Icon name="plus" /></span></button>
+        : <button key={k} aria-current={on(k)} onClick={() => go(doorLast[DOOR_OF[k]] || k)}><Icon name={ic} />{l}{b ? <span class="badge">{badgeOf(b)}</span> : null}</button>)}</div></nav>
+      {editModal}{caseModal}
     </div>
   );
-}
-
-function DeskHome({ rows, reqs, checks, leaves, outs, go, newForm, onQuick, extras, todayCourts }) {
-  const s = useLawyerStats({ rows, reqs, leaves });
-  return (<>
-    <div class="law-top">
-      <CheckInCard checks={checks} leaves={leaves} outs={outs} compact todayCourts={todayCourts} />
-      <div class="card" style={{ display: 'grid', placeItems: 'center' }}><BalanceRing s={s} loading={!rows} /></div>
-      <div class="card" style={{ display: 'grid', gap: 10, alignContent: 'center' }}>
-        <div class="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}><span class="mute">استلمت الشهر ده</span><b class="num inc">{money(s.got)}</b></div>
-        <div class="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}><span class="mute">صرفت الشهر ده</span><b class="num exp">{money(s.spent)}</b></div>
-        {s.pendOut > 0 && <div class="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}><span class="mute">قيد المراجعة</span><b class="num">{money(s.pendOut)}</b></div>}
-        <StatPills s={s} go={go} />
-      </div>
-    </div>
-    <div class="law-grid" style={{ marginTop: 14 }}>
-      {newForm}
-      <div style={{ display: 'grid', gap: 14 }}>
-        {extras}
-        <div class="card"><QuickAdd reqs={reqs} onPick={onQuick} /></div>
-        <div class="card"><div class="row" style={{ justifyContent: 'space-between' }}><b>آخر الطلبات</b><button class="lnk" onClick={() => go('reqs')}>الكل</button></div><Recent reqs={reqs} go={go} n={8} /></div>
-      </div>
-    </div>
-  </>);
 }
 
 function NewExpense({ req, onDone, reqs = [], rows = [], preset, noShortcuts, extraEnts = [] }) {
