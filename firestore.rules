@@ -125,7 +125,8 @@ service cloud.firestore {
     match /closings/{cc} { allow read: if can('reports') || can('ledger_view'); allow write: if can('reports') || can('ledger_edit'); }
     // ---- cases and sessions: the office manages them; a lawyer sees the cases he's on and records his sessions
     match /cases/{id} {
-      allow read: if can('cases') || (active() && me().h in resource.data.lawyers);
+      // every active lawyer reads every case (the assignment is for follow-up, not for access); he changes nothing himself, he sends a proposal (caseedits)
+      allow read: if can('cases') || active();
       allow write: if can('cases');
       // a lawyer can file a case he's on; it waits for the office's approval and he can fix it until then
       allow create: if active() && me().h in request.resource.data.lawyers && request.resource.data.pending == true && request.resource.data.by == request.auth.uid;
@@ -159,6 +160,15 @@ service cloud.firestore {
       allow update: if can('cases') || (active() && resource.data.h == me().h && request.resource.data.h == me().h
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['decision', 'note', 'next', 'status', 'doneAt', 'doneBy', 'nextId', 'deadline', 'judgment']));
       allow delete: if can('cases');
+    }
+    // ---- proposals from lawyers: a change to a case, a new session or a decision. The office approves or rejects; a lawyer withdraws his own that is still waiting.
+    match /caseedits/{id} {
+      allow read: if can('cases') || (active() && resource.data.h == me().h);
+      allow create: if active() && request.resource.data.h == me().h && request.resource.data.by == request.auth.uid
+        && request.resource.data.status == 'pending' && request.resource.data.kind in ['case', 'session', 'decision']
+        && request.resource.data.keys().hasOnly(['kind', 'caseId', 'h', 'by', 'ts', 'status', 'changes', 'note', 'session', 'sessionId', 'decision', 'title']);
+      allow update: if can('cases');
+      allow delete: if can('cases') || (active() && resource.data.h == me().h && resource.data.status in ['pending', 'rejected']);
     }
     match /leaves/{id} {
       allow read: if payroll() || mine();

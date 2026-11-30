@@ -112,7 +112,7 @@ export function ArchiveTable({ files, idx, onOpen, q, limit = 300 }) {
     <div class="tbl-wrap"><table class="tbl">
       <thead><tr><th>الموكل</th><th>الخصم</th><th>الدعوى</th><th>الموضوع / آخر ما تم</th><th>الصندوق</th><th>الحالة</th></tr></thead>
       <tbody>{list.slice(0, limit).map((f) => (
-        <tr key={f.id} class={onOpen ? 'click' : ''} onClick={() => onOpen && onOpen(f)} style={f.status === 'خرج مؤقتا' ? { background: '#fef6d8' } : {}}>
+        <tr key={f.id} class={(onOpen ? 'click' : '') + (f.status === 'خرج مؤقتا' ? ' hint-row' : '')} onClick={() => onOpen && onOpen(f)}>
           <td>{entName(idx, f)}{f.originals && <span class="tag green" style={{ marginInlineStart: 6 }}>أصول</span>}</td><td>{f.opponent}</td>
           <td class="num">{f.caseNo}{f.year ? ' / ' + f.year : ''}<br /><small class="mute">{f.court}{f.circuit ? ' — د' + f.circuit : ''}</small></td>
           <td>{f.subject}<br /><small class="mute">{f.last}</small></td>

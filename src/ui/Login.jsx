@@ -92,7 +92,6 @@ export function Setup({ signedIn }) {
     try {
       const u = signedIn ? user : await auth.signUp(email.trim(), pw);
       await db.claimOwner(u.uid, name.trim(), u.email || email.trim());
-      localStorage.setItem('lf.remember', remember ? '1' : '0');
     } catch (x) { setErr(errText(x)); } finally { setBusy(false); }
   };
   return (

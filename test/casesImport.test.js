@@ -65,6 +65,19 @@ describe('planCases', () => {
     expect(new Set(p.items.map((i) => i.doc.court))).toEqual(new Set(['محكمة شبرا الخيمة']));
     expect(p.stats.courts).toMatchObject({ before: 2, after: 1 });
   });
+  it('a court typed «محكمه» (with ه) gets one «محكمة» in front, not two', () => {
+    const p = planCases([row({ court: 'محكمه جنوب الزقازيق الابتدائيه' })], base);
+    expect(p.items[0].doc.court).toBe('محكمة جنوب الزقازيق الابتدائية');
+    expect(courtKey('محكمة محكمه جنوب الزقازيق الابتدائية')).toBe(courtKey('محكمة جنوب الزقازيق الابتدائية'));
+  });
+  it('importing the same report twice adds nothing the second time (also cases with no number)', () => {
+    const rows = [row({ fileNo: '1', court: 'محكمه جنوب الزقازيق الابتدائيه', no: '1150', year: '2023' }), row({ fileNo: '2', court: 'شبرا الخيمة', no: '' , year: ''}), row({ fileNo: '3', court: 'شبرا الخيمة', no: '9', year: '2021' })];
+    const first = planCases(rows, base);
+    expect(first.items).toHaveLength(3);
+    const existing = first.items.map((i) => i.doc);
+    const second = planCases(rows, { ...base, existing });
+    expect(second.items).toHaveLength(0); expect(second.stats.skipped).toBe(3);
+  });
   it('a court the app already knows keeps the app\'s spelling', () => {
     const p = planCases([row({ court: 'شمال القاهره' })], { ...base, knownCourts: ['محكمة شمال القاهرة'] });
     expect(p.items[0].doc.court).toBe('محكمة شمال القاهرة');

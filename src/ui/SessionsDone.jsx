@@ -13,13 +13,13 @@ const DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', '�
 const dayName = (d) => DAYS[new Date(d + 'T12:00:00Z').getUTCDay()];
 
 function Line({ s, c, L, showLawyer, canCases, all }) {
-  const { db, user, settings, idx } = useApp();
+  const { db, user, settings, idx, me } = useApp();
   const [v, setV] = useState({ dec: '', next: '', note: '', outcome: '', circuit: '' });
   const [busy, setBusy] = useState(false), [other, setOther] = useState(false);
   const choices = c?.work ? workChoices(c, all, L) : L.allDecisions;
   const set = (k) => (x) => setV((o) => ({ ...o, [k]: x }));
   const t = today(), late = daysBetween(s.d, t);
-  const save = async () => { setBusy(true); await saveDecision({ db, s, caseDoc: c, v, settings, by: user.uid, canCases }); setBusy(false); };
+  const save = async () => { setBusy(true); await saveDecision({ db, s, caseDoc: c, v, settings, by: user.uid, canCases, h: me?.h }); setBusy(false); };
   return (
     <div class="card" style={{ display: 'grid', gap: 8, borderInlineStart: `4px solid ${late > 0 ? '#e24b4a' : 'var(--p)'}` }}>
       <div class="row" style={{ justifyContent: 'space-between', gap: 6 }}>
@@ -41,7 +41,7 @@ function Line({ s, c, L, showLawyer, canCases, all }) {
       </div>
       {v.dec && !other && <input value={v.note} onInput={(e) => set('note')(e.target.value)} placeholder={v.dec === 'حكم' ? 'منطوق الحكم باختصار' : 'تفاصيل (اختياري)'} />}
       {other && v.dec && <input value={v.note} onInput={(e) => set('note')(e.target.value)} placeholder="تفاصيل زيادة (اختياري)" />}
-      {v.dec && <div><button class="btn pri sm" disabled={busy} onClick={save}><Icon name="check" />{busy ? 'لحظة…' : 'حفظ وترحيل'}</button></div>}
+      {v.dec && <div><button class="btn pri sm" disabled={busy} onClick={save}><Icon name="check" />{busy ? 'لحظة…' : canCases ? 'حفظ وترحيل' : 'ابعت للاعتماد'}</button></div>}
     </div>
   );
 }

@@ -8,8 +8,8 @@ import { attendanceMonth, leaveTaken, workDaysBetween, DEFAULT_WORKDAYS, DAY_SHO
 
 export const ST = {
   present: ['حاضر', '#059669', 'check'], court: ['محكمة', '#2563eb', 'scale'], mission: ['مأمورية', '#7c3aed', 'briefcase'],
-  leave: ['إجازة', '#d97706', 'tree-palm'], absent: ['غياب', '#dc2626', 'x'], off: ['راحة', '#94a3b8', 'minus'],
-  missing: ['مش مسجل', '#9ca3af', 'circle-question-mark'], future: ['', '#e5e7eb', 'dot'],
+  leave: ['إجازة', '#d97706', 'tree-palm'], absent: ['غياب', '#dc2626', 'x'], off: ['راحة', '#64748b', 'minus'],
+  missing: ['مش مسجل', '#6b7280', 'circle-question-mark'], future: ['', '#e5e7eb', 'dot'],
 };
 export const PLACES = { office: 'المكتب', court: 'محكمة', mission: 'مأمورية' };
 const hhmm = (ms) => (ms ? new Date(ms).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' }) : '');

@@ -613,3 +613,10 @@ kbd { font: 600 11.5px 'IBM Plex Sans Arabic', sans-serif; background: rgba(255,
   .dnav { width: 24px; border-radius: 8px; }
   .dchip span .u { display: none; }
 }
+
+/* dark-mode fixes (audit v2.11.1): rows highlighted in cream, and the treasury figure on the home band */
+.hint-row { background: #fef6d8; }
+:root[data-mode=dark] .hint-row, :root[data-mode=dark] tr.hint-row > td { background: color-mix(in srgb, #d8b45c 16%, var(--card)); }
+:root[data-mode=dark] .band .m1 { --mc: var(--info); }
+.chip.dc { color: var(--dc); }
+:root[data-mode=dark] .chip.dc { color: color-mix(in srgb, var(--dc) 60%, #fff); }

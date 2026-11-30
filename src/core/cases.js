@@ -62,7 +62,8 @@ export function openDeadlines(sessions, today) {
 }
 
 /** Sessions whose date passed with no decision recorded. */
-export const missingDecisions = (sessions, today) => sessions.filter((s) => s.status !== 'done' && s.d < today).sort((a, b) => (a.d < b.d ? -1 : 1));
+/** Sessions that passed with no decision. One whose decision is already sent for approval (pd) is not «missing». */
+export const missingDecisions = (sessions, today) => sessions.filter((s) => s.status !== 'done' && !s.pd && s.d < today).sort((a, b) => (a.d < b.d ? -1 : 1));
 
 export const WORK_DONE = 'انتهى العمل';
 export const caseTitle = (c) => (!c ? '' : c.work ? `${c.workType || 'عمل إداري'}${c.subject ? ' — ' + c.subject : ''}` : `${c.no || '؟'}${c.year ? ' لسنة ' + c.year : ''}${c.kind ? ' ' + c.kind : ''}`);

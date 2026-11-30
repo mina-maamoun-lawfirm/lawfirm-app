@@ -13,11 +13,15 @@ export function dayStrip(sessions, from, days = 8, keep = () => true, today = ''
   return list;
 }
 
+/** Who an upcoming session belongs to once the case's lawyers are set: kept if he is still on the case, otherwise the first lawyer (a session from the import has none). */
+export const sessionHolder = (s, lawyers = []) => (lawyers.length && (!s.h || !lawyers.includes(s.h)) ? lawyers[0] : s.h);
+
 /**
  * Running cases (not closed, not an administrative work) with no coming session. Left out on purpose:
  * a case with a session that passed without a decision (record the decision first, it asks for the next date)
  * and a case with a deadline still open (the deadlines tab follows it). Oldest last session first.
  */
+
 export function casesWithoutNext(cases, sessions, today) {
   const by = {}; for (const s of sessions) (by[s.caseId] ||= []).push(s);
   const out = [];

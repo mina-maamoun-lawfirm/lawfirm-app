@@ -22,7 +22,7 @@ const ROW_KEYS = ['id', 'd', 'dir', 'ana', 'cc', 'st', 'h', 'o', 'i', 'by', 'req
 export const cleanRow = (r) => { const o = {}; for (const k of ROW_KEYS) if (r[k] !== undefined && r[k] !== '' && r[k] !== null && !(k === 'o' || k === 'i') ) o[k] = r[k]; if (+r.o) o.o = Math.round(+r.o * 100) / 100; if (+r.i) o.i = Math.round(+r.i * 100) / 100; return o; };
 
 // extra collections included in full backups / restore
-export const EXTRA = ['bills', 'stmts', 'staff', 'att', 'attfix', 'leaves', 'advances', 'payroll', 'payslips', 'attout', 'tasks', 'cases', 'sessions', 'newclients', 'closings', 'archive', 'boxes', 'poas'];
+export const EXTRA = ['bills', 'stmts', 'staff', 'att', 'attfix', 'leaves', 'advances', 'payroll', 'payslips', 'attout', 'tasks', 'cases', 'sessions', 'newclients', 'closings', 'archive', 'boxes', 'poas', 'caseedits'];
 const tsMs = (v) => (typeof v === 'number' ? v : v?.toMillis ? v.toMillis() : v?.seconds ? v.seconds * 1000 : v ? +new Date(v) : 0);
 
 export function createDb(F, fs) {
@@ -231,15 +231,18 @@ export function createDb(F, fs) {
     // ---------- cases and sessions
     /** One-time move of the old program's cases: adds cases and their sessions; never deletes anything. items: [{doc, sessions}] */
     importCases: async (items, onStep = () => {}) => {
+      // a case and all its sessions always go in the same batch, so a dropped connection never leaves a case with some of its sessions missing
       let b = F.writeBatch(fs), n = 0, done = 0;
-      const put = async (name, v) => { b.set(d(name, newId()), JSON.parse(JSON.stringify(v))); if (++n % 300 === 0) { await b.commit(); b = F.writeBatch(fs); } };
       for (const it of items) {
+        const need = 1 + it.sessions.length;
+        if (n && n + need > 450) { await b.commit(); b = F.writeBatch(fs); n = 0; }
         const caseId = newId(); const ts = Date.now();
-        b.set(d('cases', caseId), JSON.parse(JSON.stringify({ ...it.doc, ts, by: actor.uid }))); if (++n % 300 === 0) { await b.commit(); b = F.writeBatch(fs); }
-        for (const s of it.sessions) await put('sessions', { ...s, caseId, ts, by: actor.uid, ...(s.status === 'done' ? { doneBy: actor.uid } : {}) }); // no doneAt on purpose: it would make every old decision look like a fresh one that still needs a message to the client
+        b.set(d('cases', caseId), JSON.parse(JSON.stringify({ ...it.doc, ts, by: actor.uid })));
+        for (const s of it.sessions) b.set(d('sessions', newId()), JSON.parse(JSON.stringify({ ...s, caseId, ts, by: actor.uid, ...(s.status === 'done' ? { doneBy: actor.uid } : {}) }))); // no doneAt on purpose: it would flood the client-messages badge with old decisions
+        n += need;
         if (++done % 25 === 0) onStep(`${done} من ${items.length} قضية…`);
       }
-      await b.commit();
+      if (n) await b.commit();
     },
     watchCases: (cb, err, { h } = {}) => F.onSnapshot(h ? F.query(c('cases'), F.where('lawyers', 'array-contains', h)) : c('cases'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
     saveCase: (v) => { const { id, ...rest } = v; const ref = d('cases', id || newId()); return F.setDoc(ref, JSON.parse(JSON.stringify(rest))).then(() => ref.id); },
@@ -256,6 +259,11 @@ export function createDb(F, fs) {
       }
       await F.updateDoc(d('sessions', s.id), JSON.parse(JSON.stringify({ decision, note: note || '', next: next || '', status: 'done', doneAt: Date.now(), doneBy: by, nextId, deadline: deadline || null, judgment: judgment || null })));
     },
+    // ---------- proposals from lawyers (case data, a new session, a decision): they wait for the office's approval
+    watchCaseEdits: (cb, err, { h } = {}) => F.onSnapshot(h ? F.query(c('caseedits'), F.where('h', '==', h)) : c('caseedits'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    proposeEdit: async (v) => { const id = newId(); await F.setDoc(d('caseedits', id), JSON.parse(JSON.stringify({ ...v, status: 'pending', ts: Date.now() }))); return id; },
+    withdrawEdit: (id) => F.deleteDoc(d('caseedits', id)),
+    decideEdit: (id, ok, by, why = '') => F.updateDoc(d('caseedits', id), JSON.parse(JSON.stringify({ status: ok ? 'approved' : 'rejected', decidedBy: by, decidedAt: Date.now(), ...(why ? { why } : {}) }))),
     markDeadline: (s, done) => F.updateDoc(d('sessions', s.id), { deadline: { ...s.deadline, done: done || null } }),
 
     // ---------- new clients from lawyers, statement closings

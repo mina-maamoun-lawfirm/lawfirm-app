@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { courtsFromCases, legalLists, pendingCourts, canonCourt, oppositeRole, currentCircuit, withCourt, toRecord, SPECIAL } from '../src/core/legal.js';
+import { courtsFromCases, legalLists, pendingCourts, canonCourt, fixCourtName, oppositeRole, currentCircuit, withCourt, toRecord, SPECIAL } from '../src/core/legal.js';
 
 const cases = [
   { id: 'a', court: 'محكمة شمال القاهرة', circuit: '5' },
@@ -36,4 +36,12 @@ test('a transfer moves the case to the circuit of its next session', () => {
 test('«ما تم بالجلسات» shows today and every past session without a decision, oldest first', () => {
   const s = [{ id: 1, d: '2026-11-30' }, { id: 2, d: '2026-11-25' }, { id: 3, d: '2026-12-02' }, { id: 4, d: '2026-11-20', status: 'done' }];
   expect(toRecord(s, '2026-11-30').map((x) => x.id)).toEqual([2, 1]);
+});
+
+test('a doubled «محكمة محكمه» prefix is repaired, any other court name is left alone', () => {
+  expect(fixCourtName('محكمة محكمه جنوب الزقازيق الابتدائية')).toBe('محكمة جنوب الزقازيق الابتدائية');
+  expect(fixCourtName('محكمة  محكمة   إستئناف الزقازيق')).toBe('محكمة إستئناف الزقازيق');
+  expect(fixCourtName('محكمة شمال القاهرة')).toBe('محكمة شمال القاهرة');
+  expect(fixCourtName('محكمه شمال القاهرة')).toBe('محكمه شمال القاهرة');
+  expect(fixCourtName('')).toBe('');
 });

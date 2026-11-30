@@ -25,6 +25,7 @@ import { overdueOut } from '../../core/archive.js';
 import { archSettings } from '../ArchiveParts.jsx';
 import { Statements } from './Statements.jsx';
 import { openDeadlines, missingDecisions, caseTitle } from '../../core/cases.js';
+import { markPending } from '../../core/edits.js';
 import { monthlyCandidates, prevMonth } from '../../core/monthly.js';
 import { Settings } from './Settings.jsx';
 import { SearchPalette } from './SearchPalette.jsx';
@@ -40,7 +41,8 @@ export function AdminApp() {
   const [bills, setBills] = useState([]);
   const [stMarks, setStMarks] = useState({});
   const [leaves, setLeaves] = useState([]);
-  const [cases, setCases] = useState([]), [sessions, setSessions] = useState([]), [newClients, setNewClients] = useState([]);
+  const [cases, setCases] = useState([]), [sessionsRaw, setSessions] = useState([]), [newClients, setNewClients] = useState([]), [edits, setEdits] = useState([]);
+  const sessions = useMemo(() => markPending(sessionsRaw, edits), [sessionsRaw, edits]); // a session whose decision waits for approval is not «missing a decision»
   const [archive, setArchive] = useState([]), [boxes, setBoxes] = useState([]), [poas, setPoas] = useState([]);
   const lastYm = prevMonth(today());
   const [fees, setFees] = useState([]);
@@ -59,7 +61,7 @@ export function AdminApp() {
     if (can('ledger_view')) offs.push(db.watchBills(setBills, () => {}));
     if (can('ledger_view')) offs.push(db.watchStmtMarks(lastYm, setStMarks, () => {}));
     if (can('payroll')) offs.push(db.watchLeaves(setLeaves, () => {}));
-    if (can('cases')) offs.push(db.watchCases(setCases, () => {}), db.watchSessions(setSessions, () => {}));
+    if (can('cases')) offs.push(db.watchCases(setCases, () => {}), db.watchSessions(setSessions, () => {}), db.watchCaseEdits(setEdits, () => {}));
     if (can('clients') || can('approve')) offs.push(db.watchNewClients(setNewClients, () => {}));
     if (can('cases')) offs.push(db.watchArchive(setArchive, () => {}), db.watchBoxes(setBoxes, () => {}));
     if (can('cases') || can('clients')) offs.push(db.watchPoas(setPoas, () => {}));
@@ -136,11 +138,11 @@ export function AdminApp() {
   }, [!!rows]);
 
   const pend = requests.filter((r) => r.status === 'pending');
-  const ctx = { ...app, rows: rows || [], loaded: !!rows, requests, fees, bills, cases, sessions, newClients, archive, boxes, poas, users, phones, calc, closed, setPage };
+  const ctx = { ...app, rows: rows || [], loaded: !!rows, requests, fees, bills, cases, sessions, edits, newClients, archive, boxes, poas, users, phones, calc, closed, setPage };
   AdminCtx.current = ctx;
 
   const pendClients = newClients.filter((x) => x.status === 'pending').length;
-  const pendCases = cases.filter((x) => x.pending).length;
+  const pendCases = cases.filter((x) => x.pending).length + edits.filter((e) => e.status === 'pending').length;
   const reviewEnts = can('clients') || can('settings') ? lists.entities.filter((e) => e.review).length : 0;
   const msgs = clientMsgCount(sessions, cases);
   // grouped navigation; each item: [key, label, icon, visible, badge]

@@ -1,6 +1,6 @@
 import { h } from 'preact';
 import { useState } from 'preact/hooks';
-import { Modal, Field, run, toast, Icon, DateInput } from './kit.jsx';
+import { Modal, Field, run, toast, Icon, DateInput, useApp } from './kit.jsx';
 import { fmtDate, toArDigits } from './format.js';
 import { suggestDeadline, deadlineFor, deadlineTypes, addDays } from '../core/cases.js';
 import { legalLists, findCourt, TRANSFER, workTypeOf, FOLLOW, SPECIAL } from '../core/legal.js';
@@ -11,7 +11,7 @@ export const needsNext = (dec) => !!dec && !NO_NEXT.includes(dec);
 export const nextLabel = (dec, work) => (work ? 'ميعاد المتابعة الجاية' : dec === 'حجز للحكم' || dec === 'مد أجل الحكم' ? 'ميعاد النطق بالحكم' : 'الجلسة الجاية');
 
 /** Check and save what happened at a session; returns true when saved. Shared by the single form and «ما تم بالجلسات». */
-export async function saveDecision({ db, s, caseDoc, v, settings, by, canCases }) {
+export async function saveDecision({ db, s, caseDoc, v, settings, by, canCases, h }) {
   const { note = '', next = '', outcome = '', circuit = '' } = v;
   const dec = String(v.dec || '').trim();
   if (!dec) return toast('اختار القرار'), false;
@@ -21,8 +21,11 @@ export async function saveDecision({ db, s, caseDoc, v, settings, by, canCases }
   if (dec === TRANSFER && !circuit.trim()) return toast('اختار الدايرة الجديدة'), false;
   const dlType = v.dl !== undefined ? v.dl : (dec === 'حكم' || dec === 'شطب' ? suggestDeadline(caseDoc, dec) : '');
   const deadline = dlType ? deadlineFor(dlType, s.d, settings) : null;
+  const payload = { decision: dec, note: note.trim(), next: needsNext(dec) ? next : '', deadline, judgment: dec === 'حكم' ? { outcome, d: s.d } : null, circuit: dec === TRANSFER ? circuit.trim() : '' };
+  // a lawyer's decision is a proposal: it counts when the office approves it
+  if (!canCases) return run(() => db.proposeEdit({ kind: 'decision', caseId: s.caseId, sessionId: s.id, h: h || s.h, by, title: s.title || '', decision: payload }), 'اتبعت القرار للمكتب علشان يعتمده');
   return run(async () => {
-    await db.recordDecision(s, { decision: dec, note: note.trim(), next: needsNext(dec) ? next : '', deadline, judgment: dec === 'حكم' ? { outcome, d: s.d } : null, circuit: dec === TRANSFER ? circuit.trim() : '' }, by);
+    await db.recordDecision(s, payload, by);
     if (dec === TRANSFER && canCases && caseDoc) await db.saveCase({ ...caseDoc, circuit: circuit.trim() });
   }, 'اتسجل القرار');
 }
@@ -38,6 +41,7 @@ export function CircuitPick({ s, settings, value, onChange }) {
 
 /** Record what happened at one session: decision, next date, and for a judgment its result and appeal deadline. */
 export function DecisionModal({ s, caseDoc, db, by, settings, onClose, canCases }) {
+  const { me } = useApp();
   const L = legalLists(settings);
   const [dec, setDec] = useState(s.decision || '');
   const [note, setNote] = useState(s.note || '');
@@ -50,7 +54,7 @@ export function DecisionModal({ s, caseDoc, db, by, settings, onClose, canCases 
   const isJudg = dec === 'حكم', ends = isJudg || dec === 'شطب';
   const pick = (x) => { setDec(x); setDl(x === 'حكم' || x === 'شطب' ? suggestDeadline(caseDoc, x) : ''); if (!needsNext(x)) setNext(''); };
   const dlInfo = dl ? deadlineFor(dl, s.d, settings) : null;
-  const save = async () => { if (await saveDecision({ db, s, caseDoc, v: { dec, note, next, outcome, circuit, dl }, settings, by, canCases })) onClose(); };
+  const save = async () => { if (await saveDecision({ db, s, caseDoc, v: { dec, note, next, outcome, circuit, dl }, settings, by, canCases, h: me?.h })) onClose(); };
   return (
     <Modal title={`قرار جلسة ${fmtDate(s.d)}`} onClose={onClose}>
       <div class="form">
@@ -71,7 +75,8 @@ export function DecisionModal({ s, caseDoc, db, by, settings, onClose, canCases 
           {dlInfo && <div class="alert amber" style={{ marginTop: 6 }}><Icon name="alarm-clock" />آخر يوم: <b>{fmtDate(dlInfo.due)}</b></div>}
         </Field>}
       </div>
-      <div class="acts"><button class="btn pri" onClick={save}>حفظ القرار</button><button class="btn" onClick={onClose}>إلغاء</button></div>
+      {!canCases && <div class="mute" style={{ fontSize: 13 }}>القرار بيتبعت للمكتب، ويتسجل في الأجندة بعد ما يعتمده.</div>}
+      <div class="acts"><button class="btn pri" onClick={save}>{canCases ? 'حفظ القرار' : 'ابعت القرار للاعتماد'}</button><button class="btn" onClick={onClose}>إلغاء</button></div>
     </Modal>
   );
 }

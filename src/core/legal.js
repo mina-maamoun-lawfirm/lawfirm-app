@@ -96,6 +96,8 @@ export const findCourt = (courts, name) => courts.find((x) => loose(x.name) === 
 export const findCircuit = (court, name) => court?.circuits?.find((x) => loose(x.name) === loose(name));
 /** Write the court the way it's spelled in the list (so "محكمه" and "محكمة" don't become two courts). */
 export const canonCourt = (courts, name) => findCourt(courts, name)?.name || tidy(name);
+/** «محكمة محكمه X» (a doubled prefix an older import left) → «محكمة X»; any other name is returned as it is. */
+export const fixCourtName = (name) => { const s = tidy(name); return /^محكم[ةه]\s+محكم[ةه](\s|$)/.test(s) ? s.replace(/^(?:محكم[ةه]\s+)+/, 'محكمة ') : s; };
 export const oppositeRole = (roles, role) => roles.find((r) => r.name === role)?.opp || '';
 export const circuitLabel = (court, name) => { const c = findCircuit(court, name); return c ? c.name + (c.desc ? ` (${c.desc})` : '') : name; };
 
@@ -133,4 +135,4 @@ export function withCourt(courts, name, circuit = '') {
 }
 
 /** Sessions that need a decision now: today's and every earlier one with none recorded, oldest first. */
-export const toRecord = (sessions, today) => sessions.filter((s) => s.status !== 'done' && s.d <= today).sort((a, b) => (a.d + (a.court || '') < b.d + (b.court || '') ? -1 : 1));
+export const toRecord = (sessions, today) => sessions.filter((s) => s.status !== 'done' && !s.pd && s.d <= today).sort((a, b) => (a.d + (a.court || '') < b.d + (b.court || '') ? -1 : 1));

@@ -14,7 +14,7 @@ export const names = (idx) => ({
 
 export function DirChip({ dir }) {
   if (!dir) return <span class="mute">—</span>;
-  return <span class="chip" style={{ background: (dir.color || '#64748b') + '1f', color: dir.color }}><span class="dot" style={{ background: dir.color }} />{dir.name}</span>;
+  return <span class="chip dc" style={{ background: (dir.color || '#64748b') + '1f', '--dc': dir.color || '#64748b' }}><span class="dot" style={{ background: dir.color }} />{dir.name}</span>;
 }
 export function AnaCell({ ana, sub }) {
   return <span class="cell-main"><Tile icon={ana?.icon} color={ana?.color} size={28} /><span>{ana?.name || '—'}{sub && <small>{sub}</small>}</span></span>;

@@ -8,15 +8,16 @@ import { TREASURY } from '../../core/calc.js';
 import { CASE_KINDS, DEGREES, CASE_STATUS, caseStatus, openDeadlines, missingDecisions, caseTitle, addDays, daysBetween, deadlineTypes, DEFAULT_DEADLINES } from '../../core/cases.js';
 import { DecisionModal } from '../Decision.jsx';
 import { CaseForm, emptyCase, WorkForm, emptyWork } from '../CaseForm.jsx';
-import { legalLists, canonCourt, findCourt, findCircuit, withCourt, currentCircuit, toRecord, workProgress } from '../../core/legal.js';
+import { legalLists, canonCourt, findCourt, findCircuit, withCourt, currentCircuit, toRecord, workProgress, fixCourtName } from '../../core/legal.js';
 import { SessionsDone } from '../SessionsDone.jsx';
 import { ArchiveModal, fileFromCase } from '../ArchiveParts.jsx';
 import { boxStats } from '../../core/archive.js';
 import { matchArchive } from '../../core/casesImport.js';
 import { htmlToPdf } from '../platform.js';
+import { CaseEdits } from './CaseEdits.jsx';
 import { esc } from '../format.js';
 import { HolderName, sheetFromAoA, saveWorkbook } from './common.jsx';
-import { dayStrip, casesWithoutNext, rollRows, rollText } from '../../core/agenda.js';
+import { dayStrip, casesWithoutNext, rollRows, rollText, sessionHolder } from '../../core/agenda.js';
 import { openWhatsApp } from './Clients.jsx';
 
 const DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
@@ -85,6 +86,26 @@ function PendingCases() {
   );
 }
 
+/** Shown only when a doubled court name («محكمة محكمه X») is in the app: one tap fixes it on cases, sessions and the courts list. */
+function CourtNamesFix() {
+  const { cases = [], sessions = [], settings, db, can } = useAdmin();
+  const L = legalLists(settings, cases);
+  const badC = cases.filter((c) => c.court && fixCourtName(c.court) !== c.court);
+  const badS = sessions.filter((s) => s.court && fixCourtName(s.court) !== s.court);
+  const badL = L.saved ? L.courts.filter((x) => fixCourtName(x.name) !== x.name) : [];
+  if (!can('cases') || !(badC.length || badS.length || badL.length)) return null;
+  const go = () => run(async () => {
+    for (const c of badC) await db.saveCase({ ...c, court: fixCourtName(c.court) });
+    for (const s of badS) await db.saveSession({ ...s, court: fixCourtName(s.court) });
+    if (badL.length && can('settings')) {
+      const out = [];
+      for (const x of L.courts) { const n = fixCourtName(x.name); const dup = out.find((y) => loose(y.name) === loose(n)); if (!dup) out.push({ ...x, name: n }); else for (const ci of x.circuits || []) if (!(dup.circuits || []).some((z) => loose(z.name) === loose(ci.name))) dup.circuits = [...(dup.circuits || []), ci]; }
+      await db.saveSettings({ legal: { ...(settings.legal || {}), courts: out } });
+    }
+  }, 'اتصلّحت أسماء المحاكم');
+  return <div class="alert amber"><Icon name="triangle-exclamation-point" /><span>فيه {toArDigits(badC.length)} قضية و{toArDigits(badS.length)} جلسة اسم محكمتها متكرر (محكمة محكمه …){badL.length ? ` وفي قايمة المحاكم ${toArDigits(badL.length)}` : ''}.</span> <button class="btn sm" onClick={go}>صلّحها</button></div>;
+}
+
 export function Cases() {
   const { sessions = [], settings } = useAdmin();
   const [tab, setTab] = useLocal('casesTab', 'done');
@@ -94,6 +115,7 @@ export function Cases() {
   const miss = missingDecisions(sessions, t).length;
   const dls = openDeadlines(sessions, t).filter((x) => x.left <= 7).length;
   const { cases = [] } = useAdmin();
+  const [viewCase, setViewCase] = useState(null);
   const msgs = clientMsgCount(sessions, cases);
   const nRec = toRecord(sessions, t).length;
   const TABS = [['done', `ما تم بالجلسات${nRec ? ` (${toArDigits(nRec)})` : ''}`], ['agenda', 'الأجندة'], ['cases', 'القضايا'], ['works', 'الأعمال الإدارية'], ['dl', `مواعيد الطعن${dls ? ` (${toArDigits(dls)})` : ''}`], ['msg', `رسايل الموكلين${msgs ? ` (${toArDigits(msgs)})` : ''}`]];
@@ -101,13 +123,16 @@ export function Cases() {
     <>
       <Top title="القضايا والجلسات"><div class="seg">{TABS.map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div></Top>
       <div class="page">
+        <CaseEdits onOpen={setViewCase} />
         <PendingCases />
+        <CourtNamesFix />
         {tab === 'done' && <SessionsDone sessions={sessions} cases={cases} showLawyer canCases={can('cases')} />}
         {tab === 'agenda' && <Agenda goDone={() => setTab('done')} />}
         {tab === 'msg' && <ClientMessages />}
         {tab === 'cases' && <CaseList />}
         {tab === 'works' && <WorkList />}
         {tab === 'dl' && <Deadlines />}
+        {viewCase && <CaseModal c={viewCase} onClose={() => setViewCase(null)} />}
       </div>
     </>
   );
@@ -303,7 +328,11 @@ export function CaseModal({ c: c0, onClose, newWork }) {
       const id = await db.saveCase(out);
       if (!c && first) await db.saveSession({ caseId: id, d: first, h: f.lawyers[0], court: out.court, circuit: out.circuit, cc: out.cc, title: caseTitle(out), status: 'upcoming', ts: Date.now(), by: user.uid });
       // keep the copies on upcoming sessions in step with the case
-      if (c) for (const s of ss.filter((x) => x.status !== 'done')) if (s.court !== out.court || s.circuit !== out.circuit || s.title !== caseTitle(out) || s.cc !== out.cc) await db.saveSession({ ...s, court: out.court, circuit: out.circuit, title: caseTitle(out), cc: out.cc });
+      // and an upcoming session with no lawyer (e.g. from the old-program import) or with one who left the case goes to the case's first lawyer, so it shows in his agenda
+      if (c) for (const s of ss.filter((x) => x.status !== 'done')) {
+        const h = sessionHolder(s, out.lawyers || []);
+        if (s.court !== out.court || s.circuit !== out.circuit || s.title !== caseTitle(out) || s.cc !== out.cc || h !== s.h) await db.saveSession({ ...s, court: out.court, circuit: out.circuit, title: caseTitle(out), cc: out.cc, ...(h ? { h } : {}) });
+      }
     }, 'اتحفظت القضية');
     if (ok) { if (c) setEdit(false); else onClose(); }
   };

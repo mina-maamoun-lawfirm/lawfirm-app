@@ -18,6 +18,7 @@ import { LawyerArchive, LawyerPoas } from './LawyerArchive.jsx';
 import { overdueOut } from '../../core/archive.js';
 import { archSettings } from '../ArchiveParts.jsx';
 import { missingDecisions, addDays } from '../../core/cases.js';
+import { markPending } from '../../core/edits.js';
 import { TasksCard, RejectedCard, LowBalanceCard, MonthSummary, SettleCard, DisplayPrefs } from './Extras.jsx';
 import { LawyerHome, BalanceRing, StatPills, QuickAdd, Recent, useLawyerStats, greeting, dateLine } from './LawyerHome.jsx';
 
@@ -28,18 +29,20 @@ export function LawyerApp() {
   const [reqs, setReqs] = useState([]);
   const [checks, setChecks] = useState([]), [fixes, setFixes] = useState([]), [leaves, setLeaves] = useState([]), [slips, setSlips] = useState([]);
   const [outs, setOuts] = useState([]), [tasks, setTasks] = useState([]);
-  const [cases, setCases] = useState([]), [sessions, setSessions] = useState([]), [myClients, setMyClients] = useState([]);
+  const [cases, setCases] = useState([]), [sessionsRaw, setSessions] = useState([]), [myClients, setMyClients] = useState([]), [edits, setEdits] = useState([]);
   const [archive, setArchive] = useState([]), [boxes, setBoxes] = useState([]), [poas, setPoas] = useState([]);
   const [tab, setTab] = useState('home');
   const [edit, setEdit] = useState(null);
   const [upd, setUpd] = useState(null);
   const prev = useRef(null);
+  // every case of the office is visible to every lawyer; if the security rules in Firebase are not updated yet, fall back to the cases he is assigned to
+  const watchAllCases = () => { let off = db.watchCases(setCases, () => { off(); off = db.watchCases(setCases, () => {}, { h: me.h }); }); return () => off(); };
   useEffect(() => {
     const offs = [db.watchStatement(me.h, setRows, () => setRows([])), db.watchRequests(setReqs, () => {}, { h: me.h }),
       db.watchChecks(setChecks, () => {}, { h: me.h }), db.watchFixes(setFixes, () => {}, { h: me.h }),
       db.watchLeaves(setLeaves, () => {}, { h: me.h }), db.watchPayslips(setSlips, () => {}, { h: me.h }),
       db.watchOuts(setOuts, () => {}, { h: me.h }), db.watchTasks(setTasks, () => {}, { h: me.h }),
-      db.watchCases(setCases, () => {}, { h: me.h }), db.watchSessions(setSessions, () => {}), db.watchNewClients(setMyClients, () => {}, { h: me.h }),
+      watchAllCases(), db.watchSessions(setSessions, () => {}), db.watchNewClients(setMyClients, () => {}, { h: me.h }), db.watchCaseEdits(setEdits, () => {}, { h: me.h }),
       db.watchArchive(setArchive, () => {}), db.watchBoxes(setBoxes, () => {}), db.watchPoas(setPoas, () => {})];
     return () => offs.forEach((f) => f());
   }, [me.h, user.uid]);
@@ -64,6 +67,7 @@ export function LawyerApp() {
     notify('رجّع ملفات الحفظ', archLate === 1 ? 'فيه ملف خرج معاك من الحفظ وعدّى ميعاد رجوعه' : `فيه ${archLate} ملفات خرجت معاك من الحفظ وعدّى ميعاد رجوعها`);
     try { localStorage.setItem(k, '1'); } catch { /* ignore */ }
   }, [archLate]);
+  const sessions = useMemo(() => markPending(sessionsRaw, edits), [sessionsRaw, edits]); // a session whose decision waits for the office is marked
   const missN = missingDecisions(sessions.filter((x) => x.h === me.h), today()).length;
   useEffect(() => {
     if (!missN) return;
@@ -131,9 +135,9 @@ export function LawyerApp() {
     stmt: <MyStatement rows={rows} />,
     cust: <><CustodyForm bal={bal} /><SettleCard rows={rows} reqs={reqs} /></>,
     tasks: <TasksCard tasks={tasks} all />,
-    sess: <MySessions extraEnts={extraEnts} sessions={sessions.filter((x) => x.h === me.h)} all={sessions} cases={cases} onExp={sessExp} me={me} archive={archive} boxes={boxes} poas={poas} />,
+    sess: <MySessions extraEnts={extraEnts} sessions={sessions.filter((x) => x.h === me.h)} all={sessions} cases={cases} edits={edits} onExp={sessExp} me={me} archive={archive} boxes={boxes} poas={poas} />,
     arch: <LawyerArchive archive={archive} />,
-    poas: <LawyerPoas poas={poas} cases={cases} />,
+    poas: <LawyerPoas poas={poas} cases={cases.filter((c) => (c.lawyers || []).includes(me.h))} />,
     att: <MyAttendance checks={checks} fixes={fixes} leaves={leaves} slips={slips} />,
     acct: <><DisplayPrefs /><Account /></>,
     me: <><button class="card row" style={{ justifyContent: 'space-between', cursor: 'pointer', border: '1px solid var(--line)', width: '100%' }} onClick={() => go('sess')}><span><Icon name="scale" /> جلساتي وقضاياي</span>{missN > 0 ? <span class="tag red">{toArDigits(missN)} من غير قرار</span> : <Icon name="chevron-left" />}</button><button class="card row" style={{ justifyContent: 'space-between', cursor: 'pointer', border: '1px solid var(--line)', width: '100%' }} onClick={() => go('arch')}><span><Icon name="archive" /> الحفظ</span>{archOut > 0 ? <span class="tag amber">{toArDigits(archOut)} ملف معاك</span> : <Icon name="chevron-left" />}</button><TasksCard tasks={tasks} all /><MyAttendance checks={checks} fixes={fixes} leaves={leaves} slips={slips} /><CustodyForm bal={bal} /><SettleCard rows={rows} reqs={reqs} /><DisplayPrefs /><Account /></>,

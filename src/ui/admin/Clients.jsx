@@ -188,7 +188,7 @@ function ReviewLinks() {
         {plain.length > 1 && <SureButton cls="btn" onClick={keepAll}>{`كل اللي مالهمش اقتراح تمام (${toArDigits(plain.length)})`}</SureButton>}
         <small class="mute">راجع الأسماء تحت الأول</small>
       </div>
-      {sorted.map((e) => { const sg = sugg[e.id]; return <div key={e.id} class="act" style={{ flexWrap: 'wrap', gap: 6, background: sg ? '#fef6d8' : '' }}>
+      {sorted.map((e) => { const sg = sugg[e.id]; return <div key={e.id} class={'act' + (sg ? ' hint-row' : '')} style={{ flexWrap: 'wrap', gap: 6 }}>
         <span style={{ minWidth: 220 }}><b>{e.name}</b> <small class="mute">· {toArDigits(poas.filter((p) => (p.ccs || []).includes(e.id)).length)} توكيل · {toArDigits(archive.filter((f) => f.cc === e.id).length)} ملف</small>
           {sg && <div style={{ fontSize: 13 }}>ممكن يكون: <b>{sg.name}</b> <small class="mute">{sg.review ? '(جه من الاستيراد برضه)' : '(موكل في الحسابات)'}</small></div>}</span>
         <span class="row" style={{ gap: 6 }}>

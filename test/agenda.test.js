@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { dayStrip, casesWithoutNext, rollRows, rollText, sortRoll, ROLL_HEAD } from '../src/core/agenda.js';
+import { sessionHolder, dayStrip, casesWithoutNext, rollRows, rollText, sortRoll, ROLL_HEAD } from '../src/core/agenda.js';
 
 const T = '2026-11-30';
 const ses = (o) => ({ id: Math.random().toString(36), caseId: 'c1', d: T, status: 'upcoming', court: 'محكمة مصر الجديدة', ...o });
@@ -61,5 +61,19 @@ describe('roll rows and text', () => {
     expect(t).toContain('*محكمة الخانكة*'); expect(t).toContain('*محكمة شمال القاهرة*');
     expect(t).toContain('1) دائرة ٥ — 35 لسنة 2026 مدني'); expect(t).toContain('   شركة بليكونى ضد شركة ميمكو'); expect(t).toContain('   المحامي: جورج');
     expect(t.endsWith('الإجمالي: 3 جلسة')).toBe(true);
+  });
+});
+
+describe('sessionHolder', () => {
+  it('gives a session with no lawyer to the case\'s first lawyer', () => {
+    expect(sessionHolder({ h: '' }, ['a', 'b'])).toBe('a');
+    expect(sessionHolder({}, ['a'])).toBe('a');
+  });
+  it('keeps the lawyer if he is still on the case, moves it if he left', () => {
+    expect(sessionHolder({ h: 'b' }, ['a', 'b'])).toBe('b');
+    expect(sessionHolder({ h: 'z' }, ['a', 'b'])).toBe('a');
+  });
+  it('leaves it alone when the case has no lawyers', () => {
+    expect(sessionHolder({ h: 'z' }, [])).toBe('z'); expect(sessionHolder({ h: '' }, [])).toBe('');
   });
 });

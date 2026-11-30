@@ -36,11 +36,11 @@ function rawCourt(name) {
 export function courtKey(name) {
   let s = norm(rawCourt(name)); if (!s) return '';
   s = s.split(' ').map((w) => norm(WORD_FIX[w] || w)).join(' ');
-  return s.replace(/^محكمه\s+/, '').replace(/\s/g, '');
+  return s.replace(/^(محكمه\s+)+/, '').replace(/\s/g, '');
 }
 function courtLabel(raw) {
   let s = rawCourt(raw); if (!s) return '';
-  s = s.replace(/^محكمه\b/, 'محكمة').split(' ').map((w) => WORD_FIX[w] || w.replace(/يه$/, 'ية')).join(' ');
+  s = s.replace(/^محكمه(?=\s|$)/, 'محكمة').split(' ').map((w) => WORD_FIX[w] || w.replace(/يه$/, 'ية')).join(' ');
   return /^(محكمة|دار القضاء)/.test(s) ? s : 'محكمة ' + s;
 }
 /** Short key without «الكلية / الجزئية / الابتدائية»: two courts that differ only by that are shown for a second look (never merged). */
@@ -124,6 +124,8 @@ export function planCases(rows, { entities = [], owners = [], existing = [], kno
     (groups.get(k) || groups.set(k, []).get(k)).push(r);
   }
   const have = new Set(existing.filter((c) => !c.work).map((c) => [courtKey(c.court), norm(c.no), c.year || ''].join('|')));
+  // the old program's file number is the case's own id there: the same numbers already in the app mean the same case (also covers cases with no number)
+  const haveFile = new Set(existing.filter((c) => !c.work).flatMap((c) => String(c.fileNo || '').split('،').map((x) => x.trim()).filter(Boolean)));
 
   // 3) clients
   const names = [...new Set([...groups.values()].map((g) => clientOf(g[0]).name).filter(Boolean))];
@@ -135,7 +137,8 @@ export function planCases(rows, { entities = [], owners = [], existing = [], kno
   const flag = (f, doc) => { stats.flags[f] = (stats.flags[f] || 0) + 1; (doc.imp ||= []).push(f); };
   for (const g of groups.values()) {
     const first = g[0]; const yi = yearOf(first.year); const court = canon.get(courtKey(first.court)) || '';
-    if (first.no && have.has([courtKey(first.court), norm(first.no), yi.year].join('|'))) { stats.skipped++; continue; }
+    const fns = g.map((r) => r.fileNo).filter(Boolean);
+    if ((first.no && have.has([courtKey(first.court), norm(first.no), yi.year].join('|'))) || (fns.length && fns.every((f) => haveFile.has(f)))) { stats.skipped++; continue; }
     const cl = clientOf(first);
     const open = g.some((r) => r.status === 'Open');
     const doc = {
