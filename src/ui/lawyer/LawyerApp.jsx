@@ -140,14 +140,14 @@ export function LawyerApp() {
     poas: <LawyerPoas poas={poas} cases={cases.filter((c) => (c.lawyers || []).includes(me.h))} />,
     att: <MyAttendance checks={checks} fixes={fixes} leaves={leaves} slips={slips} />,
     acct: <><DisplayPrefs /><Account /></>,
-    me: <><button class="card row" style={{ justifyContent: 'space-between', cursor: 'pointer', border: '1px solid var(--line)', width: '100%' }} onClick={() => go('sess')}><span><Icon name="scale" /> جلساتي وقضاياي</span>{missN > 0 ? <span class="tag red">{toArDigits(missN)} من غير قرار</span> : <Icon name="chevron-left" />}</button><button class="card row" style={{ justifyContent: 'space-between', cursor: 'pointer', border: '1px solid var(--line)', width: '100%' }} onClick={() => go('arch')}><span><Icon name="archive" /> الحفظ</span>{archOut > 0 ? <span class="tag amber">{toArDigits(archOut)} ملف معاك</span> : <Icon name="chevron-left" />}</button><TasksCard tasks={tasks} all /><MyAttendance checks={checks} fixes={fixes} leaves={leaves} slips={slips} /><CustodyForm bal={bal} /><SettleCard rows={rows} reqs={reqs} /><DisplayPrefs /><Account /></>,
+    me: <><button class="card row" style={{ justifyContent: 'space-between', cursor: 'pointer', border: '1px solid var(--line)', width: '100%' }} onClick={() => go('sess')}><span><Icon name="scale" /> القضايا والجلسات</span>{missN > 0 ? <span class="tag red">{toArDigits(missN)} من غير قرار</span> : <Icon name="chevron-left" />}</button><button class="card row" style={{ justifyContent: 'space-between', cursor: 'pointer', border: '1px solid var(--line)', width: '100%' }} onClick={() => go('arch')}><span><Icon name="archive" /> الحفظ</span>{archOut > 0 ? <span class="tag amber">{toArDigits(archOut)} ملف معاك</span> : <Icon name="chevron-left" />}</button><TasksCard tasks={tasks} all /><MyAttendance checks={checks} fixes={fixes} leaves={leaves} slips={slips} /><CustodyForm bal={bal} /><SettleCard rows={rows} reqs={reqs} /><DisplayPrefs /><Account /></>,
   };
   const editModal = edit && <Modal title="تعديل الطلب" onClose={() => setEdit(null)}><NewExpense req={edit} extraEnts={extraEnts} reqs={reqs} rows={rows} onDone={() => setEdit(null)} /></Modal>;
   const updBar = upd && <div class="alert amber"><Icon name="download" />فيه نسخة جديدة ({upd.version}). <button class="lnk" onClick={() => openExternal(upd.url)}>نزّلها</button></div>;
 
   if (desk) {
     const openTasks = tasks.filter((x) => x.status !== 'done').length;
-    const NAV = [['home', 'الرئيسية', 'house'], ['new', 'مصروف جديد', 'circle-plus'], ['reqs', 'طلباتي', 'inbox', rejected.length], ['sess', 'جلساتي وقضاياي', 'scale', missN], ['tasks', 'مهامي', 'list-checks', openTasks], ['stmt', 'كشف حسابي', 'file-text'], ['poas', 'التوكيلات', 'stamp'], ['arch', 'الحفظ', 'archive', archOut], ['cust', 'العهدة والتسوية', 'wallet'], ['att', 'حضوري وإجازاتي', 'calendar-days', day.need ? 1 : 0], ['acct', 'حسابي', 'user-round']];
+    const NAV = [['home', 'الرئيسية', 'house'], ['new', 'مصروف جديد', 'circle-plus'], ['reqs', 'طلباتي', 'inbox', rejected.length], ['sess', 'القضايا والجلسات', 'scale', missN], ['tasks', 'مهامي', 'list-checks', openTasks], ['stmt', 'كشف حسابي', 'file-text'], ['poas', 'التوكيلات', 'stamp'], ['arch', 'الحفظ', 'archive', archOut], ['cust', 'العهدة والتسوية', 'wallet'], ['att', 'حضوري وإجازاتي', 'calendar-days', day.need ? 1 : 0], ['acct', 'حسابي', 'user-round']];
     const cur = NAV.some((x) => x[0] === tab) ? tab : 'home';
     return (
       <div class="shell law-desk">
@@ -174,7 +174,7 @@ export function LawyerApp() {
       {cur === 'home' ? <LawyerHome rows={rows} reqs={reqs} checks={checks} leaves={leaves} outs={outs} go={go} onQuick={quick} extras={homeExtras} todayCourts={todayCourts} /> : (
         <header style={{ paddingBottom: 14 }}>
           <div class="row" style={{ justifyContent: 'space-between' }}>
-            <b style={{ fontSize: 17 }}>{{ new: 'مصروف جديد', reqs: 'طلباتي', stmt: 'كشف حسابي', me: me.name, sess: 'جلساتي وقضاياي', arch: 'الحفظ', cust: 'العهدة والتسوية' }[cur]}</b>
+            <b style={{ fontSize: 17 }}>{{ new: 'مصروف جديد', reqs: 'طلباتي', stmt: 'كشف حسابي', me: me.name, sess: 'القضايا والجلسات', arch: 'الحفظ', cust: 'العهدة والتسوية' }[cur]}</b>
             <span class="fixed" style={{ fontSize: 13, opacity: .9 }}>عهدتك <b class="num">{rows ? money(bal) : '…'}</b></span>
           </div>
         </header>
