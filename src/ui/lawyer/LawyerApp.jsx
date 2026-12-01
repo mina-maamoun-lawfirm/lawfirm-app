@@ -2,6 +2,7 @@ import { h } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useApp, Money, Icon, Tile, Combo, Field, Modal, run, toast, Empty, SureButton, useLocal, DateInput } from '../kit.jsx';
 import { fmtDate, parseAmount, today, timeAgo, toArDigits, money, ymLabel } from '../format.js';
+import { DEFAULT_WORKDAYS, DAY_NAMES, weekday } from '../../core/payroll.js';
 import { lawyerAnaOptions, lawyerDirFor } from '../../core/lists.js';
 import { statement } from '../../core/calc.js';
 import { frequentCombos, findDuplicates } from '../../core/habits.js';
@@ -154,7 +155,7 @@ export function LawyerApp() {
     sess: <MySessions extraEnts={extraEnts} sessions={mine} all={sessions} cases={cases} edits={edits} onExp={sessExp} me={me} archive={archive} boxes={boxes} poas={poas} />,
     arch: <LawyerArchive archive={archive} />,
     poas: <LawyerPoas poas={poas} cases={cases.filter((c) => (c.lawyers || []).includes(me.h))} />,
-    att: <MyAttendance checks={checks} fixes={fixes} leaves={leaves} slips={slips} />,
+    att: <MyAttendance checks={checks} fixes={fixes} leaves={leaves} slips={slips} reqs={reqs} rows={rows} />,
     acct: <><DisplayPrefs /><Account /></>,
   };
   const editModal = edit && <Modal title="تعديل الطلب" onClose={() => setEdit(null)}><NewExpense req={edit} extraEnts={extraEnts} reqs={reqs} rows={rows} onDone={() => setEdit(null)} /></Modal>;
@@ -208,8 +209,15 @@ export function LawyerApp() {
   );
 }
 
+/** Why the day chosen for an expense is not an ordinary work day for this lawyer (so it won't count as a work day on its own). */
+function offWhy(d, me, settings) {
+  const hol = (settings?.holidays || []).find((x) => x.d === d);
+  const off = !(me.workDays || DEFAULT_WORKDAYS).includes(weekday(d));
+  if (!hol && !off) return '';
+  return `${hol ? `التاريخ ده إجازة رسمية (${hol.name})` : `التاريخ ده يوم ${DAY_NAMES[weekday(d)]}، مش من أيام شغلك`}. المصروف هيتسجل ويتراجع عادي، بس اليوم ماهيتحسبش يوم شغل إلا لو صاحب المكتب وافق عليه.`;
+}
 function NewExpense({ req, onDone, reqs = [], rows = [], preset, noShortcuts, extraEnts = [] }) {
-  const { db, me, user, lists: L0, idx } = useApp();
+  const { db, me, user, lists: L0, idx, settings } = useApp();
   const lists = useMemo(() => (extraEnts.length ? { ...L0, entities: [...L0.entities, ...extraEnts] } : L0), [L0, extraEnts.map((x) => x.id).join()]);
   const [newCl, setNewCl] = useState(false);
   const [pins, togglePin] = usePins('lf.pins.' + user.uid);
@@ -266,6 +274,7 @@ function NewExpense({ req, onDone, reqs = [], rows = [], preset, noShortcuts, ex
       <Field label="المبلغ"><input class="amt-in" value={amt} onInput={(e) => setAmt(e.target.value)} inputmode="decimal" placeholder="0" /></Field>
       <Field label="البيان" hint="مثلًا: محكمة شمال القاهرة حضور جلسة"><input value={st} onInput={(e) => setSt(e.target.value)} /></Field>
       <Field label="التاريخ"><DateInput value={d} max={today()} onInput={(e) => setD(e.target.value)} /></Field>
+      {offWhy(d, me, settings) && <div class="alert amber"><Icon name="flag" />{offWhy(d, me, settings)}</div>}
       {dup && <DupBox dup={dup} who="إنت" onYes={() => save(null, true)} onNo={() => setDup(null)} />}
       {!dup && <button class="btn pri" disabled={busy} style={{ minHeight: 48, fontSize: 16 }}>{busy ? 'لحظة…' : req ? 'ابعت التعديل' : 'ابعت للمراجعة'}</button>}
     </form>

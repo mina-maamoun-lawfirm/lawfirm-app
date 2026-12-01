@@ -9,7 +9,7 @@ import { usePins } from '../Shortcuts.jsx';
 export const STATUS = { pending: ['مستني', 'hourglass', '#854f0b', '#faeeda'], approved: ['تم اعتماده', 'check', '#0f6e56', '#e1f5ee'], paid: ['تم صرفها', 'check', '#0f6e56', '#e1f5ee'], rejected: ['تم رفضه', 'x', '#a32d2d', '#fcebeb'] };
 
 export function useLawyerStats({ rows, reqs, leaves }) {
-  const { me } = useApp();
+  const { me, settings } = useApp();
   return useMemo(() => {
     const bal = rows ? rows.reduce((a, r) => a + (+r.i || 0) - (+r.o || 0), 0) : 0;
     const m = thisMonth();
@@ -20,9 +20,9 @@ export function useLawyerStats({ rows, reqs, leaves }) {
     const appr = mine.filter((r) => r.status === 'approved' || r.status === 'paid').length;
     const rej = reqs.filter((r) => r.status === 'rejected').length;
     const allow = +me.leaveDays || 0;
-    const taken = leaveTaken({ year: today().slice(0, 4), leaves: leaves.filter((l) => l.status === 'approved'), workDays: me.workDays || DEFAULT_WORKDAYS });
+    const taken = leaveTaken({ year: today().slice(0, 4), leaves: leaves.filter((l) => l.status === 'approved'), workDays: me.workDays || DEFAULT_WORKDAYS, holidays: (settings?.holidays || []).map((x) => x.d) });
     return { bal, got, spent, pend, pendOut: pend.filter((r) => r.type === 'exp').reduce((a, r) => a + (+r.amt || 0), 0), appr, rej, leaveLeft: allow ? Math.max(0, allow - taken) : null };
-  }, [rows, reqs, leaves, me]);
+  }, [rows, reqs, leaves, me, settings?.holidays]);
 }
 
 export function StatPills({ s, go }) {

@@ -44,35 +44,85 @@ export function parseLatLng(s) {
 /**
  * Day-by-day attendance of one person for a month.
  * checks: [{d, at, place, where, lat, lng}] ; fixes: {date: {st, note}} ; leaves: approved [{from, to}]
- * status: present | court | mission | leave | absent | off | missing (work day with nothing recorded) | future
+ * expenseDays: dates on which he recorded an expense (proof he worked, even without a check-in): 'YYYY-MM-DD' or {d, late}
+ * holidays: official holiday dates (only matter on his work days)
+ * Every day also carries `flags` for the owner to review (only when the expense is the day's only proof, i.e. no check-in):
+ *   'off' / 'hol' / 'leave' – an expense recorded on a day off, an official holiday or an approved leave. Such a day is NOT
+ *                             counted as worked (`held: true`) until the owner approves it by fixing the day (present);
+ *   'late'                  – entered more than LATE_DAYS after its date: still counted, but marked for a second look.
+ * A day the owner already fixed by hand counts as reviewed and carries no flags.
+ * status: present | court | mission | exp (worked, shown by an expense) | hol (official holiday) | leave | absent | off
+ *         | missing (work day with nothing recorded) | future
  */
-export function attendanceMonth({ ym, checks = [], fixes = {}, leaves = [], workDays = DEFAULT_WORKDAYS, today, start }) {
+export function attendanceMonth({ ym, checks = [], fixes = {}, leaves = [], workDays = DEFAULT_WORKDAYS, today, start, expenseDays = [], holidays = [] }) {
   const byDay = {};
   for (const c of checks) if (!byDay[c.d] || c.at < byDay[c.d].at) byDay[c.d] = c;
+  const expInfo = new Map(expenseDays.map((e) => (typeof e === 'string' ? { d: e, late: 0 } : e)).map((e) => [e.d, e]));
+  const exp = new Set(expInfo.keys()), hol = new Set(holidays);
+  const flagsOf = {}, held = {};
   const days = datesOf(ym).map((d) => {
     const fx = fixes[d], ck = byDay[d], work = workDays.includes(weekday(d));
     const onLeave = leaves.some((l) => l.from <= d && d <= (l.to || l.from));
+    const flags = [];
+    if (exp.has(d) && !ck && !fx?.st) {
+      if (!work || (start && d < start)) flags.push('off');
+      if (hol.has(d)) flags.push('hol');
+      if (work && onLeave) flags.push('leave');
+      if (expInfo.get(d).late > LATE_DAYS) flags.push('late');
+    }
+    flagsOf[d] = flags; held[d] = flags.some((f) => f !== 'late');
     let st;
     if (fx?.st) st = fx.st;
     else if (ck) st = ck.place === 'court' ? 'court' : ck.place === 'mission' ? 'mission' : 'present';
+    else if (exp.has(d) && !held[d]) st = 'exp'; // an expense on a day off / holiday / leave waits for the owner's OK
+    else if (hol.has(d) && work && !(start && d < start)) st = 'hol'; // an official holiday is not a leave day and not an absence
     else if (onLeave) st = work ? 'leave' : 'off';
     else if (start && d < start) st = 'off';
     else if (!work) st = 'off';
     else if (d >= today) st = d === today ? 'missing' : 'future';
     else st = 'missing';
-    return { d, st, check: ck || null, fix: fx || null, work };
+    return { d, st, check: ck || null, fix: fx || null, work, flags: flagsOf[d], held: held[d], lateBy: expInfo.get(d)?.late || 0 };
   });
   const count = (s) => days.filter((x) => x.st === s).length;
-  return { days, present: count('present') + count('court') + count('mission'), leave: count('leave'), absent: count('absent'), missing: days.filter((x) => x.st === 'missing' && x.d < today).length };
+  return { days, present: count('present') + count('court') + count('mission') + count('exp'), exp: count('exp'), holiday: count('hol'), leave: count('leave'), absent: count('absent'), missing: days.filter((x) => x.st === 'missing' && x.d < today).length, flagged: days.filter((x) => x.flags.length).length, held: days.filter((x) => x.held).length };
+}
+
+/** Days a day-rate employee is paid for: days worked + leave days + his share of the official holidays that fell on his work days. */
+export const paidDays = (a, share = 1) => r2((+a.present || 0) + (+a.leave || 0) + (+a.holiday || 0) * (+share));
+/** Dates (YYYY-MM-DD) of expense requests that still count (not rejected) for one person. */
+export function expenseDaysOf(requests = [], h) {
+  return [...new Set(requests.filter((r) => r.h === h && r.type === 'exp' && r.status !== 'rejected' && r.d).map((r) => r.d))];
+}
+/** An expense entered more than this many days after the date he gave it is flagged for the owner. */
+export const LATE_DAYS = 2;
+const ymdOf = (ts) => { const x = new Date(ts); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+const gap = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
+/**
+ * Same idea as expenseDaysOf, with how late each was entered: [{d, late}], from two sources:
+ *  - the lawyer's expense requests (not rejected): `late` = days between the date he gave and the day the request was sent
+ *    (the earliest request of that date decides, so one on-time entry is enough);
+ *  - expenses recorded under his name in the ledger (`h` = his custody, `o` > 0), which is all there is for months that were
+ *    imported from the old sheet. A ledger row that came from one of the requests above is skipped (the request already covers it).
+ */
+export function expenseInfoOf(requests = [], h, rows = []) {
+  const by = new Map(), mine = new Set();
+  const put = (d, late) => by.set(d, Math.min(by.has(d) ? by.get(d) : late, late));
+  for (const r of requests || []) {
+    if (r.h !== h || r.type !== 'exp' || r.status === 'rejected' || !r.d) continue;
+    if (r.id) mine.add(r.id);
+    put(r.d, r.ts ? Math.max(0, gap(r.d, ymdOf(r.ts))) : 0);
+  }
+  for (const r of rows || []) if (r.h === h && +r.o > 0 && r.d && !(r.req && mine.has(r.req))) put(r.d, 0);
+  return [...by].map(([d, late]) => ({ d, late }));
 }
 
 /** Leave days taken in a year (approved leave on work days + days fixed as leave). */
-export function leaveTaken({ year, leaves = [], fixes = {}, workDays = DEFAULT_WORKDAYS }) {
-  const set = new Set();
+export function leaveTaken({ year, leaves = [], fixes = {}, workDays = DEFAULT_WORKDAYS, holidays = [] }) {
+  const set = new Set(), hol = new Set(holidays);
   for (const l of leaves) {
     let d = l.from; const to = l.to || l.from;
     for (let i = 0; i < 400 && d <= to; i++) {
-      if (d.startsWith(String(year)) && workDays.includes(weekday(d))) set.add(d);
+      if (d.startsWith(String(year)) && workDays.includes(weekday(d)) && !hol.has(d)) set.add(d);
       const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + 1); d = t.toISOString().slice(0, 10);
     }
   }
@@ -80,9 +130,9 @@ export function leaveTaken({ year, leaves = [], fixes = {}, workDays = DEFAULT_W
   for (const d in fixes) if (fixes[d]?.st && fixes[d].st !== 'leave') set.delete(d);
   return set.size;
 }
-export function workDaysBetween(from, to, workDays = DEFAULT_WORKDAYS) {
-  let n = 0, d = from;
-  for (let i = 0; i < 400 && d <= to; i++) { if (workDays.includes(weekday(d))) n++; const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + 1); d = t.toISOString().slice(0, 10); }
+export function workDaysBetween(from, to, workDays = DEFAULT_WORKDAYS, holidays = []) {
+  let n = 0, d = from; const hol = new Set(holidays);
+  for (let i = 0; i < 400 && d <= to; i++) { if (workDays.includes(weekday(d)) && !hol.has(d)) n++; const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + 1); d = t.toISOString().slice(0, 10); }
   return n;
 }
 
@@ -94,12 +144,33 @@ export function advanceDue(adv, ym, deductedBefore = 0) {
   return r2(Math.min(left, each));
 }
 
-/** One payroll line. absent days cost salary/30 each. */
-export function payLine({ salary = 0, allowance = 0, absent = 0, bonus = [], deduct = [], advance = 0 }) {
+/**
+ * One payroll line. Monthly pay: absent days cost salary/30 each.
+ * Day-rate pay (perDay): `salary` is the rate of one day and he is paid for `days` days, nothing is deducted for absence.
+ * `salary` in the result is what the base pay came to.
+ */
+export function payLine({ salary = 0, allowance = 0, absent = 0, bonus = [], deduct = [], advance = 0, perDay = false, days = 0 }) {
   const b = r2(bonus.reduce((a, x) => a + (+x.amt || 0), 0)), dd = r2(deduct.reduce((a, x) => a + (+x.amt || 0), 0));
-  const dayRate = r2((+salary || 0) / 30);
-  const absentAmt = r2(dayRate * (+absent || 0));
-  const gross = r2((+salary || 0) + (+allowance || 0) + b);
+  const rate = perDay ? r2(+salary || 0) : r2((+salary || 0) / 30);
+  const base = perDay ? r2(rate * (+days || 0)) : (+salary || 0);
+  const absentAmt = perDay ? 0 : r2(rate * (+absent || 0));
+  const gross = r2(base + (+allowance || 0) + b);
   const net = r2(gross - absentAmt - dd - (+advance || 0));
-  return { salary: +salary || 0, allowance: +allowance || 0, bonusTotal: b, deductTotal: dd, dayRate, absent: +absent || 0, absentAmt, advance: +advance || 0, gross, net };
+  return { salary: base, allowance: +allowance || 0, bonusTotal: b, deductTotal: dd, dayRate: rate, absent: perDay ? 0 : (+absent || 0), absentAmt, advance: +advance || 0, gross, net, perDay: !!perDay, days: perDay ? (+days || 0) : 0 };
+}
+
+/**
+ * Past work days on which nobody in the office recorded anything (no check-in, expense, leave, fix or holiday): probably an
+ * official holiday nobody added yet. results: attendanceMonth() of every active member of the same month; skip: dates the owner
+ * already said are normal days. Needs at least two people expected to work that day, so one forgetful person is never "the office".
+ */
+export function quietDays(results = [], today, skip = []) {
+  if (results.length < 2) return [];
+  const no = new Set(skip), out = [];
+  results[0].days.forEach((x, i) => {
+    if (x.d >= today || no.has(x.d)) return;
+    const mine = results.map((r) => r.days[i]).filter((y) => y.work);
+    if (mine.length >= 2 && mine.every((y) => y.st === 'missing')) out.push(x.d);
+  });
+  return out;
 }

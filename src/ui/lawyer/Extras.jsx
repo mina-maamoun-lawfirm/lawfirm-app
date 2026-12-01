@@ -4,7 +4,7 @@ import { useApp, Icon, Tile, Money, Field, run, toast, DateInput } from '../kit.
 import { fmtDate, today, toArDigits, money, timeAgo, ymLabel, thisMonth } from '../format.js';
 import { newId } from '../../data/db.js';
 import { addMonths } from '../../core/recurring.js';
-import { attendanceMonth, DEFAULT_WORKDAYS } from '../../core/payroll.js';
+import { attendanceMonth, expenseInfoOf, DEFAULT_WORKDAYS } from '../../core/payroll.js';
 import { getMode, setMode, getZoom, setZoom } from '../theme.js';
 import { LangSeg } from '../i18n.jsx';
 
@@ -84,7 +84,7 @@ export function LowBalanceCard({ bal, loading, go, pendCust }) {
 
 // ---------------------------------------------------------------- last month summary (first 7 days of the month)
 export function MonthSummary({ rows, reqs, checks, fixes, leaves }) {
-  const { me } = useApp();
+  const { me, settings } = useApp();
   const t = today();
   const ym = addMonths(thisMonth(), -1);
   const key = 'lf.sumSeen.' + ym;
@@ -95,7 +95,7 @@ export function MonthSummary({ rows, reqs, checks, fixes, leaves }) {
     const q = reqs.filter((x) => x.type === 'exp' && (x.d || '').startsWith(ym));
     const ok = q.filter((x) => x.status === 'approved').length, rej = q.filter((x) => x.status === 'rejected').length;
     const fx = Object.assign({}, ...fixes.map((f) => (f.id || '').endsWith(ym) ? f.days || {} : {}));
-    const a = attendanceMonth({ ym, checks, fixes: fx, leaves: leaves.filter((l) => l.status === 'approved'), today: t, workDays: me.workDays || DEFAULT_WORKDAYS });
+    const a = attendanceMonth({ ym, checks, fixes: fx, leaves: leaves.filter((l) => l.status === 'approved'), today: t, workDays: me.workDays || DEFAULT_WORKDAYS, expenseDays: expenseInfoOf(reqs, me.h, rows), holidays: (settings?.holidays || []).map((x) => x.d) });
     return { spent, clients, n: r.length, ok, rej, rate: ok + rej ? Math.round((ok / (ok + rej)) * 100) : null, present: a.present };
   }, [rows, reqs, checks, fixes, leaves]);
   if (hide || +t.slice(8, 10) > 7 || (!s.n && !s.present)) return null;

@@ -4,10 +4,11 @@ import { useApp, Icon, Field, Money, run, toast, Empty, SureButton, DateInput } 
 import { fmtDate, today, toArDigits, ymLabel, thisMonth } from '../format.js';
 import { currentPosition, isElectron } from '../platform.js';
 import { newId } from '../../data/db.js';
-import { attendanceMonth, leaveTaken, workDaysBetween, DEFAULT_WORKDAYS, DAY_SHORT, weekday } from '../../core/payroll.js';
+import { attendanceMonth, leaveTaken, workDaysBetween, expenseInfoOf, DEFAULT_WORKDAYS, DAY_SHORT, weekday } from '../../core/payroll.js';
 
 export const ST = {
   present: ['حاضر', '#059669', 'check'], court: ['محكمة', '#2563eb', 'scale'], mission: ['مأمورية', '#7c3aed', 'briefcase'],
+  exp: ['حاضر (بمصروف)', '#059669', 'receipt'], hol: ['إجازة رسمية', '#0891b2', 'flag'],
   leave: ['إجازة', '#d97706', 'tree-palm'], absent: ['غياب', '#dc2626', 'x'], off: ['راحة', '#64748b', 'minus'],
   missing: ['مش مسجل', '#6b7280', 'circle-question-mark'], future: ['', '#e5e7eb', 'dot'],
 };
@@ -25,8 +26,9 @@ export function useDayStatus(checks, leaves) {
   const by = settings?.attendance?.by || '10:00';
   const now = new Date(), [hh, mm] = by.split(':').map(Number);
   const late = now.getHours() * 60 + now.getMinutes() > hh * 60 + (mm || 0);
-  const need = !mine && work && !onLeave;
-  return { mine, work, onLeave, need, late: need && late, by };
+  const holiday = (settings?.holidays || []).find((x) => x.d === t) || null; // official holiday: nothing to check in for
+  const need = !mine && work && !onLeave && !holiday;
+  return { mine, work, onLeave, holiday, need, late: need && late, by };
 }
 
 /** "Start your day": big button + warning until the lawyer checks in. */
@@ -59,6 +61,7 @@ export function CheckInCard({ checks, leaves = [], outs = [], compact, todayCour
     );
   }
   if (s.onLeave) return <div class="ci ci-off"><Icon name="tree-palm" /><div><b>إنت في إجازة النهارده</b><small>إجازة سعيدة</small></div></div>;
+  if (s.holiday) return <div class="ci ci-off"><Icon name="flag" /><div><b>النهارده إجازة رسمية — {s.holiday.name}</b><small>مش محتاج تسجل حضور. ولو اشتغلت، أي مصروف تسجله النهارده بيتحسب يوم شغل</small></div></div>;
   const go = async () => {
     if (place !== 'office' && !where.trim()) return toast(place === 'court' ? 'اكتب اسم المحكمة' : 'اكتب المأمورية فين');
     setBusy(true);
@@ -94,21 +97,28 @@ function SureLite({ busy, onGo }) {
   return <button class="btn sm fixed" style={{ background: a ? '#085041' : 'transparent', color: a ? '#fff' : 'inherit', borderColor: 'currentColor' }} disabled={busy} onClick={() => (a ? (setA(false), onGo()) : setA(true))}><Icon name="log-out" size={16} />{busy ? 'لحظة…' : a ? 'متأكد؟ دوس تاني' : 'أنهيت يومي'}</button>;
 }
 
+/** "4 days worked + 1 leave + 1 official holiday × 50%" for a day-rate payslip (each piece is its own text so the English dictionary can match it). */
+export function DayDet({ det }) {
+  const parts = [`${toArDigits(det.worked)} يوم شغل`, det.leave ? `${toArDigits(det.leave)} يوم إجازة` : '', det.holiday ? `${toArDigits(det.holiday)} إجازة رسمية × ${toArDigits(Math.round((det.share ?? 1) * 100))}٪` : ''].filter(Boolean);
+  return <small class="mute">{parts.map((t, i) => <span key={i}>{i ? ' + ' : ''}{t}</span>)}</small>;
+}
+
 /** Lawyer's own attendance, leave and payslips (in "المزيد"). */
-export function MyAttendance({ checks, fixes, leaves, slips }) {
-  const { db, me, user } = useApp();
+export function MyAttendance({ checks, fixes, leaves, slips, reqs = [], rows = [] }) {
+  const { db, me, user, settings } = useApp();
+  const holidays = useMemo(() => (settings?.holidays || []).map((x) => x.d), [settings?.holidays]);
   const [ym, setYm] = useState(thisMonth());
   const t = today(), year = t.slice(0, 4);
   const fx = useMemo(() => Object.assign({}, ...fixes.map((f) => f.days || {})), [fixes]);
   const approved = leaves.filter((l) => l.status === 'approved');
-  const a = attendanceMonth({ ym, checks, fixes: fx, leaves: approved, today: t, workDays: me.workDays || DEFAULT_WORKDAYS });
-  const taken = leaveTaken({ year, leaves: approved, fixes: fx, workDays: me.workDays || DEFAULT_WORKDAYS });
+  const a = attendanceMonth({ ym, checks, fixes: fx, leaves: approved, today: t, workDays: me.workDays || DEFAULT_WORKDAYS, expenseDays: expenseInfoOf(reqs, me.h, rows), holidays });
+  const taken = leaveTaken({ year, leaves: approved, fixes: fx, workDays: me.workDays || DEFAULT_WORKDAYS, holidays });
   const allow = +me.leaveDays || 0;
   const [lf, setLf] = useState({ from: t, to: t, reason: '' });
   const [slip, setSlip] = useState(null);
   const ask = async (e) => {
     e.preventDefault(); if (!lf.from || lf.to < lf.from) return toast('راجع التاريخ'); if (!lf.reason.trim()) return toast('اكتب السبب');
-    const days = workDaysBetween(lf.from, lf.to, me.workDays || DEFAULT_WORKDAYS);
+    const days = workDaysBetween(lf.from, lf.to, me.workDays || DEFAULT_WORKDAYS, holidays);
     if (await run(() => db.requestLeave(newId(), { uid: user.uid, h: me.h, from: lf.from, to: lf.to, days, reason: lf.reason.trim() }), 'اتبعت طلب الإجازة')) setLf({ from: t, to: t, reason: '' });
   };
   const months = [...new Set([thisMonth(), ...checks.map((c) => c.d.slice(0, 7))])].sort().reverse().slice(0, 12);
@@ -117,7 +127,7 @@ export function MyAttendance({ checks, fixes, leaves, slips }) {
       <div class="row" style={{ justifyContent: 'space-between' }}><h3 style={{ margin: 0 }}><Icon name="calendar-days" />حضوري</h3>
         <select value={ym} onChange={(e) => setYm(e.target.value)} style={{ width: 'auto' }}>{months.map((m) => <option value={m}>{ymLabel(m)}</option>)}</select></div>
       <div class="row" style={{ gap: 6 }}>
-        <span class="tag green fixed">حاضر {toArDigits(a.present)}</span><span class="tag amber fixed">إجازة {toArDigits(a.leave)}</span><span class="tag red fixed">غياب {toArDigits(a.absent)}</span>
+        <span class="tag green fixed">حاضر {toArDigits(a.present)}</span>{a.exp > 0 && <span class="tag fixed">منهم بمصروف {toArDigits(a.exp)}</span>}{a.holiday > 0 && <span class="tag fixed">إجازة رسمية {toArDigits(a.holiday)}</span>}<span class="tag amber fixed">إجازة {toArDigits(a.leave)}</span><span class="tag red fixed">غياب {toArDigits(a.absent)}</span>
         {a.missing > 0 && <span class="tag fixed">مش مسجل {toArDigits(a.missing)}</span>}
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4 }}>
@@ -131,7 +141,7 @@ export function MyAttendance({ checks, fixes, leaves, slips }) {
       {allow > 0 && <div>رصيدك السنة دي: <b>{toArDigits(Math.max(0, allow - taken))}</b> يوم من {toArDigits(allow)} (خدت {toArDigits(taken)})</div>}
       <div class="f2"><Field label="من"><DateInput value={lf.from} onInput={(e) => setLf({ ...lf, from: e.target.value, to: lf.to < e.target.value ? e.target.value : lf.to })} /></Field><Field label="لحد"><DateInput value={lf.to} min={lf.from} onInput={(e) => setLf({ ...lf, to: e.target.value })} /></Field></div>
       <Field label="السبب"><input value={lf.reason} onInput={(e) => setLf({ ...lf, reason: e.target.value })} /></Field>
-      <button class="btn">اطلب إجازة ({toArDigits(workDaysBetween(lf.from, lf.to >= lf.from ? lf.to : lf.from, me.workDays || DEFAULT_WORKDAYS))} يوم شغل)</button>
+      <button class="btn">اطلب إجازة ({toArDigits(workDaysBetween(lf.from, lf.to >= lf.from ? lf.to : lf.from, me.workDays || DEFAULT_WORKDAYS, holidays))} يوم شغل)</button>
       {[...leaves].sort((x, y) => (y.ts || 0) - (x.ts || 0)).slice(0, 10).map((l) => <div key={l.id} class="row" style={{ justifyContent: 'space-between', borderTop: '1px solid var(--line)', paddingTop: 6 }}>
         <span>{fmtDate(l.from)}{l.to !== l.from ? ' ← ' + fmtDate(l.to) : ''} · {l.reason}{l.status === 'rejected' && l.why ? <><br /><small class="bad">سبب الرفض: {l.why}</small></> : ''}</span>
         <span class="row" style={{ gap: 6 }}>{l.status === 'pending' ? <><span class="tag">مستني</span><SureButton cls="btn sm bad" onClick={() => run(() => db.deleteLeave(l.id), 'اتلغى')}>إلغاء</SureButton></> : l.status === 'approved' ? <span class="tag green">اتوافق</span> : <span class="tag red">تم رفضها</span>}</span>
@@ -151,7 +161,8 @@ export function SlipBody({ s }) {
   const R = ({ l, v, neg }) => (+v ? <div class="row" style={{ justifyContent: 'space-between' }}><span>{l}</span><span>{neg ? '− ' : ''}<Money v={v} /></span></div> : null);
   return (
     <div style={{ display: 'grid', gap: 4, padding: '8px 0', fontSize: 14 }}>
-      <R l="المرتب الأساسي" v={s.salary} /><R l="البدلات" v={s.allowance} />
+      <R l={s.perDay ? `أجر ${toArDigits(s.days || 0)} يوم × ${toArDigits(s.rate || 0)}` : 'المرتب الأساسي'} v={s.salary} /><R l="البدلات" v={s.allowance} />
+      {s.perDay && s.det && <DayDet det={s.det} />}
       {(s.bonus || []).map((b, i) => <R key={'b' + i} l={`مكافأة: ${b.why || ''}`} v={b.amt} />)}
       <R l={`غياب ${toArDigits(s.absent || 0)} يوم`} v={s.absentAmt} neg />
       {(s.deduct || []).map((b, i) => <R key={'d' + i} l={`خصم: ${b.why || ''}`} v={b.amt} neg />)}
