@@ -2209,7 +2209,7 @@
 "المحضرين": "Bailiffs",
 "مش قادر أقرا ورق المحضرين. غالبًا لازم تنشر ملف": "Can't read the bailiff papers. You probably need to publish the new",
 "تسجيل جديد": "New entry",
-"دوّر بالموكل أو الخصم أو المحكمة أو القلم": "Search by client, opponent, court or office",
+"دوّر بالموكل أو الخصم أو المحكمة أو القلم أو رقم الإعلان": "Search by client, opponent, court, office or service number",
 "قضايا وإنذارات": "Cases and notices",
 "القضايا بس": "Cases only",
 "الإنذارات بس": "Notices only",
@@ -2271,5 +2271,8 @@
 "بقاله {} يوم عند المحضر": "{} days with the bailiff",
 "حد أمان الخزنة": "Treasury safety limit",
 "تنبيه في الرئيسية لما رصيد الخزنة ينزل عن المبلغ ده. 0 = من غير تنبيه": "A home-screen alert when the treasury balance falls below this amount. 0 = no alert",
-"القوايم القانونية": "Legal lists"
+"القوايم القانونية": "Legal lists",
+"رقم الإعلان": "Service no.",
+"· إعلان رقم {}": "· service no. {}",
+"الرقم اللي قلم المحضرين بيدهولك على الورقة": "The number the bailiff office gives you on the paper"
 }

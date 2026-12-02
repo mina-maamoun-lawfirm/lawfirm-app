@@ -34,7 +34,7 @@ export function BailiffsBody() {
   const rows = useMemo(() => {
     const k = loose(q);
     return sortPapers(all.filter((p) => (!kind || p.kind === kind) && (show === 'all' || (show === 'out' ? !p.got : !!p.got))
-      && (!k || loose([idx.ent[p.cc]?.name, p.opp, p.court, p.office, p.note].join(' ')).includes(k))));
+      && (!k || loose([idx.ent[p.cc]?.name, p.opp, p.court, p.office, p.no, p.note].join(' ')).includes(k))));
   }, [all, q, kind, show, idx]);
   const patch = (p, v) => run(() => db.saveBailiff(p.id, { ...strip(p), ...v }));
   return (
@@ -43,7 +43,7 @@ export function BailiffsBody() {
         {bailiffsErr && <div class="alert red"><Icon name="shield-alert" /><span>مش قادر أقرا ورق المحضرين. غالبًا لازم تنشر ملف <b>firestore.rules</b> الجديد من Firebase (Firestore ← Rules ← Publish).</span></div>}
         <div class="card row">
           <button class="btn pri fixed" onClick={() => setOpen({ kind: 'case' })}><Icon name="plus" />تسجيل جديد</button>
-          <input placeholder="دوّر بالموكل أو الخصم أو المحكمة أو القلم" value={q} onInput={(e) => setQ(e.target.value)} style={{ flex: '2 1 220px' }} />
+          <input placeholder="دوّر بالموكل أو الخصم أو المحكمة أو القلم أو رقم الإعلان" value={q} onInput={(e) => setQ(e.target.value)} style={{ flex: '2 1 220px' }} />
           <select class="fixed" value={kind} onChange={(e) => setKind(e.target.value)} style={{ width: 'auto' }}>
             <option value="">قضايا وإنذارات</option><option value="case">القضايا بس</option><option value="warn">الإنذارات بس</option>
           </select>
@@ -57,7 +57,7 @@ export function BailiffsBody() {
           <div key={p.id} class={'act bfc' + (lv.level ? ' hl-' + lv.level : '')} onClick={() => setOpen({ id: p.id })} style={{ cursor: 'pointer', alignItems: 'flex-start' }}>
             <span style={{ minWidth: 0 }}>
               <span class={'tag ' + (p.kind === 'warn' ? 'amber' : '')}>{KINDS[p.kind]}</span>{' '}<b>{idx.ent[p.cc]?.name || '—'}</b>{p.opp ? (p.kind === 'warn' ? ` إنذار إلى ${p.opp}` : ` ضد ${p.opp}`) : ''}<br />
-              <small class="mute">{p.court}{p.office ? ` · ${p.office}` : ''}{` · سلّمته ${fmtDate(p.handed)}`}</small>
+              <small class="mute">{p.court}{p.office ? ` · ${p.office}` : ''}{p.no ? ` · إعلان رقم ${p.no}` : ''}{` · سلّمته ${fmtDate(p.handed)}`}</small>
               {(p.kind === 'case' && p.session || lv.level) && <small style={{ display: 'block' }}>{p.kind === 'case' && p.session ? fmtDate(p.session) : ''}{lv.level && <> <span class={'tag ' + TAG[lv.level]}>{paperTag(lv, num)}</span></>}</small>}
             </span>
             <span class="fixed" onClick={stop} style={{ display: 'grid', gap: 8, justifyItems: 'end' }}>
@@ -69,11 +69,12 @@ export function BailiffsBody() {
           </div>); })}</div>}
         {rows.length > 0 && !narrow() && <div class="tbl-wrap">
           <table class="tbl">
-            <thead><tr><th>النوع</th><th>المحكمة / القلم</th><th>الموكل</th><th>الخصم / المنذر إليه</th><th>التسليم</th><th>الجلسة</th><th>الحالة</th><th class="n">تم الاستلام</th></tr></thead>
+            <thead><tr><th>النوع</th><th>المحكمة / القلم</th><th>رقم الإعلان</th><th>الموكل</th><th>الخصم / المنذر إليه</th><th>التسليم</th><th>الجلسة</th><th>الحالة</th><th class="n">تم الاستلام</th></tr></thead>
             <tbody>{rows.map((p) => { const lv = paperLevel(p, t, bfo); return (
               <tr key={p.id} class={'click' + (lv.level ? ' hl-' + lv.level : '')} onClick={() => setOpen({ id: p.id })}>
                 <td><span class={'tag ' + (p.kind === 'warn' ? 'amber' : '')}>{KINDS[p.kind]}</span></td>
                 <td>{p.court}{p.office && <small class="mute" style={{ display: 'block' }}>{p.office}</small>}</td>
+                <td>{p.no ? <b>{p.no}</b> : <span class="mute">—</span>}</td>
                 <td>{idx.ent[p.cc]?.name || '—'}</td>
                 <td>{p.opp || '—'}</td>
                 <td>{fmtDate(p.handed)}{lv.why === 'age' && <small class={'tag ' + TAG[lv.level]} style={{ display: 'block', width: 'fit-content' }}>{paperTag(lv, num)}</small>}</td>
@@ -109,7 +110,7 @@ function PaperEditor({ id, kind, onClose }) {
     if (offices.length && !f.office) return toast('اختار قلم المحضرين');
     if (!f.cc) return toast('اختار الموكل');
     if (!f.handed) return toast('اكتب تاريخ التسليم');
-    const out = { ...f, opp: f.opp.trim(), note: (f.note || '').trim(), gotAt: f.got ? f.gotAt || today() : '' };
+    const out = { ...f, no: (f.no || '').trim(), opp: f.opp.trim(), note: (f.note || '').trim(), gotAt: f.got ? f.gotAt || today() : '' };
     if (warn) out.session = '';
     const ok = await run(() => db.saveBailiff(id || newId(), out), 'اتسجّل');
     if (ok) onClose();
@@ -136,6 +137,7 @@ function PaperEditor({ id, kind, onClose }) {
               : <input value={f.office} onInput={(e) => set('office')(e.target.value)} />}
           </Field>
         </div>
+        <Field label="رقم الإعلان" hint="الرقم اللي قلم المحضرين بيدهولك على الورقة"><input value={f.no || ''} onInput={(e) => set('no')(e.target.value)} /></Field>
         <Field label="الموكل"><Combo value={f.cc} onChange={set('cc')} options={clients} placeholder="دوّر بالاسم…" /></Field>
         <Field label={warn ? 'المنذر إليه' : 'اسم الخصم'}><input value={f.opp} onInput={(e) => set('opp')(e.target.value)} /></Field>
         <div class="f2">

@@ -207,7 +207,7 @@ export function FollowBody() {
     </Sec>}
     {bfRows.length > 0 && <Sec icon="mailbox" title="ورق محضرين لسه ما رجعش" n={bfRows.length} red={bfRows.some((r) => r.level !== 'amber')}>
       <div class="card">{bfRows.map((r) => { const { id, p, level } = r; return <div key={id} class="act"><span style={{ minWidth: 0 }}><b>{idx.ent[p.cc]?.name || '—'}</b>{p.opp ? (p.kind === 'warn' ? ` إنذار إلى ${p.opp}` : ` ضد ${p.opp}`) : ''}<br />
-        <small class="mute">{p.court}{p.office ? ` · ${p.office}` : ''}{` · سلّمته ${fmtDate(p.handed)}`}</small></span>
+        <small class="mute">{p.court}{p.office ? ` · ${p.office}` : ''}{p.no ? ` · إعلان رقم ${p.no}` : ''}{` · سلّمته ${fmtDate(p.handed)}`}</small></span>
         <span class={'tag ' + (level === 'amber' ? 'amber' : 'red')}>{paperTag(r, num)}</span></div>; })}</div>
     </Sec>}
     {coOpen && <CompanyFile id={coOpen} onClose={() => setCoOpen(null)} />}

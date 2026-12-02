@@ -18,7 +18,7 @@ export function bailiffOpts(settings) {
   return { lead: lead > 0 ? lead : BAILIFF_LEAD, late: late >= 0 ? late : BAILIFF_LATE };
 }
 
-export const emptyPaper = (kind, handed) => ({ kind: kind === 'warn' ? 'warn' : 'case', court: '', office: '', cc: '', opp: '', handed: handed || '', session: '', status: '', got: false, gotAt: '', note: '' });
+export const emptyPaper = (kind, handed) => ({ kind: kind === 'warn' ? 'warn' : 'case', court: '', office: '', no: '', cc: '', opp: '', handed: handed || '', session: '', status: '', got: false, gotAt: '', note: '' });
 
 /** The bailiffs' offices set for a court in the settings. */
 export const officesOf = (courts, courtName) => (findCourt(courts || [], courtName)?.bailiffs || []).map((b) => b.name).filter(Boolean);
