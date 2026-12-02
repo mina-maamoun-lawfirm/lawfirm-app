@@ -196,6 +196,20 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // ---- client portal (the clients' phone app). A client has NO profile in users/, so he is never «active» and reads nothing above.
+    // portalUsers/{uid} says which client a login belongs to; portal/{cc} is the office-written copy of what that client may see.
+    function portalAdmin() { return can('cases') || can('clients'); }
+    function clientUser() { return get(/databases/$(database)/documents/portalUsers/$(request.auth.uid)).data; }
+    function isClient() { return signed() && exists(/databases/$(database)/documents/portalUsers/$(request.auth.uid)) && clientUser().get('on', false) == true; }
+    match /portalUsers/{uid} {
+      allow read: if (signed() && request.auth.uid == uid) || portalAdmin();
+      allow write: if portalAdmin();
+    }
+    match /portal/{cc} {
+      allow read: if portalAdmin() || (isClient() && clientUser().cc == cc);
+      allow write: if portalAdmin();
+    }
+
     // personal and home books: the owner only
     match /pbooks/{path=**} { allow read, write: if isOwner(); }
   }

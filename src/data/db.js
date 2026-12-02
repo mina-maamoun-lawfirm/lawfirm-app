@@ -11,6 +11,8 @@
 //   lstmt/{h}_{YYYY}        {h, year, rows: [...]}                       – copy of each holder's rows, readable by that lawyer
 //   requests/{id}           lawyer requests (expense / custody)
 //   fees/{id}               fee agreements with payments and instalments
+//   portalUsers/{uid}       {cc, code, name, on, hc, hf, at}                 – a client's login for the client app (office-managed)
+//   portal/{cc}             what that client may see (cases, dues, fees); written by the office app only
 //   pbooks/{book}…          the owner's personal / home books
 import { TREASURY } from '../core/calc.js';
 
@@ -225,6 +227,15 @@ export function createDb(F, fs) {
     saveCompany: (id, v) => F.setDoc(d('companies', id), JSON.parse(JSON.stringify({ ...v, upd: Date.now() }))),
     deleteCompany: (id) => F.deleteDoc(d('companies', id)),
     // ---------- bailiffs' paper: one document per paper handed to a bailiffs' office (a case's announcement or a warning)
+    // ---------- client portal (office side writes; the client app only reads its own two documents)
+    watchPortalUsers: (cb, err) => F.onSnapshot(c('portalUsers'), (s) => cb(s.docs.map((x) => ({ uid: x.id, ...x.data() }))), err),
+    savePortalUser: (uid, v) => F.setDoc(d('portalUsers', uid), JSON.parse(JSON.stringify(v)), { merge: true }),
+    deletePortalUser: (uid) => F.deleteDoc(d('portalUsers', uid)),
+    /** a part of a client's copy ({cases…} or {fees…}); parts are written separately so an office user without fee access never overwrites the money part */
+    savePortal: (cc, part) => F.setDoc(d('portal', cc), JSON.parse(JSON.stringify(part)), { merge: true }),
+    deletePortal: (cc) => F.deleteDoc(d('portal', cc)),
+    watchPortalMine: (uid, cb, err) => F.onSnapshot(d('portalUsers', uid), (s) => cb(data(s)), err),
+    watchPortal: (cc, cb, err) => F.onSnapshot(d('portal', cc), (s) => cb(data(s)), err),
     watchBailiffs: (cb, err) => F.onSnapshot(c('bailiffs'), (s) => cb(Object.fromEntries(s.docs.map((x) => [x.id, x.data()]))), err),
     saveBailiff: (id, v) => F.setDoc(d('bailiffs', id), JSON.parse(JSON.stringify({ ...v, upd: Date.now() }))),
     deleteBailiff: (id) => F.deleteDoc(d('bailiffs', id)),

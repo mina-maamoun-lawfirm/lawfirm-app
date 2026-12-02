@@ -16,6 +16,9 @@ import { Companies, dueText } from './Companies.jsx';
 import { companyWatch } from '../../core/companies.js';
 import { paperWatch, paperTag, bailiffOpts } from '../../core/bailiffs.js';
 import { Bailiffs } from './Bailiffs.jsx';
+import { Portal } from './Portal.jsx';
+import { usePortalSync } from './portalSync.js';
+import { heldDecisions } from '../../core/portal.js';
 import { Fees } from './Fees.jsx';
 import { Reports } from './Reports.jsx';
 import { Books } from './Books.jsx';
@@ -56,6 +59,9 @@ export function AdminApp() {
   const [phones, setPhones] = useState({});
   const [companies, setCompanies] = useState({}), [companiesErr, setCompaniesErr] = useState('');
   const [bailiffs, setBailiffs] = useState({}), [bailiffsErr, setBailiffsErr] = useState('');
+  const [portalUsers, setPortalUsers] = useState([]);
+  const [ld, setLd] = useState({}); // which collections have arrived at least once (an empty list before that must never be copied to a client)
+  const got = (k, f) => (v) => { f(v); setLd((x) => (x[k] ? x : { ...x, [k]: 1 })); };
   const [page, setPage] = useLocal('page', 'dash');
   const [caseFileId, setCaseFileId] = useState(null);
   const [landing, setLanding] = useState(null); // name of the door whose icon surface is showing (instead of a page)
@@ -69,15 +75,16 @@ export function AdminApp() {
     const offs = [];
     if (seeLedger) offs.push(db.watchLedger(setRows, (e) => toast('مش قادر أقرا الحركات: ' + e.message)));
     if (can('approve') || can('custody')) offs.push(db.watchRequests(setRequests, () => {}));
-    if (can('fees')) offs.push(db.watchFees(setFees, () => {}));
+    if (can('fees')) offs.push(db.watchFees(got('fees', setFees), () => {}));
     if (can('ledger_view')) offs.push(db.watchBills(setBills, () => {}));
     if (can('ledger_view')) offs.push(db.watchAllStmtMarks(setStMarks, () => {}), db.watchClosings(setClosings, () => {}));
     if (can('payroll')) offs.push(db.watchLeaves(setLeaves, () => {}));
-    if (can('cases')) offs.push(db.watchCases(setCases, () => {}), db.watchSessions(setSessions, () => {}), db.watchCaseEdits(setEdits, () => {}));
+    if (can('cases')) offs.push(db.watchCases(got('cases', setCases), () => {}), db.watchSessions(got('sessions', setSessions), () => {}), db.watchCaseEdits(setEdits, () => {}));
     if (can('clients') || can('approve')) offs.push(db.watchNewClients(setNewClients, () => {}));
     if (can('cases')) offs.push(db.watchArchive(setArchive, () => {}), db.watchBoxes(setBoxes, () => {}));
     if (can('cases') || can('clients')) offs.push(db.watchPoas(setPoas, () => {}));
-    if (can('clients') || can('cases') || can('settings') || can('reports')) offs.push(db.watchCompanies((m) => { setCompanies(m); setCompaniesErr(''); }, (e) => setCompaniesErr(e?.code || 'error')));
+    if (can('clients') || can('cases') || can('settings') || can('reports')) offs.push(db.watchCompanies((m) => { setCompanies(m); setCompaniesErr(''); setLd((x) => (x.co ? x : { ...x, co: 1 })); }, (e) => setCompaniesErr(e?.code || 'error')));
+    if (can('cases') || can('clients')) offs.push(db.watchPortalUsers(got('pu', setPortalUsers), () => {}));
     if (can('cases')) offs.push(db.watchBailiffs((m) => { setBailiffs(m); setBailiffsErr(''); }, (e) => setBailiffsErr(e?.code || 'error')));
     if (can('users')) offs.push(db.watchUsers(setUsers, () => {}));
     if (seeLedger) offs.push(db.watchPhones(setPhones, () => {}));
@@ -162,8 +169,11 @@ export function AdminApp() {
   }, [!!rows]);
 
   const pend = requests.filter((r) => r.status === 'pending');
-  const ctx = { ...app, rows: rows || [], loaded: !!rows, requests, fees, bills, cases, sessions, edits, newClients, archive, boxes, poas, users, phones, companies, companiesErr, bailiffs, bailiffsErr, calc, closed, setPage: go, caseFileId, openCase: (c) => { setCaseFileId(c?.id || c || null); setLanding(null); setPage('cases'); }, closeCase: () => setCaseFileId(null), stMarks, snoozeMonthly: () => setStSnooze(Object.fromEntries((calc?.over || []).map((x) => [x.cc, x.from]))) };
+  const portalReady = !!ld.pu && (!can('cases') || (ld.cases && ld.sessions && ld.co)) && (!(can('fees') && can('ledger_view')) || (ld.fees && !!rows));
+  const ctx = { ...app, rows: rows || [], loaded: !!rows, requests, fees, bills, cases, sessions, edits, newClients, archive, boxes, poas, users, phones, companies, companiesErr, bailiffs, bailiffsErr, portalUsers, portalReady, calc, closed, setPage: go, caseFileId, openCase: (c) => { setCaseFileId(c?.id || c || null); setLanding(null); setPage('cases'); }, closeCase: () => setCaseFileId(null), stMarks, snoozeMonthly: () => setStSnooze(Object.fromEntries((calc?.over || []).map((x) => [x.cc, x.from]))) };
   AdminCtx.current = ctx;
+  usePortalSync(ctx);
+  const heldN = useMemo(() => portalUsers.filter((u) => u.on !== false).reduce((a, u) => a + heldDecisions({ id: u.cc }, cases, sessions).length, 0), [portalUsers, cases, sessions]);
 
   const pendClients = newClients.filter((x) => x.status === 'pending').length;
   const pendCases = cases.filter((x) => x.pending).length + edits.filter((e) => e.status === 'pending').length;
@@ -210,6 +220,7 @@ export function AdminApp() {
       ['tasks', 'المهام', 'list-checks', can('tasks')],
       ['clients', 'الموكلين', 'briefcase', can('ledger_view') || can('clients'), pendClients + reviewEnts],
       ['companies', 'الشركات', 'building-2', can('clients') || can('cases') || can('settings') || can('reports'), coWatch.count],
+      ['portal', 'تطبيق الموكلين', 'smartphone', can('cases') || can('clients'), heldN],
       ['poas', 'دفتر التوكيلات', 'stamp', can('cases') || can('clients'), poas.filter((p) => p.pending).length],
       ['archive', 'أرشيف الملفات', 'archive', can('cases'), archive.filter((f) => f.pending).length + overdueOut(archive, archSettings(settings).outDays, today()).length],
     ]],
@@ -237,7 +248,7 @@ export function AdminApp() {
   const DOORS = [
     ['الرئيسية', 'house', ['dash']],
     ['القضايا والمهام', 'scale', ['sess', 'cases', 'follow', 'lawyers', 'works', 'bailiffs', 'tasks']],
-    ['الموكلين والملفات', 'users', ['clients', 'companies', 'poas', 'archive']],
+    ['الموكلين والملفات', 'users', ['clients', 'companies', 'portal', 'poas', 'archive']],
     ['المالية', 'wallet', ['req', 'ledger', 'stmts', 'fees', 'holders', 'bills', 'monthly']],
     ['إدارة المكتب', 'briefcase', ['staff', 'reports', 'profit', 'books', 'settings']],
   ].map(([name, icon, keys]) => { const items = keys.map((k) => NAV.find((x) => x[0] === k)).filter(Boolean); return { name, icon, items, badge: items.reduce((a, x) => a + (+x[4] || 0), 0) }; }).filter((d) => d.items.length);
@@ -249,7 +260,7 @@ export function AdminApp() {
   const openDoor = (d) => { if (d.items.length < 2) return go(d.items[0][0]); setCaseFileId(null); setLanding(d.name); };
   const [pal, setPal] = useState(false);
   useEffect(() => { const k = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPal(true); } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
-  const P = { stmts: Statements, dash: Dashboard, req: Requests, ledger: Ledger, holders: Holders, clients: Clients, companies: Companies, bailiffs: Bailiffs, fees: Fees, reports: Reports, profit: Profit, bills: Bills, monthly: Monthly, staff: Staff, tasks: Tasks, sess: SessionsPage, cases: CasesPage, follow: FollowPage, lawyers: LawyersPage, works: WorksPage, books: Books, settings: Settings, archive: Archive, poas: Poas }[cur];
+  const P = { stmts: Statements, dash: Dashboard, req: Requests, ledger: Ledger, holders: Holders, clients: Clients, companies: Companies, portal: Portal, bailiffs: Bailiffs, fees: Fees, reports: Reports, profit: Profit, bills: Bills, monthly: Monthly, staff: Staff, tasks: Tasks, sess: SessionsPage, cases: CasesPage, follow: FollowPage, lawyers: LawyersPage, works: WorksPage, books: Books, settings: Settings, archive: Archive, poas: Poas }[cur];
   const logo = settings.office?.logo;
   if (isAndroid || (!isElectron && matchMedia('(max-width: 700px)').matches)) return <AdminProvider value={ctx}><AdminMobile pendCount={pend.length} /></AdminProvider>;
 

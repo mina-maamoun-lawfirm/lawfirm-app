@@ -1,0 +1,13 @@
+{
+  "appId": "com.minamaamoun.client",
+  "appName": "MinaMaamounClient",
+  "webDir": "dist-client",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#1B3E63"
+    }
+  }
+}

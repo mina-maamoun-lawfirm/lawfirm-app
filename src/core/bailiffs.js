@@ -1,11 +1,12 @@
 // «ورقة المحضرين»: every paper handed to a bailiffs' office (قلم المحضرين) — a case's announcement (إعلان) or a warning (إنذار) —
-// until it comes back. Chosen when it comes back: served (اتعلن) or no answer (ولا إجابة); then «تم الاستلام» is ticked.
+// until it comes back. Chosen when it comes back: «معلن» or «إجابة»; then «تم الاستلام» is ticked.
 // A paper lights up when a case's session is near and it is still not back, or when it has been out for too long (days typed in the settings).
 import { daysBetween } from './cases.js';
 import { findCourt } from './legal.js';
 
 export const KINDS = { case: 'قضية', warn: 'إنذار' };
-export const STATUSES = { served: 'اتعلن', noans: 'ولا إجابة' };
+// the keys stay as first saved (served / noans) so papers already recorded keep their status; only the words are the user's
+export const STATUSES = { served: 'معلن', noans: 'إجابة' };
 /** Days before the session when a paper that is still out starts to light up. */
 export const BAILIFF_LEAD = 3;
 /** Days since it was handed over after which a paper that is still out lights up (case or warning). 0 = never. */

@@ -1,0 +1,7 @@
+/* only the client app page (not the office app's preview) */
+html, body, #app { margin: 0; height: 100%; }
+body { background: #0b2036; overscroll-behavior: none; }
+#app { height: 100dvh; }
+@media (min-width: 700px) { #app { max-width: 480px; margin: 0 auto; box-shadow: 0 0 60px rgba(0,0,0,.35); } }
+#toast { position: fixed; inset-inline: 16px; bottom: 90px; background: #14202e; color: #fff; padding: 10px 14px; border-radius: 12px; text-align: center; z-index: 100; font: 14px 'IBM Plex Sans Arabic', Tahoma, sans-serif; direction: rtl; }
+#toast[hidden] { display: none; }

@@ -1,10 +1,14 @@
 // Prepares the generated Capacitor Android project: version, launcher icon, release signing.
 const fs = require('fs'), path = require('path'), { execSync } = require('child_process');
 const pkg = require('../package.json');
-const [ma, mi, pa] = pkg.version.split('.').map(Number);
+// CLIENT=1: the clients' phone app (own version, own name, no location / biometrics)
+const CLIENT = process.env.CLIENT === '1';
+const VERSION = CLIENT ? pkg.clientVersion : pkg.version;
+const APP_NAME = CLIENT ? 'مكتب مينا مأمون' : 'MINA MAAMOUN LAWFIRM';
+const [ma, mi, pa] = VERSION.split('.').map(Number);
 const gradle = 'android/app/build.gradle';
 let g = fs.readFileSync(gradle, 'utf8');
-g = g.replace(/versionCode \d+/, `versionCode ${ma * 10000 + mi * 100 + pa}`).replace(/versionName "[^"]*"/, `versionName "${pkg.version}"`);
+g = g.replace(/versionCode \d+/, `versionCode ${ma * 10000 + mi * 100 + pa}`).replace(/versionName "[^"]*"/, `versionName "${VERSION}"`);
 
 // release signing: a fixed key so every new APK installs over the old one
 const ks = path.resolve('android/app/release.keystore');
@@ -29,13 +33,13 @@ for (const [d, s] of Object.entries(sizes)) {
 for (const f of ['mipmap-anydpi-v26/ic_launcher.xml', 'mipmap-anydpi-v26/ic_launcher_round.xml']) { const p = `android/app/src/main/res/${f}`; if (fs.existsSync(p)) fs.unlinkSync(p); }
 // app name
 const strings = 'android/app/src/main/res/values/strings.xml';
-if (fs.existsSync(strings)) fs.writeFileSync(strings, fs.readFileSync(strings, 'utf8').replace(/<string name="app_name">[^<]*<\/string>/, '<string name="app_name">MINA MAAMOUN LAWFIRM</string>').replace(/<string name="title_activity_main">[^<]*<\/string>/, '<string name="title_activity_main">MINA MAAMOUN LAWFIRM</string>'));
+if (fs.existsSync(strings)) fs.writeFileSync(strings, fs.readFileSync(strings, 'utf8').replace(/<string name="app_name">[^<]*<\/string>/, `<string name="app_name">${APP_NAME}</string>`).replace(/<string name="title_activity_main">[^<]*<\/string>/, `<string name="title_activity_main">${APP_NAME}</string>`));
 // notifications permission (Android 13+)
 const man = 'android/app/src/main/AndroidManifest.xml';
 let m = fs.readFileSync(man, 'utf8');
 if (!m.includes('POST_NOTIFICATIONS')) m = m.replace('<application', '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application');
-for (const perm of ['ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION']) if (!m.includes(perm)) m = m.replace('<application', `<uses-permission android:name="android.permission.${perm}" />\n    <application`);
-if (!m.includes('USE_BIOMETRIC')) m = m.replace('<application', '<uses-permission android:name="android.permission.USE_BIOMETRIC" />\n    <application');
+for (const perm of CLIENT ? [] : ['ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION']) if (!m.includes(perm)) m = m.replace('<application', `<uses-permission android:name="android.permission.${perm}" />\n    <application`);
+if (!CLIENT && !m.includes('USE_BIOMETRIC')) m = m.replace('<application', '<uses-permission android:name="android.permission.USE_BIOMETRIC" />\n    <application');
 fs.writeFileSync(man, m);
-console.log('android ready', pkg.version);
+console.log('android ready', VERSION, CLIENT ? '(client)' : '');
 

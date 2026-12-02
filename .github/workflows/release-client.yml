@@ -1,0 +1,70 @@
+name: Build client app
+# The clients' phone app is its own APK (com.minamaamoun.client). Raise "clientVersion" in package.json and push to main:
+# the APK is published under a fixed link, so the link the office sends to clients never changes:
+#   https://github.com/mina-maamoun-lawfirm/lawfirm-updates/releases/download/client-latest/MINA-MAAMOUN-CLIENT.apk
+# The release is marked "not latest", so the office app's own updates (releases/latest) are never touched.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: client-app
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.v.outputs.build }}
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          V=$(node -p "require('./package.json').clientVersion")
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          PUB=$(curl -sL "https://github.com/mina-maamoun-lawfirm/lawfirm-updates/releases/download/client-latest/client.json" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{console.log(JSON.parse(s).version||'')}catch{console.log('')}})")
+          echo "published: '$PUB'  wanted: '$V'"
+          if [ "$PUB" = "$V" ]; then echo "build=no" >> "$GITHUB_OUTPUT"; else echo "build=yes" >> "$GITHUB_OUTPUT"; fi
+
+  android:
+    needs: check
+    if: needs.check.outputs.build == 'yes'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:client
+      - name: Create Android project
+        run: |
+          cp capacitor.client.config.json capacitor.config.json
+          npx cap add android
+          npx cap sync android
+      - name: App icon, version and signing
+        run: node scripts/android-setup.cjs
+        env:
+          CLIENT: '1'
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      - name: Build APK
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon
+      - name: Publish under the fixed link
+        run: |
+          V=$(node -p "require('./package.json').clientVersion")
+          R=mina-maamoun-lawfirm/lawfirm-updates
+          if ! gh release view client-latest -R $R >/dev/null 2>&1; then
+            gh release create client-latest -R $R --prerelease --latest=false --title "تطبيق الموكلين" --notes "الرابط الثابت لتطبيق الموكلين. لا يؤثر على تحديثات برنامج المكتب."
+          fi
+          cp android/app/build/outputs/apk/release/app-release.apk MINA-MAAMOUN-CLIENT.apk
+          gh release upload client-latest MINA-MAAMOUN-CLIENT.apk --clobber -R $R
+          printf '{"version":"%s","apk":"https://github.com/%s/releases/download/client-latest/MINA-MAAMOUN-CLIENT.apk"}' "$V" "$R" > client.json
+          gh release upload client-latest client.json --clobber -R $R
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}

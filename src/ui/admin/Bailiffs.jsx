@@ -1,5 +1,5 @@
 // «المحضرين»: the paper of what is handed to the bailiffs' offices — a case's announcement or a warning — until it comes back.
-// Chosen when it comes back: served (اتعلن) or no answer (ولا إجابة), then «تم الاستلام» is ticked.
+// Chosen when it comes back: «معلن» or «إجابة», then «تم الاستلام» is ticked.
 // A case's paper that is still out lights up when its session is near (the lead days are set in the legal lists).
 import { h } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
