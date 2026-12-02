@@ -1,5 +1,6 @@
 import { h, Fragment } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { DoorSurface } from './HomeGrid.jsx';
 import { useApp, Icon, useLocal, toast } from '../kit.jsx';
 import { allBalances, treasuryCheck, holderAlerts, feeAlerts, TREASURY } from '../../core/calc.js';
 import { billAlerts } from '../../core/recurring.js';
@@ -54,7 +55,8 @@ export function AdminApp() {
   const [companies, setCompanies] = useState({}), [companiesErr, setCompaniesErr] = useState('');
   const [page, setPage] = useLocal('page', 'dash');
   const [caseFileId, setCaseFileId] = useState(null);
-  const go = (p) => { setCaseFileId(null); setPage(p); };
+  const [landing, setLanding] = useState(null); // name of the door whose icon surface is showing (instead of a page)
+  const go = (p) => { setCaseFileId(null); setLanding(null); setPage(p); };
   const [stSnooze, setStSnooze] = useLocal('stmtSnooze', {}); // {client: the day his unsent spending started} — put off until he is sent a statement
   const seenReq = useRef(null);
 
@@ -156,7 +158,7 @@ export function AdminApp() {
   }, [!!rows]);
 
   const pend = requests.filter((r) => r.status === 'pending');
-  const ctx = { ...app, rows: rows || [], loaded: !!rows, requests, fees, bills, cases, sessions, edits, newClients, archive, boxes, poas, users, phones, companies, companiesErr, calc, closed, setPage: go, caseFileId, openCase: (c) => { setCaseFileId(c?.id || c || null); setPage('cases'); }, closeCase: () => setCaseFileId(null), stMarks, snoozeMonthly: () => setStSnooze(Object.fromEntries((calc?.over || []).map((x) => [x.cc, x.from]))) };
+  const ctx = { ...app, rows: rows || [], loaded: !!rows, requests, fees, bills, cases, sessions, edits, newClients, archive, boxes, poas, users, phones, companies, companiesErr, calc, closed, setPage: go, caseFileId, openCase: (c) => { setCaseFileId(c?.id || c || null); setLanding(null); setPage('cases'); }, closeCase: () => setCaseFileId(null), stMarks, snoozeMonthly: () => setStSnooze(Object.fromEntries((calc?.over || []).map((x) => [x.cc, x.from]))) };
   AdminCtx.current = ctx;
 
   const pendClients = newClients.filter((x) => x.status === 'pending').length;
@@ -222,10 +224,10 @@ export function AdminApp() {
   ].map(([name, icon, keys]) => { const items = keys.map((k) => NAV.find((x) => x[0] === k)).filter(Boolean); return { name, icon, items, badge: items.reduce((a, x) => a + (+x[4] || 0), 0) }; }).filter((d) => d.items.length);
   ctx.doors = DOORS;
   const cur = NAV.find((x) => x[0] === page) ? page : 'dash';
-  const door = DOORS.find((d) => d.items.some((x) => x[0] === cur)) || DOORS[0];
-  const [lastIn, setLastIn] = useLocal('doorLast', {});
-  useEffect(() => { if (door && lastIn[door.name] !== cur) setLastIn({ ...lastIn, [door.name]: cur }); }, [cur]);
-  const openDoor = (d) => go(d.items.some((x) => x[0] === lastIn[d.name]) ? lastIn[d.name] : d.items[0][0]);
+  const pageDoor = DOORS.find((d) => d.items.some((x) => x[0] === cur)) || DOORS[0];
+  const door = (landing && DOORS.find((d) => d.name === landing)) || pageDoor;
+  // a door with several pages opens an icon surface to pick from; a door with one page goes straight to it
+  const openDoor = (d) => { if (d.items.length < 2) return go(d.items[0][0]); setCaseFileId(null); setLanding(d.name); };
   const [pal, setPal] = useState(false);
   useEffect(() => { const k = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPal(true); } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
   const P = { stmts: Statements, dash: Dashboard, req: Requests, ledger: Ledger, holders: Holders, clients: Clients, companies: Companies, fees: Fees, reports: Reports, profit: Profit, bills: Bills, monthly: Monthly, staff: Staff, tasks: Tasks, sess: SessionsPage, cases: CasesPage, follow: FollowPage, lawyers: LawyersPage, works: WorksPage, books: Books, settings: Settings, archive: Archive, poas: Poas }[cur];
@@ -246,9 +248,9 @@ export function AdminApp() {
           <button class="tn-link" onClick={() => auth.signOut()}>خروج</button>
         </div>
       </header>
-      {door.items.length > 1 && <div class="sub">{door.items.map(([k, label, icon, , badge]) => <button key={k} aria-current={cur === k && !caseFileId} onClick={() => go(k)}><Icon name={icon} size={16} />{label}{badge ? <span class="badge">{toArDigits(badge)}</span> : null}</button>)}</div>}
+      {!landing && pageDoor.items.length > 1 && <div class="sub back"><button class="bk" onClick={() => openDoor(pageDoor)}><Icon name="arrow-right" size={16} />{pageDoor.name}</button><span class="crumb">{(NAV.find((x) => x[0] === cur) || [])[1]}</span></div>}
       <main class="main">
-        <AdminProvider value={ctx}>{caseFileId ? <CaseFilePage /> : <P />}</AdminProvider>
+        <AdminProvider value={ctx}>{landing ? <DoorSurface door={door} open={go} /> : caseFileId ? <CaseFilePage /> : <P />}</AdminProvider>
       </main>
       {pal && <SearchPalette A={ctx} pages={NAV} go={go} onClose={() => setPal(false)} />}
     </div>

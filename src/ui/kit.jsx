@@ -8,7 +8,7 @@ export const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
 
 const pascal = (s) => String(s || 'circle').split('-').map((p) => p[0]?.toUpperCase() + p.slice(1)).join('');
-const ALIAS = { history: 'rotate-ccw-clock', 'alert-triangle': 'triangle-exclamation-point', 'triangle-alert': 'triangle-exclamation-point' };
+const ALIAS = { history: 'rotate-ccw-clock', 'alert-triangle': 'triangle-exclamation-point', 'triangle-alert': 'triangle-exclamation-point', 'building-2': 'building', 'shield-alert': 'shield-exclamation-point' };
 export function Icon({ name, size = 18, ...p }) {
   const C = icons[pascal(ALIAS[name] || name)] || icons.Circle;
   return <C size={size} {...p} />;
