@@ -19,6 +19,7 @@ import { esc } from '../format.js';
 import { HolderName, sheetFromAoA, saveWorkbook } from './common.jsx';
 import { dayStrip, casesWithoutNext, rollRows, rollText, sessionHolder } from '../../core/agenda.js';
 import { openWhatsApp } from './Clients.jsx';
+import { legalReps, ROLES } from '../../core/companies.js';
 
 const DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
 const dayName = (d) => DAYS[new Date(d + 'T12:00:00Z').getUTCDay()];
@@ -233,7 +234,7 @@ export function WorkList() {
 
 // ---------------------------------------------------------------- one case
 function CaseBody({ c: c0, onClose, newWork, header }) {
-  const { db, lists, idx, user, settings, can, rows = [], fees = [], archive = [], boxes = [], sessions = [], poas = [] } = useAdmin();
+  const { db, lists, idx, user, settings, can, rows = [], fees = [], archive = [], boxes = [], sessions = [], poas = [], companies = {} } = useAdmin();
   const { byCase, cIdx } = useCaseIndex();
   const [arch, setArch] = useState(null);
   const [forked, setForked] = useState(false);
@@ -280,6 +281,7 @@ function CaseBody({ c: c0, onClose, newWork, header }) {
         <div class="row" style={{ gap: 6 }}><span class={'tag fixed ' + ST_TAG[status]}>{CASE_STATUS[status]}</span><span class="tag fixed">{c.degree}</span>{c.parent && cIdx[c.parent] && <span class="tag fixed">طعن على {caseTitle(cIdx[c.parent])}</span>}</div>
         {c.imp?.length > 0 && <div class="alert amber" style={{ flexWrap: 'wrap' }}><Icon name="triangle-alert" /><span style={{ flex: 1 }}><b>جت من البرنامج القديم وفيها حاجة تتراجع:</b> {c.imp.join(' · ')}</span>{can('cases') && <button class="btn sm" onClick={() => run(() => db.saveCase({ ...c, imp: [] }), 'تمام')}>راجعتها</button>}</div>}
         {c.fileNo && <div class="mute" style={{ fontSize: 13 }}>رقم الملف في البرنامج القديم: <b>{c.fileNo}</b></div>}
+        {(() => { const r = legalReps(companies[c.cc], today())[0]; return r ? <div style={{ fontSize: 14 }}><span class="mute">الممثل القانوني للموكل: </span><b>{idx.ent[r.cc]?.name}</b>{r.role && <span class="mute">{' · '}{ROLES[r.role]}</span>}</div> : null; })()}
         {c.work && <WorkSteps c={c} ss={ss} L={L} />}
         {c.work ? <div class="f2" style={{ fontSize: 15 }}>
           <div><span class="mute">الموكل: </span><b>{idx.ent[c.cc]?.name}</b></div><div><span class="mute">الجهة: </span>{c.court}</div>

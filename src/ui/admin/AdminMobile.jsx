@@ -13,6 +13,7 @@ import { needsLink } from '../../core/dash.js';
 import { casesWithoutNext } from '../../core/agenda.js';
 import { Holders } from './Holders.jsx';
 import { Clients } from './Clients.jsx';
+import { Companies } from './Companies.jsx';
 import { Books } from './Books.jsx';
 import { Cases } from './CasePages.jsx';
 import { HomeGrid } from './HomeGrid.jsx';
@@ -74,7 +75,7 @@ export function AdminMobile({ pendCount }) {
         {tab === 'req' && <Requests />}
         {tab === 'cases' && <Cases />}
         {tab === 'books' && <Books />}
-        {tab === 'more' && (sub === 'holders' ? <Holders /> : sub === 'clients' ? <Clients /> : sub === 'tasks' ? <Tasks /> : sub === 'staff' ? <Staff /> : sub === 'stmts' ? <Statements /> : <More setSub={setSub} />)}
+        {tab === 'more' && (sub === 'holders' ? <Holders /> : sub === 'clients' ? <Clients /> : sub === 'companies' ? <Companies /> : sub === 'tasks' ? <Tasks /> : sub === 'staff' ? <Staff /> : sub === 'stmts' ? <Statements /> : <More setSub={setSub} />)}
       </div>
       <nav class="tabbar"><div>{TABS.map(([k, l, ic, , b]) => <button key={k} aria-current={tab === k && k !== 'add'} onClick={() => go(k)}><Icon name={ic} />{l}{b ? <span class="badge">{toArDigits(b)}</span> : null}</button>)}</div></nav>
       {entry && <EntryModal onClose={() => setEntry(false)} />}
@@ -82,7 +83,7 @@ export function AdminMobile({ pendCount }) {
   );
 }
 
-const MOBILE_PAGES = new Set(['sess', 'cases', 'follow', 'lawyers', 'works', 'tasks', 'clients', 'req', 'holders', 'stmts', 'staff', 'books']);
+const MOBILE_PAGES = new Set(['sess', 'cases', 'follow', 'lawyers', 'works', 'tasks', 'clients', 'companies', 'req', 'holders', 'stmts', 'staff', 'books']);
 function MobileHome({ go, open }) {
   const { calc, lists, idx, requests, loaded, settings, rows, can, cases, sessions, edits } = useAdmin();
   const unlinked = useMemo(() => { if (!calc) return 0; const ctx = { kinds: calc.kinds, ent: idx.ent, officeCc: lists.officeCc }; let c = 0; for (const r of rows || []) if (needsLink(r, ctx)) c++; return c; }, [rows, calc, idx, lists.officeCc]);
@@ -144,6 +145,7 @@ function More({ setSub }) {
     <div class="body">
       {(can('ledger_view') || can('custody')) && <Item icon="users" label="عهد المحامين (الكشوف وصرف العهد)" onClick={() => setSub('holders')} />}
       {can('ledger_view') && <Item icon="briefcase" label="الموكلين" onClick={() => setSub('clients')} />}
+      {(can('clients') || can('cases') || can('settings') || can('reports')) && <Item icon="building-2" label="الشركات" onClick={() => setSub('companies')} />}
       {can('tasks') && <Item icon="list-checks" label="المهام" onClick={() => setSub('tasks')} />}
       {can('payroll') && <Item icon="id-card" label="الحضور والإجازات والمرتبات" onClick={() => setSub('staff')} />}
       {(can('ledger_view') || can('reports')) && <Item icon="file-text" label="كشوف الحساب" onClick={() => setSub('stmts')} />}

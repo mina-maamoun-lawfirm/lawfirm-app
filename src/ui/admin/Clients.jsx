@@ -9,6 +9,8 @@ import { money2, toArDigits, today } from '../format.js';
 import { loose, ENT_TYPES } from '../../core/lists.js';
 import { printStatement } from './common.jsx';
 import { openExternal, reveal, isAndroid } from '../platform.js';
+import { ROLES, companiesOfPerson } from '../../core/companies.js';
+import { CompanyFile } from './Companies.jsx';
 
 export function waPhone(p) {
   let d = String(p || '').replace(/[٠-٩]/g, (x) => '٠١٢٣٤٥٦٧٨٩'.indexOf(x)).replace(/\D/g, '');
@@ -114,9 +116,12 @@ export function Clients() {
   );
 }
 
-function ClientModal({ id, onClose }) {
-  const { idx, phones, db, can, poas = [], archive = [], boxes = [], cases = [], lists, settings, user, openCase } = useAdmin();
+export function ClientModal({ id, onClose }) {
+  const { idx, phones, db, can, poas = [], archive = [], boxes = [], cases = [], lists, settings, user, openCase, companies = {} } = useAdmin();
   const [phone, setPhone] = useState(phones[id] || '');
+  const [coId, setCoId] = useState(null); // the file of a company (this one, or one this person is in)
+  const isCo = isCompany(idx.ent[id]);
+  const inCos = isCo ? [] : companiesOfPerson(id, companies, today());
   const [tab, setTab] = useState('cases');
   const [openP, setOpenP] = useState(null), [openF, setOpenF] = useState(null);
   const setType = (t) => run(() => db.updateLists((cur) => ({ ...cur, entities: cur.entities.map((x) => (x.id === id ? { ...x, type: t } : x)) })), t === 'company' ? 'اتحول لشركة: مش مطلوب تليفون ولا اسم رباعي' : 'اتحول لشخص');
@@ -129,6 +134,11 @@ function ClientModal({ id, onClose }) {
   return (
     <Modal title={idx.ent[id]?.name} onClose={onClose} wide>
       {iss.length > 0 && <div class="alert amber" style={{ marginBottom: 8 }}><Icon name="triangle-alert" /><span><b>بيانات ناقصة:</b> {iss.join(' · ')}</span></div>}
+      {(isCo || inCos.length > 0) && <div class="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+        {isCo && <button class="btn sm fixed" onClick={() => setCoId(id)}><Icon name="building-2" size={15} />ملف الشركة: الممثل القانوني والمواعيد</button>}
+        {inCos.length > 0 && <small class="mute fixed">عضو في:</small>}
+        {inCos.map((x) => <button key={x.id + x.role} class="tag fixed" style={{ border: 0, cursor: 'pointer', opacity: x.active ? 1 : 0.55 }} onClick={() => setCoId(x.id)}>{idx.ent[x.id]?.name || ''}{' · '}{ROLES[x.role] || ''}{x.rep && ' (ممثل قانوني)'}{!x.active && ' (انتهت)'}</button>)}
+      </div>}
       <div class="row" style={{ gap: 8, marginBottom: 10, justifyContent: 'space-between' }}>
         <div class="seg" style={{ flex: 'none', flexWrap: 'nowrap' }}>{[['cases', `القضايا (${toArDigits(myCases.length)})`], ['poa', `التوكيلات (${toArDigits(myPoas.length)})`], ['arch', `ملفات الحفظ (${toArDigits(myFiles.length)})`]].map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
         {(can('clients') || can('settings')) && idx.ent[id] && idx.ent[id].type !== 'office' && <div class="seg" title="النوع" style={{ flex: 'none', flexWrap: 'nowrap' }}>{[['person', 'شخص'], ['company', 'شركة']].map(([t, l]) => <button key={t} aria-pressed={(isCompany(idx.ent[id]) ? 'company' : 'person') === t} onClick={() => setType(t)}>{l}</button>)}</div>}
@@ -137,6 +147,7 @@ function ClientModal({ id, onClose }) {
       {tab === 'cases' && (myCases.length ? <div class="list">{myCases.map((c) => <button key={c.id} class="act" style={{ width: '100%', background: 'none', border: 0, textAlign: 'start', font: 'inherit', cursor: 'pointer' }} onClick={() => { onClose(); openCase(c); }}><span><b>{caseTitle(c)}</b><br /><small class="mute">{c.work ? c.court : `${c.court || ''}${c.opponent ? ` · ضد ${c.opponent}` : ''}`}</small></span><span class={'tag' + (c.pending ? ' amber' : c.closed ? '' : ' green')}>{c.pending ? 'مستنية اعتماد' : c.closed ? 'منتهية' : 'مفتوحة'}</span></button>)}</div> : <Empty>مفيش قضايا للموكل ده</Empty>)}
       {tab === 'poa' && <>{(can('cases') || can('clients')) && <button class="btn sm" onClick={() => setOpenP({ ccs: [id] })}><Icon name="plus" />توكيل جديد</button>}<PoaTable poas={myPoas} idx={idx} onOpen={(can('cases') || can('clients')) ? setOpenP : null} /></>}
       {tab === 'arch' && <>{can('cases') && <button class="btn sm" onClick={() => setOpenF({ cc: id })}><Icon name="plus" />ملف حفظ جديد</button>}<ArchiveTable files={myFiles} idx={idx} onOpen={can('cases') ? setOpenF : null} /></>}
+      {coId && <CompanyFile id={coId} onClose={() => setCoId(null)} />}
       {openP && <PoaModal p0={openP.id ? openP : { ...openP, id: undefined }} poas={poas} entities={lists.entities} cases={cases} settings={settings} db={db} by={user.uid} onClose={() => setOpenP(null)} />}
       {openF && <ArchiveModal f0={openF.id ? openF : { ...openF }} files={archive} boxes={stats} entities={lists.entities} settings={settings} db={db} by={user.uid} idx={idx} onClose={() => setOpenF(null)} />}
     </Modal>
@@ -146,7 +157,7 @@ function ClientModal({ id, onClose }) {
 /** Clients added by the sheet imports: keep them as they are, or merge into the right client.
  *  Next to each name: «maybe the same as …» with a one-tap merge. */
 function ReviewLinks() {
-  const { lists, db, can, poas = [], archive = [], cases = [], phones, calc, me } = useAdmin();
+  const { lists, db, can, poas = [], archive = [], cases = [], phones, calc, me, companies = {} } = useAdmin();
   const [to, setTo] = useState({}), [busy, setBusy] = useState(false);
   const list = lists.entities.filter((e) => e.review);
   const sugg = useMemo(() => Object.fromEntries(list.map((e) => [e.id, suggestSame(e, lists.entities)]).filter(([, x]) => x)), [lists]);
@@ -158,6 +169,9 @@ function ReviewLinks() {
     for (const p of poas.filter((x) => (x.ccs || []).includes(e.id))) await db.savePoa({ ...p, ccs: [...new Set(p.ccs.map((c) => (c === e.id ? t.id : c)))] });
     for (const f of archive.filter((x) => x.cc === e.id)) await db.saveArchive({ ...f, cc: t.id });
     if (can('cases')) for (const c of cases.filter((x) => x.cc === e.id)) await db.saveCase({ ...c, cc: t.id });
+    // companies: people in other companies' files, and this entity's own company file
+    for (const [cid, co] of Object.entries(companies)) if (cid !== e.id && (co.people || []).some((p) => p.cc === e.id)) await db.saveCompany(cid, { ...co, people: co.people.map((p) => (p.cc === e.id ? { ...p, cc: t.id } : p)) });
+    if (companies[e.id]) { if (!companies[t.id]) await db.saveCompany(t.id, companies[e.id]); await db.deleteCompany(e.id); }
     if (phones[e.id] && !phones[t.id]) await db.savePhones({ ...phones, [t.id]: phones[e.id] });
     const fuller = String(e.name).trim().split(/\s+/).length > String(t.name).trim().split(/\s+/).length && t.type !== 'office' ? e.name : null;
     await db.updateLists((cur) => ({ ...cur, entities: cur.entities.filter((x) => x.id !== e.id).map((x) => (x.id === t.id ? { ...x, ...(fuller ? { name: fuller } : {}) } : x)) }));

@@ -141,6 +141,11 @@ service cloud.firestore {
       allow update, delete: if active() && resource.data.pending == true && resource.data.by == request.auth.uid
         && (request.method == 'delete' || request.resource.data.pending == true);
     }
+    // ---- companies (legal representative, registry / tax data, due dates): the office only; lawyers don't read it
+    match /companies/{id} {
+      allow read: if can('clients') || can('cases') || can('settings') || can('reports');
+      allow write: if can('clients') || can('settings');
+    }
     match /boxes/{id} {
       allow read: if can('cases') || active();
       allow write: if can('cases');

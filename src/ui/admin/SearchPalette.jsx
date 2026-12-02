@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Icon } from '../kit.jsx';
 import { loose } from '../../core/lists.js';
 import { caseTitle } from '../../core/cases.js';
-import { poaTitle } from '../../core/archive.js';
+import { poaTitle, isCompany } from '../../core/archive.js';
 import { toArDigits } from '../format.js';
 
 /** Ctrl+K: one search for clients, cases, powers of attorney, archive files and pages. */
@@ -16,6 +16,7 @@ export function SearchPalette({ A, pages, go, onClose }) {
     const k = loose(q); if (!k) return pages.map(([key, label, icon]) => ({ g: 'اذهب إلى', icon, title: label, run: () => go(key) }));
     const out = [];
     for (const e of lists.entities) if (e.type !== 'office' && !e.off && loose(e.name).includes(k)) out.push({ g: 'الموكلين', icon: 'users', title: e.name, sub: e.review ? 'مستني مراجعة' : '', run: () => { try { sessionStorage.setItem('lf.openClient', e.id); } catch { /* ignore */ } go('clients'); } });
+    for (const e of lists.entities) if (e.type !== 'office' && !e.off && isCompany(e) && loose(e.name).includes(k)) out.push({ g: 'الشركات', icon: 'building-2', title: e.name, sub: 'ملف الشركة والممثل القانوني', run: () => { try { sessionStorage.setItem('lf.openCompany', e.id); } catch { /* ignore */ } go('companies'); } });
     for (const c of cases) { const cl = lists.entities.find((e) => e.id === c.cc)?.name || ''; if (loose([caseTitle(c), cl, c.court, c.opponent].join(' ')).includes(k)) out.push({ g: c.work ? 'أعمال بدون قضية' : 'القضايا', icon: 'scale', title: caseTitle(c), sub: cl, run: () => A.openCase(c) }); }
     for (const p of poas) { const cl = (p.names || []).join(' '); if (loose([p.no, p.letter, p.year, cl, p.onBehalf].join(' ')).includes(k)) out.push({ g: 'التوكيلات', icon: 'stamp', title: 'توكيل ' + poaTitle(p), sub: cl, run: () => go('poas') }); }
     for (const f of archive) { const cl = lists.entities.find((e) => e.id === f.cc)?.name || f.client || ''; if (loose([cl, f.opponent, f.caseNo, f.year, f.subject, f.box].join(' ')).includes(k)) out.push({ g: 'ملفات الحفظ', icon: 'archive', title: cl + (f.caseNo ? ' — ' + f.caseNo + (f.year ? '/' + f.year : '') : ''), sub: [f.box, f.opponent].filter(Boolean).join(' · '), run: () => go('archive') }); }

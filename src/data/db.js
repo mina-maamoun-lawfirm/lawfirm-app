@@ -22,7 +22,7 @@ const ROW_KEYS = ['id', 'd', 'dir', 'ana', 'cc', 'st', 'h', 'o', 'i', 'by', 'req
 export const cleanRow = (r) => { const o = {}; for (const k of ROW_KEYS) if (r[k] !== undefined && r[k] !== '' && r[k] !== null && !(k === 'o' || k === 'i') ) o[k] = r[k]; if (+r.o) o.o = Math.round(+r.o * 100) / 100; if (+r.i) o.i = Math.round(+r.i * 100) / 100; return o; };
 
 // extra collections included in full backups / restore
-export const EXTRA = ['bills', 'stmts', 'staff', 'att', 'attfix', 'leaves', 'advances', 'payroll', 'payslips', 'attout', 'tasks', 'cases', 'sessions', 'newclients', 'closings', 'archive', 'boxes', 'poas', 'caseedits'];
+export const EXTRA = ['bills', 'stmts', 'staff', 'att', 'attfix', 'leaves', 'advances', 'payroll', 'payslips', 'attout', 'tasks', 'cases', 'sessions', 'newclients', 'closings', 'archive', 'boxes', 'poas', 'caseedits', 'companies'];
 const tsMs = (v) => (typeof v === 'number' ? v : v?.toMillis ? v.toMillis() : v?.seconds ? v.seconds * 1000 : v ? +new Date(v) : 0);
 
 export function createDb(F, fs) {
@@ -220,6 +220,10 @@ export function createDb(F, fs) {
     watchPoas: (cb, err) => F.onSnapshot(c('poas'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
     savePoa: (v) => { const { id, ...rest } = v; const ref = d('poas', id || newId()); return F.setDoc(ref, JSON.parse(JSON.stringify(rest))).then(() => ref.id); },
     deletePoa: (id) => F.deleteDoc(d('poas', id)),
+    // ---------- companies: one document per company (id = the client-list entity id): people with roles and terms, registry / tax data, due dates
+    watchCompanies: (cb, err) => F.onSnapshot(c('companies'), (s) => cb(Object.fromEntries(s.docs.map((x) => [x.id, x.data()]))), err),
+    saveCompany: (id, v) => F.setDoc(d('companies', id), JSON.parse(JSON.stringify({ ...v, upd: Date.now() }))),
+    deleteCompany: (id) => F.deleteDoc(d('companies', id)),
     /** One-time move of the archive sheet and the POA book (replaces what was imported before). */
     importArchivePoa: async ({ files, boxes, poas }, onStep = () => {}) => {
       const wipe = async (name) => { const s = await F.getDocs(c(name)); let b = F.writeBatch(fs), n = 0; for (const x of s.docs) { b.delete(x.ref); if (++n % 400 === 0) { await b.commit(); b = F.writeBatch(fs); } } await b.commit(); };

@@ -5,7 +5,7 @@ import { Icon } from '../kit.jsx';
 import { toArDigits } from '../format.js';
 
 /** Tiles whose counter is something waiting for the owner (shown red); the rest are plain counts. */
-const RED = new Set(['follow', 'sess', 'fees', 'bills', 'monthly']);
+const RED = new Set(['follow', 'sess', 'fees', 'bills', 'monthly', 'companies']);
 
 /** open(key) goes to the page; only (a Set of keys) limits the tiles (the phone has fewer pages). */
 export function HomeGrid({ open, only }) {

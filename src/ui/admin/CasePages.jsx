@@ -13,6 +13,8 @@ import { loose } from '../../core/lists.js';
 import { SessionsDone } from '../SessionsDone.jsx';
 import { DecisionModal } from '../Decision.jsx';
 import { CaseEdits } from './CaseEdits.jsx';
+import { CompanyFile, dueText } from './Companies.jsx';
+import { ROLES } from '../../core/companies.js';
 import { Agenda, WorkList, Deadlines, DeadlineSettings, ClientMessages, PendingCases, EndedMine, CourtNamesFix, CaseBody, CaseModal, clientMsgCount } from './Cases.jsx';
 
 const DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
@@ -165,10 +167,12 @@ function Unassigned({ list }) {
 }
 
 export function FollowBody() {
-  const { sessions = [], cases = [], idx, openCase, edits = [], can } = useAdmin();
+  const { sessions = [], cases = [], idx, openCase, edits = [], can, coWatch } = useAdmin();
   const go = useGo();
   const t = today();
   const cards = useCards();
+  const [coOpen, setCoOpen] = useState(null);
+  const coRows = coWatch?.rows || [];
   const noLawyer = cards.filter((x) => x.needs.some((n) => n.k === 'nolawyer'));
   const nn = useMemo(() => casesWithoutNext(cases, sessions, t), [cases, sessions, t]);
   const miss = sessions.filter((s) => s.status !== 'done' && !s.pd && s.d < t).length;
@@ -176,7 +180,7 @@ export function FollowBody() {
   const msgs = clientMsgCount(sessions, cases);
   const pend = cases.filter((c) => c.pending).length + edits.filter((e) => e.status === 'pending').length;
   const Sec = ({ icon, title, n, children, red }) => <section class="sec"><h3 class={'sh' + (red ? ' red' : '')}><Icon name={icon} />{title}{n ? ` (${num(n)})` : ''}</h3>{children}</section>;
-  const none = !pend && !miss && !dls.length && !noLawyer.length && !nn.length && !msgs;
+  const none = !pend && !miss && !dls.length && !noLawyer.length && !nn.length && !msgs && !coRows.length;
   return (<>
     {none && <div class="alert green"><Icon name="circle-check" />مفيش حاجة محتاجة متابعة دلوقتي</div>}
     {pend > 0 && <Sec icon="inbox" title="مستنية اعتمادك" n={pend}><CaseEdits onOpen={openCase} /><PendingCases /></Sec>}
@@ -189,6 +193,14 @@ export function FollowBody() {
         <span class="row fixed" style={{ gap: 6 }}><button class="btn sm" onClick={() => openCase(c)}>افتح القضية</button></span></div>)}</div>
     </Sec>}
     {msgs > 0 && <Sec icon="message-circle" title="رسايل للموكلين" n={msgs}><ClientMessages /></Sec>}
+    {coRows.length > 0 && <Sec icon="building-2" title="مواعيد الشركات ونواقصها" n={coRows.length} red={coWatch.count > 0}>
+      <div class="card">{coRows.map(({ ent, dues, issues }) => <button key={ent.id} class="act" style={{ width: '100%', background: 'none', border: 0, textAlign: 'start', font: 'inherit', cursor: 'pointer', flexWrap: 'wrap' }} onClick={() => setCoOpen(ent.id)}>
+        <span style={{ minWidth: 0, flex: 1 }}><b>{ent.name}</b><br />
+          {dues.slice(0, 3).map((d) => <span key={d.key} class={'tag ' + (d.level === 'amber' ? 'amber' : 'red')} style={{ marginInlineEnd: 4 }}>{toArDigits(`${d.label} · ${dueText(d)}`)}</span>)}
+          {issues.slice(0, 2).map((i) => <span key={i.k + (i.poa?.id || '')} class={'tag ' + i.level} style={{ marginInlineEnd: 4 }}>{toArDigits(i.text)}</span>)}
+        </span><Icon name="chevron-left" size={16} /></button>)}</div>
+    </Sec>}
+    {coOpen && <CompanyFile id={coOpen} onClose={() => setCoOpen(null)} />}
     <CourtNamesFix />
     <EndedMine />
     {can('settings') && <details class="sec"><summary class="mute" style={{ cursor: 'pointer' }}>ضبط مواعيد الطعن بالأيام</summary><DeadlineSettings /></details>}
