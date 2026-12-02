@@ -2195,5 +2195,17 @@
 "الممثل القانوني للموكل:": "Client's legal representative:",
 "مواعيد الشركات ونواقصها": "Company due dates and gaps",
 "ملف الشركة والممثل القانوني": "Company file and legal representative",
-"ملف الشركة": "Company file"
+"ملف الشركة": "Company file",
+"رقم الملف الداخلي في المكتب": "Office internal file number",
+"بيتكتب لوحده (١ و٢ و٣…) ويبدأ من ١ كل سنة. سيبه فاضي أو اكتب رقم إنت.": "Filled in automatically (1, 2, 3…) and restarts at 1 every year. Leave it empty, or type a number yourself.",
+"هياخد رقمه لما تعتمده.": "It gets its number when you approve it.",
+"سيبه فاضي لو العمل من غير رقم، أو اكتب رقمه.": "Leave it empty if the work has no number, or type its number.",
+"رقم الملف": "File no.",
+"رقم الملف الداخلي:": "Internal file number:",
+"رتّب بالمتابعة الجاية": "Sort by next follow-up",
+"رتّب بالرقم الداخلي (الأحدث فوق)": "Sort by internal number (newest first)",
+"عمل من غير رقم داخلي. الترقيم بيمشي بترتيب تسجيلهم، وكل سنة تبدأ من ١ (أو بعد آخر رقم اتكتب فيها).": "works have no internal number. Numbering follows the order they were registered, and each year starts at 1 (or after the last number written in it).",
+"رقّمهم": "Number them",
+"اترقّم {} عمل": "{} works numbered",
+"الرقم {} متاخد لعمل تاني": "The number {} is already used by another work"
 }

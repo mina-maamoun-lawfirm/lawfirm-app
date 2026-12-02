@@ -15,6 +15,7 @@ import { DecisionModal } from '../Decision.jsx';
 import { CaseEdits } from './CaseEdits.jsx';
 import { CompanyFile, dueText } from './Companies.jsx';
 import { ROLES } from '../../core/companies.js';
+import { approveCase } from '../../core/works.js';
 import { Agenda, WorkList, Deadlines, DeadlineSettings, ClientMessages, PendingCases, EndedMine, CourtNamesFix, CaseBody, CaseModal, clientMsgCount } from './Cases.jsx';
 
 const DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
@@ -241,7 +242,7 @@ export function WorksPage() { return <><Top title="أعمال بدون قضية"
 // ---------------------------------------------------------------- the case file
 /** One thing the owner has to do for this case, with its button. */
 function NeedRow({ n, c, ss }) {
-  const { db, user, idx, settings, can, sessions = [] } = useAdmin();
+  const { db, user, idx, settings, can, sessions = [], cases = [] } = useAdmin();
   const lawyers = useLawyers();
   const [v, setV] = useState('');
   const [dec, setDec] = useState(false);
@@ -262,7 +263,7 @@ function NeedRow({ n, c, ss }) {
       {can('cases') && <span class="row fixed" style={{ gap: 6 }}>
         {n.k === 'decision' && <button class="btn sm pri" onClick={() => setDec(true)}>سجّل القرار</button>}
         {n.k === 'deadline' && <><button class="btn sm ok" onClick={() => mark('done')}>تم الطعن</button><button class="btn sm" onClick={() => mark('skip')}>مش هنطعن</button></>}
-        {n.k === 'pending' && <button class="btn sm ok" disabled={!idx.ent[c.cc]} onClick={() => run(() => db.saveCase({ ...c, pending: false, approvedAt: Date.now() }), 'تم اعتماد القضية')}>اعتماد</button>}
+        {n.k === 'pending' && <button class="btn sm ok" disabled={!idx.ent[c.cc]} onClick={() => run(() => db.saveCase(approveCase(c, cases, today().slice(0, 4))), 'تم اعتماد القضية')}>اعتماد</button>}
         {n.k === 'nolawyer' && <><select value={v} onChange={(e) => setV(e.target.value)} style={{ minHeight: 34, width: 'auto' }}><option value="">المحامي…</option>{lawyers.map((l) => <option value={l.id}>{l.name}</option>)}</select><button class="btn sm" onClick={() => (v ? run(async () => { await db.saveCase({ ...c, lawyers: [v] }); for (const s of ss.filter((y) => y.status !== 'done')) { const sh = sessionHolder(s, [v]); if (sh !== s.h) await db.saveSession({ ...s, h: sh }); } }, 'اتعيّن المحامي') : toast('اختار المحامي'))}>عيّن</button></>}
         {n.k === 'nonext' && <><DateInput value={v} min={t} onInput={(e) => setV(e.target.value)} style={{ width: 160 }} /><button class="btn sm" onClick={addSession}>+ جلسة</button><SureButton cls="btn sm" onClick={() => run(() => db.saveCase({ ...c, closed: true }), 'اتقفلت القضية')}>اقفلها</SureButton></>}
       </span>}

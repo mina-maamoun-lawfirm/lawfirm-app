@@ -68,7 +68,7 @@ export function CaseForm({ f, setF, L, clients, lawyers, isNew, canAddCircuit, c
 export const emptyCase = (L, year) => ({ no: '', year, kind: L.kinds[0] || '', degree: L.degrees[0] || '', court: '', circuit: '', cc: '', clientRole: L.roles[0]?.name || '', oppRole: L.roles[0]?.opp || '', opponent: '', subject: '', lawyers: [], poa: '', box: '', notes: '', first: '' });
 
 /** An administrative work (عمل إداري): client, body, type with its steps, subject, lawyer and first follow-up. */
-export function WorkForm({ f, setF, L, clients, lawyers, isNew, clientHint, poas = [] }) {
+export function WorkForm({ f, setF, L, clients, lawyers, isNew, clientHint, poas = [], numbering }) {
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const known = !f.court || L.bodies.some((b) => b.replace(/\s+/g, '') === f.court.replace(/\s+/g, ''));
   const type = L.workTypes.find((t) => t.name === f.workType);
@@ -84,6 +84,11 @@ export function WorkForm({ f, setF, L, clients, lawyers, isNew, clientHint, poas
         <Field label="نوع العمل" hint={type?.steps?.length ? `الخطوات: ${type.steps.join(' ← ')}` : ''}><select value={f.workType} onChange={(e) => set('workType')(e.target.value)}>{L.workTypes.map((t) => <option>{t.name}</option>)}{f.workType && !type && <option>{f.workType}</option>}</select></Field>
         <Field label="الموضوع"><input value={f.subject} onInput={(e) => set('subject')(e.target.value)} placeholder="مثلًا: شقة 302 — 29 شارع بغداد" /></Field>
       </div>
+      {numbering && <Field label="رقم الملف الداخلي في المكتب" hint={numbering.hint}><div class="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+        <input value={f.ino || ''} onInput={(e) => set('ino')(e.target.value.replace(/\D/g, ''))} inputmode="numeric" placeholder={numbering.auto ? String(numbering.auto) : '—'} style={{ maxWidth: 120 }} />
+        <span class="mute">/</span>
+        <input value={f.iyr || ''} onInput={(e) => set('iyr')(e.target.value.replace(/\D/g, '').slice(0, 4))} inputmode="numeric" placeholder={numbering.year} style={{ maxWidth: 110 }} />
+      </div></Field>}
       <div class="f2">
         <Field label="رقم الطلب / الملف عند الجهة (اختياري)"><input value={f.no} onInput={(e) => set('no')(e.target.value)} /></Field>
         <Field label="السنة"><input value={f.year} onInput={(e) => set('year')(e.target.value)} inputmode="numeric" /></Field>
@@ -101,4 +106,4 @@ export function WorkForm({ f, setF, L, clients, lawyers, isNew, clientHint, poas
     </div>
   );
 }
-export const emptyWork = (L, year) => ({ work: true, no: '', year, workType: L.workTypes[0]?.name || '', court: '', cc: '', subject: '', lawyers: [], poa: '', box: '', notes: '', first: '', stepsDone: [] });
+export const emptyWork = (L, year) => ({ work: true, no: '', year, ino: '', iyr: '', workType: L.workTypes[0]?.name || '', court: '', cc: '', subject: '', lawyers: [], poa: '', box: '', notes: '', first: '', stepsDone: [] });

@@ -5,6 +5,7 @@ import { useMemo, useState } from 'preact/hooks';
 import { useApp, Icon, Modal, Field, run, toast, DateInput, SureButton } from '../kit.jsx';
 import { fmtDate, today, toArDigits } from '../format.js';
 import { caseTitle, CASE_STATUS, caseStatus } from '../../core/cases.js';
+import { inoLabel } from '../../core/works.js';
 import { legalLists, currentCircuit, canonCourt } from '../../core/legal.js';
 import { CaseForm, WorkForm } from '../CaseForm.jsx';
 import { DecisionModal } from '../Decision.jsx';
@@ -62,6 +63,7 @@ export function CaseFile({ id, cases, sessions, edits = [], extraEnts = [], arch
       {mode === 'view' && <div class="form">
         <div class="row" style={{ gap: 6 }}>{c.pending ? <span class="tag amber">مستنية اعتماد المكتب</span> : <span class={'tag ' + ST_TAG[status]}>{CASE_STATUS[status]}</span>}{c.degree && <span class="tag">{c.degree}</span>}{!follows && <span class="tag">مش متعيّنة عليك</span>}</div>
         {[...waiting, ...rejected].map((e) => <Prop key={e.id} e={e} />)}
+        {c.work && inoLabel(c) && <div style={{ fontSize: 15 }}><span class="mute">رقم الملف الداخلي: </span><b class="num">{toArDigits(inoLabel(c))}</b></div>}
         {c.work ? <div class="f2" style={{ fontSize: 15 }}>
           <div><span class="mute">الموكل: </span><b>{idx.ent[c.cc]?.name}</b></div><div><span class="mute">الجهة: </span>{c.court}</div>
           <div><span class="mute">النوع: </span>{c.workType}</div><div><span class="mute">رقم الطلب: </span>{c.no || '—'}{c.year ? ' / ' + c.year : ''}</div>

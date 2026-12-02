@@ -20,6 +20,7 @@ import { HolderName, sheetFromAoA, saveWorkbook } from './common.jsx';
 import { dayStrip, casesWithoutNext, rollRows, rollText, sessionHolder } from '../../core/agenda.js';
 import { openWhatsApp } from './Clients.jsx';
 import { legalReps, ROLES } from '../../core/companies.js';
+import { inoLabel, nextIno, inoTaken, numberOld, approveCase } from '../../core/works.js';
 
 const DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
 const dayName = (d) => DAYS[new Date(d + 'T12:00:00Z').getUTCDay()];
@@ -81,7 +82,7 @@ export function PendingCases() {
     <div class="card" style={{ border: '2px solid #ef9f27' }}>
       <b><Icon name="file-plus" /> قضايا سجلها المحامين ومستنية اعتمادك ({toArDigits(list.length)})</b>
       {list.map((c) => <div key={c.id} class="act"><span>{caseTitle(c)} · {c.court} · {idx.ent[c.cc]?.name || <span class="bad">موكل جديد — اعتمده من «الموكلين»</span>} · سجلها {(c.lawyers || []).map((x) => idx.hol[x]?.name).join('، ')}</span>
-        <span class="row fixed" style={{ gap: 6 }}><button class="btn sm" onClick={() => setOpen(c)}>راجع</button><button class="btn sm ok" disabled={!idx.ent[c.cc]} onClick={() => run(() => db.saveCase({ ...c, pending: false, approvedAt: Date.now() }), 'تم اعتماد القضية')}>اعتماد</button></span></div>)}
+        <span class="row fixed" style={{ gap: 6 }}><button class="btn sm" onClick={() => setOpen(c)}>راجع</button><button class="btn sm ok" disabled={!idx.ent[c.cc]} onClick={() => run(() => db.saveCase(approveCase(c, cases, today().slice(0, 4))), 'تم اعتماد القضية')}>اعتماد</button></span></div>)}
       {open && <CaseModal c={open} onClose={() => setOpen(null)} />}
     </div>
   );
@@ -201,26 +202,31 @@ export function Agenda({ range, setRange }) {
 
 // ---------------------------------------------------------------- administrative works
 export function WorkList() {
-  const { cases = [], idx, settings, openCase } = useAdmin();
+  const { cases = [], idx, settings, openCase, db, can } = useAdmin();
   const { byCase } = useCaseIndex();
-  const [q, setQ] = useState(''), [st, setSt] = useLocal('workSt', 'active'), [type, setType] = useState('');
+  const [q, setQ] = useState(''), [st, setSt] = useLocal('workSt', 'active'), [type, setType] = useState(''), [by, setBy] = useLocal('workBy', 'next');
+  const old = useMemo(() => numberOld(cases, today().slice(0, 4)), [cases]);
   const [open, setOpen] = useState(null);
   const t = today();
   const L = useMemo(() => legalLists(settings, cases), [settings, cases]);
   const k = loose(q);
   const rows = cases.filter((c) => c.work).map((c) => { const ss = byCase[c.id] || []; return { c, status: caseStatus(c, ss), next: ss.filter((s) => s.status !== 'done').sort((a, b) => (a.d < b.d ? -1 : 1))[0], p: workProgress(c, ss, L) }; })
-    .filter(({ c, status }) => (st === 'all' || (st === 'active' ? status !== 'closed' : status === 'closed')) && (!type || c.workType === type) && (!k || loose([c.workType, c.subject, c.court, c.no, idx.ent[c.cc]?.name].join(' ')).includes(k)))
-    .sort((a, b) => ((a.next?.d || '9') < (b.next?.d || '9') ? -1 : 1));
+    .filter(({ c, status }) => (st === 'all' || (st === 'active' ? status !== 'closed' : status === 'closed')) && (!type || c.workType === type) && (!k || loose([c.workType, c.subject, c.court, c.no, inoLabel(c), idx.ent[c.cc]?.name].join(' ')).includes(k)))
+    .sort(by === 'ino' ? (a, b) => (String(b.c.iyr || '') < String(a.c.iyr || '') ? -1 : String(b.c.iyr || '') > String(a.c.iyr || '') ? 1 : (+b.c.ino || 0) - (+a.c.ino || 0)) : (a, b) => ((a.next?.d || '9') < (b.next?.d || '9') ? -1 : 1));
   return (<>
     <div class="row" style={{ gap: 8 }}>
       <input value={q} onInput={(e) => setQ(e.target.value)} placeholder="دوّر بالموكل أو الجهة أو الموضوع" style={{ flex: 1, minWidth: 220 }} />
       <select value={type} onChange={(e) => setType(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="">كل الأنواع</option>{L.workTypes.map((x) => <option>{x.name}</option>)}</select>
       <select value={st} onChange={(e) => setSt(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="active">مفتوحة</option><option value="closed">منتهية</option><option value="all">الكل</option></select>
+      <select value={by} onChange={(e) => setBy(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="next">رتّب بالمتابعة الجاية</option><option value="ino">رتّب بالرقم الداخلي (الأحدث فوق)</option></select>
       <button class="btn pri" onClick={() => setOpen('new')}><Icon name="plus" />عمل إداري جديد</button>
     </div>
+    {old.length > 0 && can('cases') && <div class="alert amber"><Icon name="hash" /><span style={{ flex: 1 }}><b>{toArDigits(old.length)}</b> عمل من غير رقم داخلي. الترقيم بيمشي بترتيب تسجيلهم، وكل سنة تبدأ من ١ (أو بعد آخر رقم اتكتب فيها).</span>
+      <SureButton cls="btn sm" onClick={() => run(async () => { for (const x of old) { const c = cases.find((y) => y.id === x.id); await db.saveCase({ ...c, ino: x.ino, iyr: x.iyr }); } }, `اترقّم ${toArDigits(old.length)} عمل`)}>رقّمهم</SureButton></div>}
     {!rows.length ? <Empty>مفيش أعمال بدون قضية</Empty> : <div class="tbl-wrap"><table class="tbl">
-      <thead><tr><th>العمل</th><th>الموكل / الجهة</th><th>الخطوات</th><th>المتابعة الجاية</th><th>الحالة</th></tr></thead>
+      <thead><tr><th>رقم الملف</th><th>العمل</th><th>الموكل / الجهة</th><th>الخطوات</th><th>المتابعة الجاية</th><th>الحالة</th></tr></thead>
       <tbody>{rows.map(({ c, status, next, p }) => <tr key={c.id} class="click" onClick={() => openCase(c)}>
+        <td class="num"><b>{toArDigits(inoLabel(c)) || '—'}</b></td>
         <td><b>{c.workType}</b>{c.subject ? <><br /><small class="mute">{c.subject}</small></> : ''}</td>
         <td>{idx.ent[c.cc]?.name}<br /><small class="mute">{c.court}</small></td>
         <td>{p.steps.length ? <>{toArDigits(p.done.length)} / {toArDigits(p.steps.length)}<br /><small class="mute">{p.next ? `الجاية: ${p.next}` : 'الخطوات خلصت'}</small></> : '—'}</td>
@@ -252,10 +258,20 @@ function CaseBody({ c: c0, onClose, newWork, header }) {
   const clients = lists.entities.filter((e) => e.type !== 'office' && (!e.off || e.id === f.cc));
   const status = c ? caseStatus(c, ss) : 'open';
   const spent = c ? rows.filter((r) => r.cc === c.cc).reduce((a, r) => a + (+r.o || 0), 0) : 0;
+  // the hint under the internal-number field: a new work takes the next number by itself
+  const numYear = String(f.iyr || c?.iyr || today().slice(0, 4));
+  const numbering = f.work ? { year: numYear, auto: !c && !f.pending ? nextIno(cases, numYear) : 0, hint: !c && !f.pending ? 'بيتكتب لوحده (١ و٢ و٣…) ويبدأ من ١ كل سنة. سيبه فاضي أو اكتب رقم إنت.' : f.pending ? 'هياخد رقمه لما تعتمده.' : 'سيبه فاضي لو العمل من غير رقم، أو اكتب رقمه.' } : null;
   const save = async () => {
     if (!f.work && !f.no.trim()) return toast('اكتب رقم الدعوى'); if (!f.cc) return toast('اختار الموكل'); if (!f.court.trim()) return toast(f.work ? 'اكتب الجهة' : 'اكتب المحكمة'); if (!f.lawyers.length) return toast('اختار المحامي المسؤول');
-    const { first, ...rest } = f;
-    const out = { ...rest, no: f.no.trim(), court: f.work ? (L.bodies.find((b) => loose(b) === loose(f.court)) || f.court.trim()) : canonCourt(L.courts, f.court), circuit: (f.circuit || '').trim(), opponent: (f.opponent || '').trim(), ts: c?.ts || Date.now(), by: c?.by || user.uid, upd: Date.now() };
+    const { first, ino: inoTxt, iyr: iyrTxt, ...rest } = f;
+    // the internal serial of a work: what he typed, else (new work) the next one of this year
+    const yr = String(iyrTxt || c?.iyr || today().slice(0, 4));
+    let num = {};
+    if (f.work) {
+      if (+inoTxt > 0) { if (inoTaken(cases, inoTxt, yr, c?.id)) return toast(`الرقم ${toArDigits(+inoTxt)}/${toArDigits(yr)} متاخد لعمل تاني`); num = { ino: +inoTxt, iyr: yr }; }
+      else if (!c && !f.pending) num = { ino: nextIno(cases, yr), iyr: yr };
+    }
+    const out = { ...rest, ...num, no: f.no.trim(), court: f.work ? (L.bodies.find((b) => loose(b) === loose(f.court)) || f.court.trim()) : canonCourt(L.courts, f.court), circuit: (f.circuit || '').trim(), opponent: (f.opponent || '').trim(), ts: c?.ts || Date.now(), by: c?.by || user.uid, upd: Date.now() };
     const ok = await run(async () => {
       // a court / circuit the office typed goes straight into the legal lists
       const ct = findCourt(L.courts, out.court);
@@ -283,6 +299,7 @@ function CaseBody({ c: c0, onClose, newWork, header }) {
         {c.fileNo && <div class="mute" style={{ fontSize: 13 }}>رقم الملف في البرنامج القديم: <b>{c.fileNo}</b></div>}
         {(() => { const r = legalReps(companies[c.cc], today())[0]; return r ? <div style={{ fontSize: 14 }}><span class="mute">الممثل القانوني للموكل: </span><b>{idx.ent[r.cc]?.name}</b>{r.role && <span class="mute">{' · '}{ROLES[r.role]}</span>}</div> : null; })()}
         {c.work && <WorkSteps c={c} ss={ss} L={L} />}
+        {c.work && inoLabel(c) && <div style={{ fontSize: 15 }}><span class="mute">رقم الملف الداخلي: </span><b class="num">{toArDigits(inoLabel(c))}</b></div>}
         {c.work ? <div class="f2" style={{ fontSize: 15 }}>
           <div><span class="mute">الموكل: </span><b>{idx.ent[c.cc]?.name}</b></div><div><span class="mute">الجهة: </span>{c.court}</div>
           <div><span class="mute">النوع: </span>{c.workType}</div><div><span class="mute">رقم الطلب: </span>{c.no || '—'}{c.year ? ' / ' + c.year : ''}</div>
@@ -313,7 +330,7 @@ function CaseBody({ c: c0, onClose, newWork, header }) {
         </div>}
       </div>}
       {edit && <>
-        {f.work ? <WorkForm f={f} setF={setF} L={L} poas={poas} clients={clients} lawyers={lawyers} isNew={!c} clientHint={can('settings') ? '' : 'لو الموكل مش موجود، اطلب من المدير يضيفه'} /> : <CaseForm f={f} setF={setF} L={L} poas={poas} clients={clients} lawyers={lawyers} isNew={!c} canAddCircuit={can('settings')} clientHint={can('settings') ? '' : 'لو الموكل مش موجود، اطلب من المدير يضيفه'} />}
+        {f.work ? <WorkForm f={f} setF={setF} L={L} poas={poas} clients={clients} lawyers={lawyers} isNew={!c} numbering={numbering} clientHint={can('settings') ? '' : 'لو الموكل مش موجود، اطلب من المدير يضيفه'} /> : <CaseForm f={f} setF={setF} L={L} poas={poas} clients={clients} lawyers={lawyers} isNew={!c} canAddCircuit={can('settings')} clientHint={can('settings') ? '' : 'لو الموكل مش موجود، اطلب من المدير يضيفه'} />}
         <div class="acts"><button class="btn pri" onClick={save}>حفظ</button><button class="btn" onClick={() => (c ? setEdit(false) : onClose())}>إلغاء</button></div>
       </>}
       {arch && <ArchiveModal f0={arch} files={archive} boxes={boxStats(boxes, archive)} entities={lists.entities} settings={settings} db={db} by={user.uid} idx={idx} onClose={() => setArch(null)} />}
