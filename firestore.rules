@@ -146,6 +146,10 @@ service cloud.firestore {
       allow read: if can('clients') || can('cases') || can('settings') || can('reports');
       allow write: if can('clients') || can('settings');
     }
+    // ---- bailiffs' paper (announcements and warnings handed to a bailiffs' office): the office only
+    match /bailiffs/{id} {
+      allow read, write: if can('cases');
+    }
     match /boxes/{id} {
       allow read: if can('cases') || active();
       allow write: if can('cases');

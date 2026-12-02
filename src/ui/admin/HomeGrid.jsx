@@ -5,7 +5,7 @@ import { Icon } from '../kit.jsx';
 import { toArDigits } from '../format.js';
 
 /** Tiles whose counter is something waiting for the owner (shown red); the rest are plain counts. */
-const RED = new Set(['follow', 'sess', 'fees', 'bills', 'monthly', 'companies']);
+const RED = new Set(['follow', 'sess', 'fees', 'bills', 'monthly', 'companies', 'bailiffs']);
 
 function Tile({ it: [k, label, icon, , badge], open }) {
   return (

@@ -16,7 +16,10 @@ import { CaseEdits } from './CaseEdits.jsx';
 import { CompanyFile, dueText } from './Companies.jsx';
 import { ROLES } from '../../core/companies.js';
 import { approveCase } from '../../core/works.js';
-import { Agenda, WorkList, Deadlines, DeadlineSettings, ClientMessages, PendingCases, EndedMine, CourtNamesFix, CaseBody, CaseModal, clientMsgCount } from './Cases.jsx';
+import { paperTag } from '../../core/bailiffs.js';
+import { isPhoneLayout } from '../platform.js';
+import { BailiffsBody } from './Bailiffs.jsx';
+import { Agenda, WorkList, Deadlines, ClientMessages, PendingCases, EndedMine, CourtNamesFix, CaseBody, CaseModal, clientMsgCount } from './Cases.jsx';
 
 const DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
 const dayName = (d) => DAYS[new Date(d + 'T12:00:00Z').getUTCDay()];
@@ -168,12 +171,13 @@ function Unassigned({ list }) {
 }
 
 export function FollowBody() {
-  const { sessions = [], cases = [], idx, openCase, edits = [], can, coWatch } = useAdmin();
+  const { sessions = [], cases = [], idx, openCase, edits = [], can, coWatch, bfWatch } = useAdmin();
   const go = useGo();
   const t = today();
   const cards = useCards();
   const [coOpen, setCoOpen] = useState(null);
   const coRows = coWatch?.rows || [];
+  const bfRows = bfWatch?.rows || [];
   const noLawyer = cards.filter((x) => x.needs.some((n) => n.k === 'nolawyer'));
   const nn = useMemo(() => casesWithoutNext(cases, sessions, t), [cases, sessions, t]);
   const miss = sessions.filter((s) => s.status !== 'done' && !s.pd && s.d < t).length;
@@ -181,7 +185,7 @@ export function FollowBody() {
   const msgs = clientMsgCount(sessions, cases);
   const pend = cases.filter((c) => c.pending).length + edits.filter((e) => e.status === 'pending').length;
   const Sec = ({ icon, title, n, children, red }) => <section class="sec"><h3 class={'sh' + (red ? ' red' : '')}><Icon name={icon} />{title}{n ? ` (${num(n)})` : ''}</h3>{children}</section>;
-  const none = !pend && !miss && !dls.length && !noLawyer.length && !nn.length && !msgs && !coRows.length;
+  const none = !pend && !miss && !dls.length && !noLawyer.length && !nn.length && !msgs && !coRows.length && !bfRows.length;
   return (<>
     {none && <div class="alert green"><Icon name="circle-check" />مفيش حاجة محتاجة متابعة دلوقتي</div>}
     {pend > 0 && <Sec icon="inbox" title="مستنية اعتمادك" n={pend}><CaseEdits onOpen={openCase} /><PendingCases /></Sec>}
@@ -201,10 +205,15 @@ export function FollowBody() {
           {issues.slice(0, 2).map((i) => <span key={i.k + (i.poa?.id || '')} class={'tag ' + i.level} style={{ marginInlineEnd: 4 }}>{toArDigits(i.text)}</span>)}
         </span><Icon name="chevron-left" size={16} /></button>)}</div>
     </Sec>}
+    {bfRows.length > 0 && <Sec icon="mailbox" title="ورق محضرين لسه ما رجعش" n={bfRows.length} red={bfRows.some((r) => r.level !== 'amber')}>
+      <div class="card">{bfRows.map((r) => { const { id, p, level } = r; return <div key={id} class="act"><span style={{ minWidth: 0 }}><b>{idx.ent[p.cc]?.name || '—'}</b>{p.opp ? (p.kind === 'warn' ? ` إنذار إلى ${p.opp}` : ` ضد ${p.opp}`) : ''}<br />
+        <small class="mute">{p.court}{p.office ? ` · ${p.office}` : ''}{` · سلّمته ${fmtDate(p.handed)}`}</small></span>
+        <span class={'tag ' + (level === 'amber' ? 'amber' : 'red')}>{paperTag(r, num)}</span></div>; })}</div>
+    </Sec>}
     {coOpen && <CompanyFile id={coOpen} onClose={() => setCoOpen(null)} />}
     <CourtNamesFix />
     <EndedMine />
-    {can('settings') && <details class="sec"><summary class="mute" style={{ cursor: 'pointer' }}>ضبط مواعيد الطعن بالأيام</summary><DeadlineSettings /></details>}
+    {can('settings') && !isPhoneLayout() && <div class="mute" style={{ fontSize: 13 }}>مواعيد الطعن بالأيام وكل المُهَل التانية بتتظبط من <button class="btn sm" onClick={() => { try { localStorage.setItem('lf.setTab', JSON.stringify('timing')); } catch { /* ignore */ } go('settings'); }}>الإعدادات ← المُهَل والتنبيهات</button></div>}
   </>);
 }
 export function FollowPage() { return <><Top title="محتاج متابعة" /><div class="page"><FollowBody /></div></>; }
@@ -316,7 +325,7 @@ export function Cases() {
   const t = today();
   const miss = sessions.filter((s) => s.status !== 'done' && !s.pd && s.d < t).length;
   const follow = cases.filter((c) => c.pending).length + edits.filter((e) => e.status === 'pending').length + openDeadlines(sessions, t).filter((x) => x.left <= URGENT_DAYS).length + clientMsgCount(sessions, cases);
-  const TABS = [['sess', `الجلسات${miss ? ` (${num(miss)})` : ''}`], ['cases', 'القضايا'], ['follow', `محتاج متابعة${follow ? ` (${num(follow)})` : ''}`], ['lawyers', 'توزيع القضايا'], ['works', 'الأعمال الإدارية']];
+  const TABS = [['sess', `الجلسات${miss ? ` (${num(miss)})` : ''}`], ['cases', 'القضايا'], ['follow', `محتاج متابعة${follow ? ` (${num(follow)})` : ''}`], ['lawyers', 'توزيع القضايا'], ['works', 'الأعمال الإدارية'], ['bailiffs', 'المحضرين']];
   return (
     <SubCtx.Provider value={setTab}>
       <Top title="القضايا"><div class="seg">{TABS.map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div></Top>
@@ -326,6 +335,7 @@ export function Cases() {
         {tab === 'follow' && <FollowBody />}
         {tab === 'lawyers' && <LawyersBody />}
         {tab === 'works' && <WorkList />}
+        {tab === 'bailiffs' && <BailiffsBody />}
       </div>
     </SubCtx.Provider>
   );

@@ -2,6 +2,7 @@ import { h } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { LangSeg } from '../i18n.jsx';
 import { LegalLists } from './Legal.jsx';
+import { Timing } from './Timing.jsx';
 import { useAdmin, Top } from './AdminApp.jsx';
 import { Money, Modal, Field, Combo, Icon, Empty, run, toast, SureButton, Tile, ICON_CHOICES, useLocal } from '../kit.jsx';
 import { DIR_KINDS, SCOPES, ENT_TYPES, KIND_SIDE, loose, defaultTravel } from '../../core/lists.js';
@@ -46,6 +47,7 @@ export function Settings() {
     ['office', 'المكتب والشكل', can('settings')],
     ['lists', 'القوايم والتكويد', can('settings')],
     ['legal', 'القوايم القانونية', can('settings')],
+    ['timing', 'المُهَل والتنبيهات', can('settings')],
     ['users', 'المستخدمين والصلاحيات', can('users')],
     ['data', 'البيانات والسنة', can('settings') || can('close_year') || isOwner],
     ['audit', 'السجل وسلة المهملات', isOwner || can('ledger_edit') || can('settings')],
@@ -55,7 +57,7 @@ export function Settings() {
   return (
     <>
       <Top title="الإعدادات"><div class="seg">{tabs.map(([k, l]) => <button key={k} aria-pressed={cur === k} onClick={() => setTab(k)}>{l}</button>)}</div></Top>
-      <div class="page">{cur === 'office' ? <Office /> : cur === 'lists' ? <Lists /> : cur === 'legal' ? <LegalLists key={JSON.stringify(settings.legal || null) + (settings.legal ? '' : cases.length)} /> : cur === 'users' ? <Users /> : cur === 'audit' ? <Audit /> : <Data />}</div>
+      <div class="page">{cur === 'office' ? <Office /> : cur === 'lists' ? <Lists /> : cur === 'legal' ? <LegalLists key={JSON.stringify(settings.legal || null) + (settings.legal ? '' : cases.length)} /> : cur === 'timing' ? <Timing /> : cur === 'users' ? <Users /> : cur === 'audit' ? <Audit /> : <Data />}</div>
     </>
   );
 }
@@ -66,7 +68,6 @@ function Office() {
   const [tr, setTr] = useState(() => ({ ...defaultTravel(lists), ...(settings.travel || {}), min: String(settings.travel?.min ?? '') }));
   const [o, setO] = useState(() => ({ name: 'مكتب مينا للاستشارات القانونية', owner: 'الأستاذ مينا مأمون جرجس', title: 'المحامي بالاستئناف العالي ومجلس الدولة', address: '54 شارع عمار بن ياسر، مصر الجديدة', phone: '', ...(settings.office || {}) }));
   const [th, setTh] = useState(() => ({ primary: '#1B3E63', ink: '#ffffff', ...(settings.theme || {}) }));
-  const [al, setAl] = useState(() => ({ low: 500, staleDays: 5, feeDays: 3, safe: 0, ...(settings.alerts || {}) }));
   const [lockMin, setLockMin] = useState(String(settings.security?.lockMinutes ?? 15));
   const [mo, setMo] = useState(() => ({ company: String(settings.monthly?.company ?? ''), person: String(settings.monthly?.person ?? '') }));
   const [mode, setM] = useState(localStorage.getItem('lf.mode') || 'auto');
@@ -80,12 +81,11 @@ function Office() {
     }; img.src = URL.createObjectURL(f);
   };
   const save = async () => {
-    const alerts = { low: parseAmount(al.low) || 0, staleDays: parseInt(al.staleDays) || 0, feeDays: parseInt(al.feeDays) || 0, safe: parseAmount(al.safe) || 0 };
     const lm = parseInt(lockMin); const security = { lockMinutes: Number.isFinite(lm) && lm >= 0 ? lm : 15 };
     const travel = { min: parseAmount(tr.min) || 0, ana: tr.ana || '', holder: tr.holder || '' };
     if (travel.min && (!travel.ana || !travel.holder)) return toast('في قاعدة الانتقالات اختار البند واللي يتحمّل الفرق');
     const monthly = { company: parseAmount(mo.company) || 0, person: parseAmount(mo.person) || 0 };
-    if (await run(() => db.saveSettings({ office: o, theme: th, alerts, security, travel, monthly }), 'اتحفظ')) await run(() => db.saveLogin({ brand: { name: o.name, logo: o.logo || '' } }));
+    if (await run(() => db.saveSettings({ office: o, theme: th, security, travel, monthly }), 'اتحفظ')) await run(() => db.saveLogin({ brand: { name: o.name, logo: o.logo || '' } }));
   };
   return (
     <>
@@ -109,15 +109,6 @@ function Office() {
         <Field label="الوضع (على الجهاز ده)"><div class="seg">{[['auto', 'تلقائي'], ['light', 'فاتح'], ['dark', 'غامق']].map(([k, l]) => <button key={k} aria-pressed={mode === k} onClick={() => { setM(k); setMode(k); }}>{l}</button>)}</div></Field>
         <Field label="اللغة"><LangSeg /></Field>
         <div class="mute" style={{ fontSize: 13 }}>ألوان البنود وأيقوناتها وأنواع الحركات والمحامين بتتغيّر من «القوايم والتكويد».</div>
-      </section>
-      <section class="card form">
-        <h3><Icon name="bell" />التنبيهات</h3>
-        <div class="f2">
-          <Field label="نبّهني لما عهدة المحامي تقل عن"><input value={al.low} onInput={(e) => setAl({ ...al, low: e.target.value })} inputmode="decimal" /></Field>
-          <Field label="ولما يعدّي عليه أيام من غير تسوية"><input value={al.staleDays} onInput={(e) => setAl({ ...al, staleDays: e.target.value })} inputmode="numeric" /></Field>
-          <Field label="حد أمان الخزنة" hint="تنبيه في الرئيسية لما رصيد الخزنة ينزل عن المبلغ ده. 0 = من غير تنبيه"><input value={al.safe} onInput={(e) => setAl({ ...al, safe: e.target.value })} inputmode="decimal" /></Field>
-          <Field label="تنبيه قسط الأتعاب قبلها بكام يوم"><input value={al.feeDays} onInput={(e) => setAl({ ...al, feeDays: e.target.value })} inputmode="numeric" /></Field>
-        </div>
       </section>
       <section class="card form">
         <h3><Icon name="car" />قاعدة الانتقالات (الحد الأدنى للموكل)</h3>

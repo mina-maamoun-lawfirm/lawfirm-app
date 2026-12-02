@@ -3,6 +3,8 @@ const E = typeof window !== 'undefined' ? window.lawfirm : null;
 const Cap = typeof window !== 'undefined' ? window.Capacitor : null;
 export const isElectron = !!E;
 export const isAndroid = !!(Cap && Cap.getPlatform && Cap.getPlatform() === 'android');
+/** The phone layout (same rule the admin shell uses to pick the phone screens). */
+export const isPhoneLayout = () => isAndroid || (!isElectron && typeof matchMedia === 'function' && matchMedia('(max-width: 700px)').matches);
 export const appVersion = (E && E.version) || (typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev');
 
 export async function notify(title, body) {

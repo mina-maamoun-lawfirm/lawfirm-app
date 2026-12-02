@@ -14,6 +14,8 @@ import { Holders } from './Holders.jsx';
 import { Clients } from './Clients.jsx';
 import { Companies, dueText } from './Companies.jsx';
 import { companyWatch } from '../../core/companies.js';
+import { paperWatch, paperTag, bailiffOpts } from '../../core/bailiffs.js';
+import { Bailiffs } from './Bailiffs.jsx';
 import { Fees } from './Fees.jsx';
 import { Reports } from './Reports.jsx';
 import { Books } from './Books.jsx';
@@ -53,6 +55,7 @@ export function AdminApp() {
   const [users, setUsers] = useState([]);
   const [phones, setPhones] = useState({});
   const [companies, setCompanies] = useState({}), [companiesErr, setCompaniesErr] = useState('');
+  const [bailiffs, setBailiffs] = useState({}), [bailiffsErr, setBailiffsErr] = useState('');
   const [page, setPage] = useLocal('page', 'dash');
   const [caseFileId, setCaseFileId] = useState(null);
   const [landing, setLanding] = useState(null); // name of the door whose icon surface is showing (instead of a page)
@@ -75,6 +78,7 @@ export function AdminApp() {
     if (can('cases')) offs.push(db.watchArchive(setArchive, () => {}), db.watchBoxes(setBoxes, () => {}));
     if (can('cases') || can('clients')) offs.push(db.watchPoas(setPoas, () => {}));
     if (can('clients') || can('cases') || can('settings') || can('reports')) offs.push(db.watchCompanies((m) => { setCompanies(m); setCompaniesErr(''); }, (e) => setCompaniesErr(e?.code || 'error')));
+    if (can('cases')) offs.push(db.watchBailiffs((m) => { setBailiffs(m); setBailiffsErr(''); }, (e) => setBailiffsErr(e?.code || 'error')));
     if (can('users')) offs.push(db.watchUsers(setUsers, () => {}));
     if (seeLedger) offs.push(db.watchPhones(setPhones, () => {}));
     return () => offs.forEach((f) => f && f());
@@ -158,7 +162,7 @@ export function AdminApp() {
   }, [!!rows]);
 
   const pend = requests.filter((r) => r.status === 'pending');
-  const ctx = { ...app, rows: rows || [], loaded: !!rows, requests, fees, bills, cases, sessions, edits, newClients, archive, boxes, poas, users, phones, companies, companiesErr, calc, closed, setPage: go, caseFileId, openCase: (c) => { setCaseFileId(c?.id || c || null); setLanding(null); setPage('cases'); }, closeCase: () => setCaseFileId(null), stMarks, snoozeMonthly: () => setStSnooze(Object.fromEntries((calc?.over || []).map((x) => [x.cc, x.from]))) };
+  const ctx = { ...app, rows: rows || [], loaded: !!rows, requests, fees, bills, cases, sessions, edits, newClients, archive, boxes, poas, users, phones, companies, companiesErr, bailiffs, bailiffsErr, calc, closed, setPage: go, caseFileId, openCase: (c) => { setCaseFileId(c?.id || c || null); setLanding(null); setPage('cases'); }, closeCase: () => setCaseFileId(null), stMarks, snoozeMonthly: () => setStSnooze(Object.fromEntries((calc?.over || []).map((x) => [x.cc, x.from]))) };
   AdminCtx.current = ctx;
 
   const pendClients = newClients.filter((x) => x.status === 'pending').length;
@@ -178,6 +182,20 @@ export function AdminApp() {
     notify(items.length === 1 ? 'موعد شركة قرّب أو اتأخر' : `${items.length} مواعيد شركات قرّبت أو اتأخرت`, items.map((x) => x[1]).join('\n'));
     try { localStorage.setItem(key, JSON.stringify([...done, ...items.map((x) => x[0])])); } catch { /* ignore */ }
   }, [coWatch]);
+  // bailiffs' paper still out: lights up when a case's session is near (or passed), or when it has been out for the days typed in the settings;
+  // once a day a system notification for the red ones and for the ones that just reached the days
+  const bfOpts = useMemo(() => bailiffOpts(settings), [settings]);
+  const bfWatch = useMemo(() => paperWatch(bailiffs, today(), bfOpts), [bailiffs, bfOpts]);
+  ctx.bfWatch = bfWatch;
+  useEffect(() => {
+    const hot = bfWatch.rows.filter((r) => r.level === 'late' || r.level === 'red' || r.why === 'age'); if (!hot.length) return;
+    const key = 'lf.bfNotified.' + today();
+    let done; try { done = JSON.parse(localStorage.getItem(key) || '[]'); } catch { done = []; }
+    const items = hot.map((r) => ['bf' + r.id + (r.why === 'age' ? 'age' : r.p.session), toArDigits(`${lists.entities.find((e) => e.id === r.p.cc)?.name || '؟'}${r.p.opp ? (r.p.kind === 'warn' ? ` إنذار إلى ${r.p.opp}` : ` ضد ${r.p.opp}`) : ''}: ${paperTag(r)} وورقة المحضرين لسه ما رجعتش`)]).filter(([k]) => !done.includes(k));
+    if (!items.length) return;
+    notify(items.length === 1 ? 'ورقة محضرين لسه ما رجعتش' : `${items.length} ورق محضرين لسه ما رجعش`, items.map((x) => x[1]).join('\n'));
+    try { localStorage.setItem(key, JSON.stringify([...done, ...items.map((x) => x[0])])); } catch { /* ignore */ }
+  }, [bfWatch]);
   const cardsAll = useMemo(() => caseCards(cases, sessions, today()), [cases, sessions]);
   // grouped navigation; each item: [key, label, icon, visible, badge]
   const GROUPS = [
@@ -188,6 +206,7 @@ export function AdminApp() {
       ['follow', 'محتاج متابعة', 'triangle-alert', can('cases'), pendCases + openDeadlines(sessions, today()).filter((x) => x.left <= 7).length + cardsAll.filter((x) => x.needs.some((n) => n.k === 'nolawyer' || n.k === 'nonext')).length + msgs],
       ['lawyers', 'توزيع القضايا', 'users', can('cases')],
       ['works', 'الأعمال الإدارية', 'folder-open', can('cases')],
+      ['bailiffs', 'المحضرين', 'mailbox', can('cases'), bfWatch.count],
       ['tasks', 'المهام', 'list-checks', can('tasks')],
       ['clients', 'الموكلين', 'briefcase', can('ledger_view') || can('clients'), pendClients + reviewEnts],
       ['companies', 'الشركات', 'building-2', can('clients') || can('cases') || can('settings') || can('reports'), coWatch.count],
@@ -217,7 +236,7 @@ export function AdminApp() {
   // five doors instead of one long list; each door has its pages as a second row
   const DOORS = [
     ['الرئيسية', 'house', ['dash']],
-    ['القضايا والمهام', 'scale', ['sess', 'cases', 'follow', 'lawyers', 'works', 'tasks']],
+    ['القضايا والمهام', 'scale', ['sess', 'cases', 'follow', 'lawyers', 'works', 'bailiffs', 'tasks']],
     ['الموكلين والملفات', 'users', ['clients', 'companies', 'poas', 'archive']],
     ['المالية', 'wallet', ['req', 'ledger', 'stmts', 'fees', 'holders', 'bills', 'monthly']],
     ['إدارة المكتب', 'briefcase', ['staff', 'reports', 'profit', 'books', 'settings']],
@@ -230,7 +249,7 @@ export function AdminApp() {
   const openDoor = (d) => { if (d.items.length < 2) return go(d.items[0][0]); setCaseFileId(null); setLanding(d.name); };
   const [pal, setPal] = useState(false);
   useEffect(() => { const k = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPal(true); } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
-  const P = { stmts: Statements, dash: Dashboard, req: Requests, ledger: Ledger, holders: Holders, clients: Clients, companies: Companies, fees: Fees, reports: Reports, profit: Profit, bills: Bills, monthly: Monthly, staff: Staff, tasks: Tasks, sess: SessionsPage, cases: CasesPage, follow: FollowPage, lawyers: LawyersPage, works: WorksPage, books: Books, settings: Settings, archive: Archive, poas: Poas }[cur];
+  const P = { stmts: Statements, dash: Dashboard, req: Requests, ledger: Ledger, holders: Holders, clients: Clients, companies: Companies, bailiffs: Bailiffs, fees: Fees, reports: Reports, profit: Profit, bills: Bills, monthly: Monthly, staff: Staff, tasks: Tasks, sess: SessionsPage, cases: CasesPage, follow: FollowPage, lawyers: LawyersPage, works: WorksPage, books: Books, settings: Settings, archive: Archive, poas: Poas }[cur];
   const logo = settings.office?.logo;
   if (isAndroid || (!isElectron && matchMedia('(max-width: 700px)').matches)) return <AdminProvider value={ctx}><AdminMobile pendCount={pend.length} /></AdminProvider>;
 

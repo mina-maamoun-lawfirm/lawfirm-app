@@ -90,6 +90,7 @@ label.f > span { font-weight: 500; }
 table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .tbl th { position: sticky; top: 0; background: var(--soft); text-align: start; font-weight: 700; font-size: 13px; color: var(--mute); padding: 9px 10px; white-space: nowrap; z-index: 1; }
 .tbl td { padding: 8px 10px; border-top: 1px solid var(--line); vertical-align: middle; }
+.tbl tr.hl-amber td { background: #fff7e6; } .tbl tr.hl-red td, .tbl tr.hl-late td { background: #fdecec; } .tbl tr.hl-red td:first-child, .tbl tr.hl-late td:first-child { box-shadow: inset -4px 0 0 var(--exp, #c0392b); } .tbl tr.hl-amber td:first-child { box-shadow: inset -4px 0 0 #d97706; }
 .tbl tr.click { cursor: pointer; } .tbl tr.click:hover td { background: var(--soft); }
 .tbl td.n, .tbl th.n { text-align: end; }
 .tbl tfoot td { font-weight: 700; background: var(--soft); }
@@ -188,6 +189,7 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 .qk button { flex: none; border: 1px solid var(--line); background: var(--card); border-radius: 14px; padding: 8px 12px; display: flex; gap: 8px; align-items: center; cursor: pointer; font-size: 13.5px; color: var(--ink); }
 .act { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); gap: 8px; }
 .act:last-child { border-bottom: 0; }
+.act.hl-amber { background: #fff7e6; } .act.hl-red, .act.hl-late { background: #fdecec; } .act.bfc { padding: 10px 8px; border-radius: 10px; }
 .st-ic { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; flex: none; }
 .st-ic svg { width: 14px; height: 14px; }
 .tabbar .plus { flex: 0 0 76px; }

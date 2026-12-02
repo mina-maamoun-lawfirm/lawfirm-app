@@ -49,7 +49,7 @@ export function AdminMobile({ pendCount }) {
   const go = (k) => { if (k === 'add') return setEntry(true); setSub(null); A.closeCase?.(); setTab(k); };
   // an icon on the home screen: the cases pages are tabs of one screen, a few others live under «المزيد»
   const open = (k) => {
-    if (['sess', 'cases', 'follow', 'lawyers', 'works'].includes(k)) { try { sessionStorage.setItem('lf.casesTab', k); } catch { /* ignore */ } return go('cases'); }
+    if (['sess', 'cases', 'follow', 'lawyers', 'works', 'bailiffs'].includes(k)) { try { sessionStorage.setItem('lf.casesTab', k); } catch { /* ignore */ } return go('cases'); }
     if (k === 'req' || k === 'books') return go(k);
     A.closeCase?.(); setTab('more'); setSub(k);
   };
@@ -83,7 +83,7 @@ export function AdminMobile({ pendCount }) {
   );
 }
 
-const MOBILE_PAGES = new Set(['sess', 'cases', 'follow', 'lawyers', 'works', 'tasks', 'clients', 'companies', 'req', 'holders', 'stmts', 'staff', 'books']);
+const MOBILE_PAGES = new Set(['sess', 'cases', 'follow', 'lawyers', 'works', 'bailiffs', 'tasks', 'clients', 'companies', 'req', 'holders', 'stmts', 'staff', 'books']);
 function MobileHome({ go, open }) {
   const { calc, lists, idx, requests, loaded, settings, rows, can, cases, sessions, edits } = useAdmin();
   const unlinked = useMemo(() => { if (!calc) return 0; const ctx = { kinds: calc.kinds, ent: idx.ent, officeCc: lists.officeCc }; let c = 0; for (const r of rows || []) if (needsLink(r, ctx)) c++; return c; }, [rows, calc, idx, lists.officeCc]);

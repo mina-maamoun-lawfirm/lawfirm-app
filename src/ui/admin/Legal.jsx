@@ -34,9 +34,10 @@ export function LegalLists() {
   const [nc, setNc] = useState('');
   const dirty = JSON.stringify(L) !== JSON.stringify({ courts: L0.courts, roles: L0.roles, kinds: L0.kinds, degrees: L0.degrees, decisions: L0.decisions, bodies: L0.bodies, workTypes: L0.workTypes }) || !L0.saved;
   const save = () => {
-    const courts = L.courts.filter((c) => c.name.trim()).map((c) => ({ ...c, name: c.name.trim(), circuits: c.circuits.filter((d) => d.name.trim()).map((d) => ({ ...d, name: d.name.trim(), desc: (d.desc || '').trim() })) }));
+    const courts = L.courts.filter((c) => c.name.trim()).map((c) => ({ ...c, name: c.name.trim(), bailiffs: (c.bailiffs || []).filter((b) => b.name.trim()).map((b) => ({ ...b, name: b.name.trim() })), circuits: c.circuits.filter((d) => d.name.trim()).map((d) => ({ ...d, name: d.name.trim(), desc: (d.desc || '').trim() })) }));
     const names = courts.map((c) => loose(c.name)); if (new Set(names).size !== names.length) return toast('فيه محكمة مكتوبة مرتين');
     for (const c of courts) { const n = c.circuits.map((d) => loose(d.name)); if (new Set(n).size !== n.length) return toast(`فيه دايرة مكررة في ${c.name}`); }
+    for (const c of courts) { const n = c.bailiffs.map((b) => loose(b.name)); if (new Set(n).size !== n.length) return toast(`فيه قلم محضرين مكرر في ${c.name}`); }
     return run(() => db.saveSettings({ legal: { ...L, courts, roles: L.roles.filter((r) => r.name.trim()), workTypes: L.workTypes.filter((t) => t.name.trim()).map((t) => ({ name: t.name.trim(), steps: (t.steps || []).map((x) => x.trim()).filter(Boolean) })) } }), 'اتحفظت القوايم القانونية');
   };
 
@@ -50,7 +51,7 @@ export function LegalLists() {
   const pendB = pendingBodies(L0, cases), pendC = pendingCircuits(L0, cases);
   const setCourt = (id, f) => setL((x) => ({ ...x, courts: x.courts.map((c) => (c.id === id ? f(c) : c)) }));
   const k = loose(q);
-  const courts = L.courts.filter((c) => !k || loose(c.name).includes(k) || c.circuits.some((d) => loose(d.name + d.desc).includes(k)));
+  const courts = L.courts.filter((c) => !k || loose(c.name).includes(k) || c.circuits.some((d) => loose(d.name + d.desc).includes(k)) || (c.bailiffs || []).some((b) => loose(b.name).includes(k)));
 
   return (<>
     {pend.length > 0 && <section class="card" style={{ border: '2px solid #ef9f27' }}>
@@ -76,7 +77,7 @@ export function LegalLists() {
           <div class="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
             <button class="lnk fixed" onClick={() => setOpen(isOpen && !k ? null : ct.id)}><Icon name={isOpen ? 'chevron-down' : 'chevron-left'} /></button>
             <input value={ct.name} onInput={(e) => setCourt(ct.id, (c) => ({ ...c, name: e.target.value }))} style={{ fontWeight: 700 }} />
-            <span class="mute fixed" style={{ fontSize: 13 }}>{toArDigits(ct.circuits.length)} دايرة</span>
+            <span class="mute fixed" style={{ fontSize: 13 }}>{toArDigits(ct.circuits.length)} دايرة{(ct.bailiffs || []).length > 0 && ` · ${toArDigits(ct.bailiffs.length)} قلم محضرين`}</span>
             <button class="btn sm fixed" disabled={!n} onClick={() => setShow({ title: ct.name, list: inCourt(ct) })}>{toArDigits(n)} قضية</button>
             <SureButton cls="btn sm bad fixed" onClick={() => setL((x) => ({ ...x, courts: x.courts.filter((c) => c.id !== ct.id) }))}>شيل</SureButton>
           </div>
@@ -90,6 +91,14 @@ export function LegalLists() {
                 <button class="btn sm bad fixed" onClick={() => setCourt(ct.id, (c) => ({ ...c, circuits: c.circuits.filter((y) => y.id !== d.id) }))}>×</button>
               </div>); })}
             <div><button class="btn sm" onClick={() => setCourt(ct.id, (c) => ({ ...c, circuits: [...c.circuits, { id: nid('d'), name: '', desc: '' }] }))}>+ دايرة</button></div>
+            <div class="mute" style={{ fontSize: 13, marginTop: 6 }}>أقلام المحضرين اللي تابعة للمحكمة دي (بتظهر في «ورقة المحضرين» لما تختار المحكمة)</div>
+            {(ct.bailiffs || []).map((b) => (
+              <div key={b.id} class="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                <span class="mute fixed">قلم</span>
+                <input value={b.name} onInput={(e) => setCourt(ct.id, (c) => ({ ...c, bailiffs: (c.bailiffs || []).map((y) => (y.id === b.id ? { ...y, name: e.target.value } : y)) }))} placeholder="مثلًا: محضرين النزهة" />
+                <button class="btn sm bad fixed" onClick={() => setCourt(ct.id, (c) => ({ ...c, bailiffs: (c.bailiffs || []).filter((y) => y.id !== b.id) }))}>×</button>
+              </div>))}
+            <div><button class="btn sm" onClick={() => setCourt(ct.id, (c) => ({ ...c, bailiffs: [...(c.bailiffs || []), { id: nid('b'), name: '' }] }))}>+ قلم محضرين</button></div>
           </div>}
         </div>); })}
     </section>

@@ -103,20 +103,17 @@ function BoxModal({ b, onClose }) {
 function ArchiveSettings() {
   const { settings, db, can } = useAdmin();
   const A = archSettings(settings);
-  const [f, setF] = useState({ reviewYears: A.reviewYears, outDays: A.outDays, types: A.types.join('\n'), lastDone: A.lastDone.join('\n') });
+  const [f, setF] = useState({ types: A.types.join('\n'), lastDone: A.lastDone.join('\n') });
   const lines = (s) => s.split('\n').map((x) => x.trim()).filter(Boolean);
   return (<>
     {can('settings') && <section class="card form">
       <h3><Icon name="settings" />إعدادات الحفظ</h3>
-      <div class="f2">
-        <Field label="مراجعة الملف بعد كام سنة من الحفظ" hint="فاضي أو 0 = مفيش مراجعة"><input value={f.reviewYears} onInput={(e) => setF({ ...f, reviewYears: e.target.value })} inputmode="numeric" /></Field>
-        <Field label="المحامي يتفكّر يرجّع الملف بعد كام يوم" hint="0 = من غير تذكير"><input value={f.outDays} onInput={(e) => setF({ ...f, outDays: e.target.value })} inputmode="numeric" /></Field>
-      </div>
+      <div class="mute" style={{ fontSize: 13 }}>مدة المراجعة (بالسنين) ومدة تذكير المحامي برجوع الملف (بالأيام) بتتظبط من «الإعدادات ← المُهَل والتنبيهات».</div>
       <div class="f2">
         <Field label="أنواع الملفات (كل نوع في سطر)"><textarea rows={6} value={f.types} onInput={(e) => setF({ ...f, types: e.target.value })} /></Field>
         <Field label="آخر ما تم (كل اختيار في سطر)"><textarea rows={6} value={f.lastDone} onInput={(e) => setF({ ...f, lastDone: e.target.value })} /></Field>
       </div>
-      <div><button class="btn pri" onClick={() => run(() => db.saveSettings({ archive: { reviewYears: +f.reviewYears || 0, outDays: +f.outDays || 0, types: lines(f.types), lastDone: lines(f.lastDone) } }), 'اتحفظ')}>حفظ</button></div>
+      <div><button class="btn pri" onClick={() => run(() => db.saveSettings({ archive: { ...(settings.archive || {}), types: lines(f.types), lastDone: lines(f.lastDone) } }), 'اتحفظ')}>حفظ</button></div>
     </section>}
     {can('settings') && <ImportSheets />}
   </>);
