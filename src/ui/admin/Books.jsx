@@ -52,14 +52,14 @@ export function Books() {
   const tx = (months[ym] || []).slice().sort((a, b) => (a.d < b.d ? 1 : -1));
   const m = useMemo(() => { const s = { inc: 0, exp: 0, e: {}, i: {} }; for (const t of tx) { if (t.t === 'exp') { s.exp += +t.a; s.e[t.c] = (s.e[t.c] || 0) + +t.a; } if (t.t === 'inc') { s.inc += +t.a; s.i[t.c] = (s.i[t.c] || 0) + +t.a; } } return s; }, [tx]);
 
-  if (B === undefined) return <><Top title="دفاتري" /><div class="page"><Empty>جاري التحميل…</Empty></div></>;
-  if (B === null) return <><Top title="دفاتري"><BookTabs book={book} setBook={setBook} /></Top><div class="page"><div class="card form" style={{ maxWidth: 520 }}><h3>دفتر {BOOKS.find((b) => b[0] === book)[1]} لسه ما اتجهزش</h3><p class="mute">الدفتر ده بتاعك لوحدك، ومحدش في المكتب يشوفه.</p><button class="btn pri" onClick={() => run(() => db.savePBook(book, DEFAULTS[book]))}>جهّز الدفتر</button></div></div></>;
+  if (B === undefined) return <><Top title="دفاتري الخاصة" /><div class="page"><Empty>جاري التحميل…</Empty></div></>;
+  if (B === null) return <><Top title="دفاتري الخاصة"><BookTabs book={book} setBook={setBook} /></Top><div class="page"><div class="card form" style={{ maxWidth: 520 }}><h3>دفتر {BOOKS.find((b) => b[0] === book)[1]} لسه ما اتجهزش</h3><p class="mute">الدفتر ده بتاعك لوحدك، ومحدش في المكتب يشوفه.</p><button class="btn pri" onClick={() => run(() => db.savePBook(book, DEFAULTS[book]))}>جهّز الدفتر</button></div></div></>;
   const ws = (B.wallets || []).filter((w) => !w.off);
   const total = ws.reduce((a, w) => a + (bal[w.id] || 0), 0);
   const bud = B.bud || {};
   return (
     <>
-      <Top title="دفاتري"><BookTabs book={book} setBook={setBook} /><div class="seg">{[['tx', 'الحركات'], ['debts', 'الديون'], ['recs', 'المتكرر'], ['set', 'إعدادات الدفتر']].map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>{tab === 'tx' && <button class="btn pri" onClick={() => setEdit({})}><Icon name="plus" />حركة</button>}</Top>
+      <Top title="دفاتري الخاصة"><BookTabs book={book} setBook={setBook} /><div class="seg">{[['tx', 'الحركات'], ['debts', 'الديون'], ['recs', 'المتكرر'], ['set', 'إعدادات الدفتر']].map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>{tab === 'tx' && <button class="btn pri" onClick={() => setEdit({})}><Icon name="plus" />حركة</button>}</Top>
       <div class="page">
         {tab === 'tx' && <>
           <div class="row"><button class="btn fixed" onClick={() => setYm(shiftYm(ym, -1))}>›</button><b class="fixed" style={{ minWidth: 140, textAlign: 'center' }}>{ymLabel(ym)}</b><button class="btn fixed" onClick={() => setYm(shiftYm(ym, 1))}>‹</button></div>

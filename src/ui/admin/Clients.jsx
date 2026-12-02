@@ -1,17 +1,14 @@
 import { h } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
-import { Money, Modal, Field, Icon, Empty, run, toast, Combo, SureButton } from '../kit.jsx';
+import { Modal, Field, Icon, Empty, run, toast, Combo, SureButton } from '../kit.jsx';
 import { ArchiveTable, ArchiveModal, PoaTable, PoaModal, archSettings } from '../ArchiveParts.jsx';
 import { boxStats, clientIssues, suggestSame, officeLike, isCompany } from '../../core/archive.js';
 import { caseStatus, caseTitle } from '../../core/cases.js';
 import { money2, toArDigits, today } from '../format.js';
 import { loose, ENT_TYPES } from '../../core/lists.js';
-import { StatementModal } from './Holders.jsx';
-import { ClientSheetPanel } from './Statements.jsx';
-import { printStatement, sheetFromAoA, saveWorkbook } from './common.jsx';
+import { printStatement } from './common.jsx';
 import { openExternal, reveal, isAndroid } from '../platform.js';
-import { statement } from '../../core/calc.js';
 
 export function waPhone(p) {
   let d = String(p || '').replace(/[٠-٩]/g, (x) => '٠١٢٣٤٥٦٧٨٩'.indexOf(x)).replace(/\D/g, '');
@@ -63,26 +60,30 @@ export function useClientIssues() {
 
 export function Clients() {
   const A = useAdmin();
-  const { lists, calc, phones, can, db } = A;
+  const { lists, phones, can, cases = [], poas = [], archive = [] } = A;
   const [q, setQ] = useState('');
   const [type, setType] = useState('');
-  const [neg, setNeg] = useState(false), [miss, setMiss] = useLocalMiss();
+  const [miss, setMiss] = useLocalMiss();
   const [open, setOpen] = useState(() => { try { const id = sessionStorage.getItem('lf.openClient'); sessionStorage.removeItem('lf.openClient'); return id || null; } catch { return null; } });
   const issues = useClientIssues();
   const [add, setAdd] = useState(false);
+  // per client: running cases, powers of attorney, archive files (no accounts here — those are in «كشوف الحساب»)
+  const counts = useMemo(() => {
+    const o = {};
+    const at = (id) => (o[id] ||= { cases: 0, poas: 0, files: 0 });
+    for (const c of cases) if (!c.pending && !c.closed) at(c.cc).cases++;
+    for (const p of poas) for (const id of new Set(p.ccs || [])) at(id).poas++;
+    for (const f of archive) if (f.cc) at(f.cc).files++;
+    return o;
+  }, [cases, poas, archive]);
   const list = useMemo(() => {
-    if (!calc) return [];
     const k = loose(q);
-    return lists.entities.filter((e) => (!type || e.type === type) && (!k || loose(e.name).includes(k) || (phones[e.id] || '').includes(q)) && (!neg || (calc.b.ccs[e.id] || 0) < 0) && (!miss || (issues.byId[e.id] && (miss === 'all' || issues.active[e.id]))) && (!e.off || calc.b.ccs[e.id]))
-      .map((e) => ({ e, bal: calc.b.ccs[e.id] || 0, out: calc.b.ccOut[e.id] || 0, inn: calc.b.ccIn[e.id] || 0 }))
-      .sort((a, b) => a.bal - b.bal);
-  }, [lists, calc, q, type, neg, phones, miss, issues]);
-  if (!calc) return <><Top title="الموكلين" /><div class="page"><Empty>جاري التحميل…</Empty></div></>;
-  const exportBalances = () => saveWorkbook([['أرصدة الموكلين', sheetFromAoA([['م', 'الموكل / الشركة', 'النوع', 'التليفون', 'إجمالي المصروفات', 'إجمالي السداد', 'الرصيد'], ...list.map((x, i) => [i + 1, x.e.name, ENT_TYPES[x.e.type], phones[x.e.id] || '', x.out, x.inn, x.bal])], [5, 40, 8, 14, 16, 16, 14])]], `أرصدة الموكلين ${today()}.xlsx`);
+    return lists.entities.filter((e) => e.type !== 'office' && !e.off && (!type || e.type === type) && (!k || loose(e.name).includes(k) || (phones[e.id] || '').includes(q)) && (!miss || (issues.byId[e.id] && (miss === 'all' || issues.active[e.id]))))
+      .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  }, [lists, q, type, phones, miss, issues]);
   return (
     <>
       <Top title="الموكلين والشركات">
-        <button class="btn" onClick={exportBalances}><Icon name="file-spreadsheet" />أرصدة إكسيل</button>
         {can('settings') && <button class="btn pri" onClick={() => setAdd(true)}><Icon name="user-plus" />موكل جديد</button>}
       </Top>
       <div class="page">
@@ -91,50 +92,49 @@ export function Clients() {
         <div class="card row">
           <input placeholder="دوّر بالاسم أو التليفون" value={q} onInput={(e) => setQ(e.target.value)} style={{ flex: '2 1 240px' }} />
           <div class="seg fixed"><button aria-pressed={!type} onClick={() => setType('')}>الكل</button><button aria-pressed={type === 'person'} onClick={() => setType('person')}>أشخاص</button><button aria-pressed={type === 'company'} onClick={() => setType('company')}>شركات</button></div>
-          <label class="fixed row" style={{ gap: 6 }}><input type="checkbox" checked={neg} onChange={(e) => setNeg(e.target.checked)} style={{ width: 20, minHeight: 20 }} />عليهم فلوس بس</label>
           <select class="fixed" value={miss} onChange={(e) => setMiss(e.target.value)} style={{ width: 'auto' }}><option value="">كل الموكلين</option><option value="active">بياناتهم ناقصة وعندهم قضايا شغالة ({toArDigits(issues.urgent)})</option><option value="all">كل اللي بياناتهم ناقصة</option></select>
         </div>
         <div class="tbl-wrap">
           <table class="tbl">
-            <thead><tr><th>الموكل / الشركة</th><th>التليفون</th><th class="n">المصروفات</th><th class="n">المسدد</th><th class="n">الرصيد</th></tr></thead>
-            <tbody>{list.map(({ e, bal, out, inn }) => (
+            <thead><tr><th>الموكل / الشركة</th><th>التليفون</th><th class="n">قضايا شغالة</th><th class="n">توكيلات</th><th class="n">ملفات حفظ</th></tr></thead>
+            <tbody>{list.map((e) => { const n = counts[e.id] || {}; const dash = <span class="mute">—</span>; return (
               <tr key={e.id} class="click" onClick={() => setOpen(e.id)}>
                 <td><span class="cell-main"><span class="tag">{ENT_TYPES[e.type]}</span>{e.name}{issues.byId[e.id] && <span title={issues.byId[e.id].join(' · ')} style={{ color: '#d97706', marginInlineStart: 6 }}><Icon name="triangle-alert" size={15} /></span>}</span>{miss && issues.byId[e.id] && <small class="mute" style={{ display: 'block' }}>{issues.byId[e.id].join(' · ')}</small>}</td>
-                <td class="num">{phones[e.id] || <span class="mute">—</span>}</td>
-                <td class="n"><Money v={out} /></td><td class="n"><Money v={inn} /></td>
-                <td class="n"><b><Money v={bal} sign /></b></td>
-              </tr>))}
+                <td class="num">{phones[e.id] || dash}</td>
+                <td class="n">{n.cases ? toArDigits(n.cases) : dash}</td><td class="n">{n.poas ? toArDigits(n.poas) : dash}</td><td class="n">{n.files ? toArDigits(n.files) : dash}</td>
+              </tr>); })}
             </tbody>
           </table>
         </div>
-        <div class="mute" style={{ fontSize: 13 }}>الرصيد بالسالب = الموكل عليه فلوس للمكتب. بالموجب = ليه رصيد مدفوع مقدم.</div>
+        {!list.length && <Empty>مفيش موكلين بالشكل ده</Empty>}
       </div>
-      {open && <ClientStatement id={open} onClose={() => setOpen(null)} />}
+      {open && <ClientModal id={open} onClose={() => setOpen(null)} />}
       {add && <AddClient onClose={() => setAdd(false)} />}
     </>
   );
 }
 
-function ClientStatement({ id, onClose }) {
-  const { idx, phones, db, can, poas = [], archive = [], boxes = [], cases = [], lists, settings, user } = useAdmin();
+function ClientModal({ id, onClose }) {
+  const { idx, phones, db, can, poas = [], archive = [], boxes = [], cases = [], lists, settings, user, openCase } = useAdmin();
   const [phone, setPhone] = useState(phones[id] || '');
-  const [tab, setTab] = useState('stmt');
+  const [tab, setTab] = useState('cases');
   const [openP, setOpenP] = useState(null), [openF, setOpenF] = useState(null);
   const setType = (t) => run(() => db.updateLists((cur) => ({ ...cur, entities: cur.entities.map((x) => (x.id === id ? { ...x, type: t } : x)) })), t === 'company' ? 'اتحول لشركة: مش مطلوب تليفون ولا اسم رباعي' : 'اتحول لشخص');
   const savePhone = () => run(() => db.savePhones({ ...phones, [id]: phone.trim() }), 'اتحفظ التليفون');
   const myPoas = poas.filter((p) => (p.ccs || []).includes(id));
   const myFiles = archive.filter((f) => f.cc === id);
+  const myCases = cases.filter((c) => c.cc === id).sort((a, b) => (+b.ts || 0) - (+a.ts || 0));
   const stats = boxStats(boxes, archive);
   const iss = useClientIssues().byId[id] || [];
   return (
     <Modal title={idx.ent[id]?.name} onClose={onClose} wide>
       {iss.length > 0 && <div class="alert amber" style={{ marginBottom: 8 }}><Icon name="triangle-alert" /><span><b>بيانات ناقصة:</b> {iss.join(' · ')}</span></div>}
       <div class="row" style={{ gap: 8, marginBottom: 10, justifyContent: 'space-between' }}>
-        <div class="seg" style={{ flex: 'none', flexWrap: 'nowrap' }}>{[['stmt', 'كشف الحساب'], ['poa', `التوكيلات (${toArDigits(myPoas.length)})`], ['arch', `ملفات الحفظ (${toArDigits(myFiles.length)})`]].map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
+        <div class="seg" style={{ flex: 'none', flexWrap: 'nowrap' }}>{[['cases', `القضايا (${toArDigits(myCases.length)})`], ['poa', `التوكيلات (${toArDigits(myPoas.length)})`], ['arch', `ملفات الحفظ (${toArDigits(myFiles.length)})`]].map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
         {(can('clients') || can('settings')) && idx.ent[id] && idx.ent[id].type !== 'office' && <div class="seg" title="النوع" style={{ flex: 'none', flexWrap: 'nowrap' }}>{[['person', 'شخص'], ['company', 'شركة']].map(([t, l]) => <button key={t} aria-pressed={(isCompany(idx.ent[id]) ? 'company' : 'person') === t} onClick={() => setType(t)}>{l}</button>)}</div>}
         {(can('settings') || can('reports')) && <span class="row" style={{ gap: 6 }}><input value={phone} onInput={(e) => setPhone(e.target.value)} placeholder={isCompany(idx.ent[id]) ? 'تليفون (اختياري)' : 'تليفون الموكل (للواتساب)'} style={{ width: 170 }} inputmode="tel" /><button class="btn sm" onClick={savePhone}>حفظ</button></span>}
       </div>
-      {tab === 'stmt' && <ClientSheetPanel cc={id} />}
+      {tab === 'cases' && (myCases.length ? <div class="list">{myCases.map((c) => <button key={c.id} class="act" style={{ width: '100%', background: 'none', border: 0, textAlign: 'start', font: 'inherit', cursor: 'pointer' }} onClick={() => { onClose(); openCase(c); }}><span><b>{caseTitle(c)}</b><br /><small class="mute">{c.work ? c.court : `${c.court || ''}${c.opponent ? ` · ضد ${c.opponent}` : ''}`}</small></span><span class={'tag' + (c.pending ? ' amber' : c.closed ? '' : ' green')}>{c.pending ? 'مستنية اعتماد' : c.closed ? 'منتهية' : 'مفتوحة'}</span></button>)}</div> : <Empty>مفيش قضايا للموكل ده</Empty>)}
       {tab === 'poa' && <>{(can('cases') || can('clients')) && <button class="btn sm" onClick={() => setOpenP({ ccs: [id] })}><Icon name="plus" />توكيل جديد</button>}<PoaTable poas={myPoas} idx={idx} onOpen={(can('cases') || can('clients')) ? setOpenP : null} /></>}
       {tab === 'arch' && <>{can('cases') && <button class="btn sm" onClick={() => setOpenF({ cc: id })}><Icon name="plus" />ملف حفظ جديد</button>}<ArchiveTable files={myFiles} idx={idx} onOpen={can('cases') ? setOpenF : null} /></>}
       {openP && <PoaModal p0={openP.id ? openP : { ...openP, id: undefined }} poas={poas} entities={lists.entities} cases={cases} settings={settings} db={db} by={user.uid} onClose={() => setOpenP(null)} />}

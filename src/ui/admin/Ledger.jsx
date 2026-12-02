@@ -33,7 +33,7 @@ export function Ledger() {
 
   return (
     <>
-      <Top title="الحركات">
+      <Top title="سجل الحركات">
         <button class="btn" onClick={() => saveWorkbook([['أجمالى الحركات', sheetFromAoA(ledgerAoA([...list].reverse(), idx), [6, 5, 11, 18, 20, 30, 40, 28, 12, 12])]], `الحركات ${today()}.xlsx`)}><Icon name="file-spreadsheet" />إكسيل</button>
         {can('ledger_edit') && <button class="btn pri" onClick={() => setEdit({})}><Icon name="plus" />حركة جديدة</button>}
       </Top>

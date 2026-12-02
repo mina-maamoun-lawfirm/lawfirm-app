@@ -13,11 +13,11 @@ export function Holders() {
   const { lists, calc, idx, can } = A;
   const [open, setOpen] = useState(null);
   const [pay, setPay] = useState(null);
-  if (!calc) return <><Top title="المحامين والعهد" /><div class="page"><Empty>جاري التحميل…</Empty></div></>;
+  if (!calc) return <><Top title="عهد المحامين" /><div class="page"><Empty>جاري التحميل…</Empty></div></>;
   const hs = lists.holders.filter((x) => !x.off);
   return (
     <>
-      <Top title="المحامين والعهد">{can('custody') && <button class="btn pri" onClick={() => setPay({})}><Icon name="banknote" />صرف عهدة</button>}</Top>
+      <Top title="عهد المحامين">{can('custody') && <button class="btn pri" onClick={() => setPay({})}><Icon name="banknote" />صرف عهدة</button>}</Top>
       <div class="page">
         <div class="figs">
           <div class="fig hero"><span>رصيد الخزنة</span><b><Money v={calc.b.treasury} /></b></div>

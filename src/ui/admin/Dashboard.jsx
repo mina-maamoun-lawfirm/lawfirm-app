@@ -13,6 +13,7 @@ import { TREASURY } from '../../core/calc.js';
 import { HolderName } from './common.jsx';
 import { ImportBox } from './Settings.jsx';
 import { TodayStrip, FlowChart, RecentOps, QuickActions, Liquidity } from './DashParts.jsx';
+import { HomeGrid } from './HomeGrid.jsx';
 import { needsLink } from '../../core/dash.js';
 import { casesWithoutNext } from '../../core/agenda.js';
 
@@ -47,12 +48,6 @@ export function Dashboard() {
   const issuesN = issues.urgent;
   const safe = +al.safe || 0, belowSafe = safe > 0 && calc.b.treasury < safe;
   const seeMoney = can('ledger_view');
-  const navTiles = [
-    ['stmts', 'كشف حساب موكل', 'file-text', can('ledger_view') || can('reports')],
-    ['holders', 'تقرير العهد', 'users', can('ledger_view') || can('custody')],
-    ['profit', 'ربحية الموكلين', 'trending-up', A.isOwner || (can('profit') && can('ledger_view') && can('fees'))],
-    ['reports', 'التقارير', 'chart-column', can('ledger_view')],
-  ].filter((x) => x[3]).map((x) => x.slice(0, 3));
   const openUnlinked = () => { try { sessionStorage.setItem('lf.ledgerOnly', 'link'); } catch { /* ignore */ } setPage('ledger'); };
   const todaySess = (A.sessions || []).filter((x) => x.d === today()).sort((a, b) => (a.court || '').localeCompare(b.court || '') || String(a.circuit || '').localeCompare(String(b.circuit || '')));
   const overOut = overdueOut(A.archive || [], archSettings(settings).outDays, today()).length;
@@ -73,31 +68,33 @@ export function Dashboard() {
             </div>
           </div>
           <div class="qa">
-            {can('cases') && <button class="btn gold" onClick={() => setPage('cases')}><Icon name="scale" />القضايا والجلسات</button>}
+            {can('cases') && <button class="btn gold" onClick={() => setPage('sess')}><Icon name="scale" />الجلسات والقضايا</button>}
             {can('ledger_view') && <button class="btn glass" onClick={() => setPage('ledger')}><Icon name="plus" />مصروف</button>}
             {(can('cases') || can('clients')) && <button class="btn glass" onClick={() => setPage('poas')}><Icon name="stamp" />التوكيلات</button>}
             {can('cases') && <button class="btn glass" onClick={() => setPage('archive')}><Icon name="archive" />الحفظ</button>}
           </div>
         </div>
 
+        <HomeGrid open={setPage} />
+
         <div class="band">
           <div class="m1" onClick={() => setPage('ledger')}><i><Icon name="vault" size={20} /></i><span>الخزنة</span><b class="num">{money(calc.b.treasury)}</b><small>{calc.check.ok ? 'فحص الخزنة: سليم ✓' : 'فحص الخزنة: فيه فرق'}</small></div>
           <div class="m2" onClick={() => setPage('holders')}><i><Icon name="hand-coins" size={20} /></i><span>العهد عند المحامين</span><b class="num">{money(custodyTotal)}</b><small>{toArDigits(calc.holders.length)} محامي</small></div>
-          <div class="m3" onClick={() => setPage('clients')}><i><Icon name="users" size={20} /></i><span>مستحق على الموكلين</span><b class="num">{money(-negSum)}</b><small>{toArDigits(negClients.length)} موكل</small></div>
+          <div class="m3" onClick={() => setPage('stmts')}><i><Icon name="users" size={20} /></i><span>مستحق على الموكلين</span><b class="num">{money(-negSum)}</b><small>{toArDigits(negClients.length)} موكل</small></div>
           <div class="m4" onClick={() => setPage('ledger')}><i><Icon name="trending-up" size={20} /></i><span>مصروفات {ymLabel(ym)}</span><b class="num">{money(m.spent)}</b><small>الشهر الحالي</small></div>
         </div>
 
         {seeMoney && <TodayStrip onOpen={() => setPage('ledger')} />}
-        {(can('ledger_edit') || navTiles.length > 0) && <QuickActions pages={navTiles} setPage={setPage} />}
+        {can('ledger_edit') && <QuickActions pages={[]} setPage={setPage} />}
 
         <div class="dgrid">
           <section>
-            <div class="sec-h"><h3>جدول النهارده</h3><button class="lnk" onClick={() => setPage('cases')}>كل الجلسات ‹</button></div>
+            <div class="sec-h"><h3>جدول النهارده</h3><button class="lnk" onClick={() => setPage('sess')}>كل الجلسات ‹</button></div>
             {todaySess.length === 0 ? <div class="card empty">مفيش جلسات النهارده. استمتع بيومك.</div> : <div class="tl">
               {todaySess.map((x, i) => { const c = (A.cases || []).find((y) => y.id === x.caseId); const done = x.status === 'done'; const now = !done && todaySess.findIndex((y) => y.status !== 'done') === i;
                 return <div key={x.id} class={'tl-r' + (done ? ' done' : now ? ' now' : '')}>
                   <div class="tl-t num">{toArDigits(i + 1)}</div><div class="tl-d"><i /><u /></div>
-                  <div class="tl-c" onClick={() => setPage('cases')}><div><b>{caseTitle(c) || x.title}</b><small>{idx.ent[c?.cc || x.cc]?.name}{x.court ? ` · ${x.court}` : ''}{x.circuit ? ` · دائرة ${x.circuit}` : ''}</small></div>
+                  <div class="tl-c" onClick={() => (c ? A.openCase(c) : setPage('sess'))}><div><b>{caseTitle(c) || x.title}</b><small>{idx.ent[c?.cc || x.cc]?.name}{x.court ? ` · ${x.court}` : ''}{x.circuit ? ` · دائرة ${x.circuit}` : ''}</small></div>
                     <span class="lav" style={{ background: idx.hol[x.h]?.color || 'var(--p)' }} title={idx.hol[x.h]?.name}>{(idx.hol[x.h]?.name || '؟').trim()[0]}</span>
                     <span class={'tag ' + (done ? 'green' : now ? 'amber' : 'red')}>{done ? 'اتسجل' : now ? 'سجّل القرار' : 'مستني القرار'}</span></div>
                 </div>; })}
@@ -137,13 +134,13 @@ export function Dashboard() {
               {lowH.map((x) => <div class="alert amber" key={'l' + x.h}><Icon name="battery-low" /><span>عهدة <b>{idx.hol[x.h]?.name}</b> قربت تخلص: باقي <Money v={x.bal} /></span></div>)}
               {staleH.map((x) => <div class="alert amber" key={'s' + x.h}><Icon name="clock" /><span><b>{idx.hol[x.h]?.name}</b> معاه عهدة <Money v={x.bal} /> ومسوّاش من {toArDigits(x.days)} يوم</span></div>)}
               {calc.feeAlerts.map((f, i) => <div class={'alert ' + (f.overdue ? 'red' : 'amber')} key={'f' + i} style={{ cursor: 'pointer' }} onClick={() => setPage('fees')}><Icon name="hand-coins" /><span>{f.fee.type === 'sub' ? 'اشتراك' : 'قسط أتعاب'} <b>{idx.ent[f.fee.cc]?.name}</b> ({f.fee.case}) {money(f.inst.amt)} — {f.overdue ? `متأخر ${toArDigits(-f.left)} يوم` : f.left === 0 ? 'النهارده' : `بعد ${toArDigits(f.left)} يوم`}</span></div>)}
-              {negClients.length > 0 && <div class="alert" style={{ cursor: 'pointer' }} onClick={() => setPage('clients')}><Icon name="users" /><span>{toArDigits(negClients.length)} موكل رصيدهم بالسالب (عليهم للمكتب) بإجمالي <Money v={-negSum} /></span></div>}
+              {negClients.length > 0 && <div class="alert" style={{ cursor: 'pointer' }} onClick={() => setPage('stmts')}><Icon name="users" /><span>{toArDigits(negClients.length)} موكل رصيدهم بالسالب (عليهم للمكتب) بإجمالي <Money v={-negSum} /></span></div>}
               {(() => { const sessions = A.sessions || []; const t = today(); const miss = toRecord(sessions, t).filter((x) => x.d < t).length, dl = openDeadlines(sessions, t).filter((x) => x.left <= 7); return (<>
-                {dl.map((x) => <div key={'dl' + x.session.id} class={'alert ' + (x.left <= 3 ? 'red' : 'amber')} style={{ cursor: 'pointer' }} onClick={() => setPage('cases')}><Icon name="gavel" /><span>آخر ميعاد <b>{x.name}</b> في {x.session.title}: {fmtDate(x.due)} ({x.left < 0 ? 'فات' : x.left === 0 ? 'النهارده' : `فاضل ${toArDigits(x.left)} يوم`})</span></div>)}
-                {miss > 0 && <div class="alert red" style={{ cursor: 'pointer' }} onClick={() => setPage('cases')}><Icon name="scale" /><span>{toArDigits(miss)} جلسة عدّت ومفيش قرار متسجل — سجّلها من «ما تم بالجلسات»</span></div>}
+                {dl.map((x) => <div key={'dl' + x.session.id} class={'alert ' + (x.left <= 3 ? 'red' : 'amber')} style={{ cursor: 'pointer' }} onClick={() => setPage('follow')}><Icon name="gavel" /><span>آخر ميعاد <b>{x.name}</b> في {x.session.title}: {fmtDate(x.due)} ({x.left < 0 ? 'فات' : x.left === 0 ? 'النهارده' : `فاضل ${toArDigits(x.left)} يوم`})</span></div>)}
+                {miss > 0 && <div class="alert red" style={{ cursor: 'pointer' }} onClick={() => setPage('sess')}><Icon name="scale" /><span>{toArDigits(miss)} جلسة عدّت ومفيش قرار متسجل — سجّلها من «الجلسات»</span></div>}
               </>); })()}
-              {pendEdits > 0 && can('cases') && <div class="alert amber" style={{ cursor: 'pointer' }} onClick={() => setPage('cases')}><Icon name="inbox" /><span><b>{toArDigits(pendEdits)}</b> اقتراح من المحامين مستني اعتمادك (تعديل قضية / جلسة / قرار)</span></div>}
-              {noNext > 0 && can('cases') && <div class="alert amber" style={{ cursor: 'pointer' }} onClick={() => { try { sessionStorage.setItem('lf.noNext', '1'); } catch { /* ignore */ } setPage('cases'); }}><Icon name="calendar-x" /><span><b>{toArDigits(noNext)}</b> قضية شغالة من غير جلسة جاية — حدد ميعادها أو اقفلها</span></div>}
+              {pendEdits > 0 && can('cases') && <div class="alert amber" style={{ cursor: 'pointer' }} onClick={() => setPage('follow')}><Icon name="inbox" /><span><b>{toArDigits(pendEdits)}</b> اقتراح من المحامين مستني اعتمادك (تعديل قضية / جلسة / قرار)</span></div>}
+              {noNext > 0 && can('cases') && <div class="alert amber" style={{ cursor: 'pointer' }} onClick={() => setPage('follow')}><Icon name="calendar-x" /><span><b>{toArDigits(noNext)}</b> قضية شغالة من غير جلسة جاية — حدد ميعادها أو اقفلها</span></div>}
               {issuesN > 0 && <div class="alert amber" style={{ cursor: 'pointer' }} onClick={() => { try { sessionStorage.setItem('lf.clientMiss', 'active'); } catch { /* ignore */ } setPage('clients'); }}><Icon name="triangle-alert" /><span>{toArDigits(issuesN)} موكل عندهم قضايا شغالة وبياناتهم ناقصة (تليفون أو توكيل)</span></div>}
               {calc.monthly > 0 && <div class="alert amber" style={{ cursor: 'pointer' }} onClick={() => setPage('monthly')}><Icon name="calendar-check" /><span><b>{toArDigits(calc.monthly)}</b> موكل مصاريفهم عدّت الحد: {overNames} · <button class="lnk" onClick={(e) => { e.stopPropagation(); A.snoozeMonthly(); }}>مش دلوقتي</button></span></div>}
               {(calc.billAlerts || []).map((a) => <div class={'alert ' + (a.overdue ? 'red' : 'amber')} key={'b' + a.bill.id + a.ym} style={{ cursor: 'pointer' }} onClick={() => setPage('bills')}><Icon name="calendar-sync" /><span><b>{a.bill.name}</b> ({toArDigits(a.label)}){a.bill.amt ? <> {money(a.bill.amt)}</> : ''} — {a.overdue ? `متأخر ${toArDigits(-a.left)} يوم` : a.left === 0 ? 'النهارده' : `بعد ${toArDigits(a.left)} يوم`}</span></div>)}

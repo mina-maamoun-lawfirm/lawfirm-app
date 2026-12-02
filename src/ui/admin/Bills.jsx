@@ -37,7 +37,7 @@ export function Bills() {
   const edit = can('ledger_edit');
   return (
     <>
-      <Top title="الثابت الشهري">{edit && <button class="btn pri" onClick={() => setOpen({})}><Icon name="plus" />بند ثابت جديد</button>}</Top>
+      <Top title="المصاريف الثابتة">{edit && <button class="btn pri" onClick={() => setOpen({})}><Icon name="plus" />بند ثابت جديد</button>}</Top>
       <div class="page">
         {calc?.billAlerts.length > 0 && <div class="card list">
           {calc.billAlerts.map((a) => <div key={a.bill.id + a.ym} class={'alert ' + (a.overdue ? 'red' : 'amber')} style={{ justifyContent: 'space-between' }}>

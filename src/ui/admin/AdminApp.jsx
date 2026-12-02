@@ -19,7 +19,9 @@ import { Profit } from './Profit.jsx';
 import { Monthly } from './Monthly.jsx';
 import { Staff } from './Staff.jsx';
 import { Tasks } from './Tasks.jsx';
-import { Cases, clientMsgCount } from './Cases.jsx';
+import { clientMsgCount } from './Cases.jsx';
+import { SessionsPage, CasesPage, FollowPage, LawyersPage, WorksPage, CaseFilePage } from './CasePages.jsx';
+import { caseCards } from '../../core/casecards.js';
 import { Archive, Poas } from './Archive.jsx';
 import { overdueOut } from '../../core/archive.js';
 import { archSettings } from '../ArchiveParts.jsx';
@@ -48,6 +50,8 @@ export function AdminApp() {
   const [users, setUsers] = useState([]);
   const [phones, setPhones] = useState({});
   const [page, setPage] = useLocal('page', 'dash');
+  const [caseFileId, setCaseFileId] = useState(null);
+  const go = (p) => { setCaseFileId(null); setPage(p); };
   const [stSnooze, setStSnooze] = useLocal('stmtSnooze', {}); // {client: the day his unsent spending started} — put off until he is sent a statement
   const seenReq = useRef(null);
 
@@ -148,31 +152,36 @@ export function AdminApp() {
   }, [!!rows]);
 
   const pend = requests.filter((r) => r.status === 'pending');
-  const ctx = { ...app, rows: rows || [], loaded: !!rows, requests, fees, bills, cases, sessions, edits, newClients, archive, boxes, poas, users, phones, calc, closed, setPage, stMarks, snoozeMonthly: () => setStSnooze(Object.fromEntries((calc?.over || []).map((x) => [x.cc, x.from]))) };
+  const ctx = { ...app, rows: rows || [], loaded: !!rows, requests, fees, bills, cases, sessions, edits, newClients, archive, boxes, poas, users, phones, calc, closed, setPage: go, caseFileId, openCase: (c) => { setCaseFileId(c?.id || c || null); setPage('cases'); }, closeCase: () => setCaseFileId(null), stMarks, snoozeMonthly: () => setStSnooze(Object.fromEntries((calc?.over || []).map((x) => [x.cc, x.from]))) };
   AdminCtx.current = ctx;
 
   const pendClients = newClients.filter((x) => x.status === 'pending').length;
   const pendCases = cases.filter((x) => x.pending).length + edits.filter((e) => e.status === 'pending').length;
   const reviewEnts = can('clients') || can('settings') ? lists.entities.filter((e) => e.review).length : 0;
   const msgs = clientMsgCount(sessions, cases);
+  const cardsAll = useMemo(() => caseCards(cases, sessions, today()), [cases, sessions]);
   // grouped navigation; each item: [key, label, icon, visible, badge]
   const GROUPS = [
     ['', [['dash', 'الرئيسية', 'layout-dashboard', true]]],
     ['الشؤون القانونية', [
-      ['cases', 'القضايا والجلسات', 'scale', can('cases'), missingDecisions(sessions, today()).length + openDeadlines(sessions, today()).filter((x) => x.left <= 3).length + pendCases + msgs],
+      ['sess', 'الجلسات', 'calendar-days', can('cases'), missingDecisions(sessions, today()).length],
+      ['cases', 'القضايا', 'scale', can('cases')],
+      ['follow', 'محتاج متابعة', 'triangle-alert', can('cases'), pendCases + openDeadlines(sessions, today()).filter((x) => x.left <= 7).length + cardsAll.filter((x) => x.needs.some((n) => n.k === 'nolawyer' || n.k === 'nonext')).length + msgs],
+      ['lawyers', 'توزيع القضايا', 'users', can('cases')],
+      ['works', 'أعمال بدون قضية', 'folder-open', can('cases')],
       ['tasks', 'المهام', 'list-checks', can('tasks')],
       ['clients', 'الموكلين', 'briefcase', can('ledger_view') || can('clients'), pendClients + reviewEnts],
       ['poas', 'دفتر التوكيلات', 'stamp', can('cases') || can('clients'), poas.filter((p) => p.pending).length],
-      ['archive', 'الحفظ', 'archive', can('cases'), archive.filter((f) => f.pending).length + overdueOut(archive, archSettings(settings).outDays, today()).length],
+      ['archive', 'أرشيف الملفات', 'archive', can('cases'), archive.filter((f) => f.pending).length + overdueOut(archive, archSettings(settings).outDays, today()).length],
     ]],
     ['الشؤون المالية', [
       ['req', 'طلبات المحامين', 'inbox', can('approve') || can('custody'), pend.length],
-      ['ledger', 'الحركات', 'list', can('ledger_view')],
+      ['ledger', 'سجل الحركات', 'list', can('ledger_view')],
       ['stmts', 'كشوف الحساب', 'file-text', can('ledger_view') || can('reports')],
       ['fees', 'الأتعاب', 'hand-coins', can('fees'), calc?.feeAlerts.length || 0],
-      ['holders', 'المحامين والعهد', 'users', can('ledger_view') || can('custody')],
-      ['bills', 'الثابت الشهري', 'calendar-sync', can('ledger_view'), calc?.billAlerts.length || 0],
-      ['monthly', 'كشوف الموكلين', 'calendar-check', can('ledger_view'), calc?.monthly || 0],
+      ['holders', 'عهد المحامين', 'users', can('ledger_view') || can('custody')],
+      ['bills', 'المصاريف الثابتة', 'calendar-sync', can('ledger_view'), calc?.billAlerts.length || 0],
+      ['monthly', 'مطالبة الموكلين بالمصاريف', 'calendar-check', can('ledger_view'), calc?.monthly || 0],
     ]],
     ['الموارد البشرية', [['staff', 'الموظفين والمرتبات', 'id-card', can('payroll'), leaves.filter((l) => l.status === 'pending').length]]],
     ['التقارير', [
@@ -180,27 +189,28 @@ export function AdminApp() {
       ['profit', 'ربحية الموكلين', 'trending-up', isOwner || (can('profit') && can('ledger_view') && can('fees'))],
     ]],
     ['النظام', [
-      ['books', 'دفاتري', 'wallet', isOwner],
+      ['books', 'دفاتري الخاصة', 'wallet', isOwner],
       ['settings', 'الإعدادات', 'settings', can('settings') || can('users') || can('close_year') || isOwner],
     ]],
   ].map(([g, items]) => [g, items.filter((x) => x[3])]).filter(([, items]) => items.length);
   const NAV = GROUPS.flatMap(([, items]) => items);
   // five doors instead of one long list; each door has its pages as a second row
   const DOORS = [
-    ['اليوم', 'house', ['dash']],
-    ['الملفات', 'scale', ['cases', 'tasks']],
-    ['الموكلين', 'users', ['clients']],
+    ['الرئيسية', 'house', ['dash']],
+    ['القضايا والمهام', 'scale', ['sess', 'cases', 'follow', 'lawyers', 'works', 'tasks']],
+    ['الموكلين والملفات', 'users', ['clients', 'poas', 'archive']],
     ['المالية', 'wallet', ['req', 'ledger', 'stmts', 'fees', 'holders', 'bills', 'monthly']],
-    ['المكتب', 'briefcase', ['poas', 'archive', 'staff', 'reports', 'profit', 'books', 'settings']],
+    ['إدارة المكتب', 'briefcase', ['staff', 'reports', 'profit', 'books', 'settings']],
   ].map(([name, icon, keys]) => { const items = keys.map((k) => NAV.find((x) => x[0] === k)).filter(Boolean); return { name, icon, items, badge: items.reduce((a, x) => a + (+x[4] || 0), 0) }; }).filter((d) => d.items.length);
+  ctx.doors = DOORS;
   const cur = NAV.find((x) => x[0] === page) ? page : 'dash';
   const door = DOORS.find((d) => d.items.some((x) => x[0] === cur)) || DOORS[0];
   const [lastIn, setLastIn] = useLocal('doorLast', {});
   useEffect(() => { if (door && lastIn[door.name] !== cur) setLastIn({ ...lastIn, [door.name]: cur }); }, [cur]);
-  const openDoor = (d) => setPage(d.items.some((x) => x[0] === lastIn[d.name]) ? lastIn[d.name] : d.items[0][0]);
+  const openDoor = (d) => go(d.items.some((x) => x[0] === lastIn[d.name]) ? lastIn[d.name] : d.items[0][0]);
   const [pal, setPal] = useState(false);
   useEffect(() => { const k = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPal(true); } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
-  const P = { stmts: Statements, dash: Dashboard, req: Requests, ledger: Ledger, holders: Holders, clients: Clients, fees: Fees, reports: Reports, profit: Profit, bills: Bills, monthly: Monthly, staff: Staff, tasks: Tasks, cases: Cases, books: Books, settings: Settings, archive: Archive, poas: Poas }[cur];
+  const P = { stmts: Statements, dash: Dashboard, req: Requests, ledger: Ledger, holders: Holders, clients: Clients, fees: Fees, reports: Reports, profit: Profit, bills: Bills, monthly: Monthly, staff: Staff, tasks: Tasks, sess: SessionsPage, cases: CasesPage, follow: FollowPage, lawyers: LawyersPage, works: WorksPage, books: Books, settings: Settings, archive: Archive, poas: Poas }[cur];
   const logo = settings.office?.logo;
   if (isAndroid || (!isElectron && matchMedia('(max-width: 700px)').matches)) return <AdminProvider value={ctx}><AdminMobile pendCount={pend.length} /></AdminProvider>;
 
@@ -218,11 +228,11 @@ export function AdminApp() {
           <button class="tn-link" onClick={() => auth.signOut()}>خروج</button>
         </div>
       </header>
-      {door.items.length > 1 && <div class="sub">{door.items.map(([k, label, icon, , badge]) => <button key={k} aria-current={cur === k} onClick={() => setPage(k)}><Icon name={icon} size={16} />{label}{badge ? <span class="badge">{toArDigits(badge)}</span> : null}</button>)}</div>}
+      {door.items.length > 1 && <div class="sub">{door.items.map(([k, label, icon, , badge]) => <button key={k} aria-current={cur === k && !caseFileId} onClick={() => go(k)}><Icon name={icon} size={16} />{label}{badge ? <span class="badge">{toArDigits(badge)}</span> : null}</button>)}</div>}
       <main class="main">
-        <AdminProvider value={ctx}><P /></AdminProvider>
+        <AdminProvider value={ctx}>{caseFileId ? <CaseFilePage /> : <P />}</AdminProvider>
       </main>
-      {pal && <SearchPalette A={ctx} pages={NAV} go={setPage} onClose={() => setPal(false)} />}
+      {pal && <SearchPalette A={ctx} pages={NAV} go={go} onClose={() => setPal(false)} />}
     </div>
   );
 }

@@ -55,7 +55,7 @@ export function SessionsDone({ sessions, cases, showLawyer, canCases }) {
   if (!list.length) return <Empty>كله اتسجل — مفيش جلسات مستنية قرار</Empty>;
   const late = list.filter((s) => s.d < today()).length;
   return (<>
-    <div class="mute" style={{ fontSize: 13 }}>{late ? `فيه ${toArDigits(late)} جلسة عدّت من غير قرار، وفوقهم الأقدم. ` : ''}اختار القرار وميعاد الجلسة الجاية واحفظ، والجلسة الجاية هتترحّل على الأجندة لوحدها.</div>
+    <div class="mute" style={{ fontSize: 13 }}>{late ? `فيه ${toArDigits(late)} جلسة عدّت من غير قرار، وفوقهم الأقدم. ` : ''}اختار القرار وميعاد الجلسة الجاية واحفظ، والجلسة الجاية هتترحّل على جدول الجلسات لوحدها.</div>
     {list.map((s) => <Line key={s.id} s={s} c={cIdx[s.caseId]} L={L} showLawyer={showLawyer} canCases={canCases} all={sessions} />)}
   </>);
 }
