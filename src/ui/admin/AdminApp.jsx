@@ -187,7 +187,7 @@ export function AdminApp() {
       ['cases', 'القضايا', 'scale', can('cases')],
       ['follow', 'محتاج متابعة', 'triangle-alert', can('cases'), pendCases + openDeadlines(sessions, today()).filter((x) => x.left <= 7).length + cardsAll.filter((x) => x.needs.some((n) => n.k === 'nolawyer' || n.k === 'nonext')).length + msgs],
       ['lawyers', 'توزيع القضايا', 'users', can('cases')],
-      ['works', 'أعمال بدون قضية', 'folder-open', can('cases')],
+      ['works', 'الأعمال الإدارية', 'folder-open', can('cases')],
       ['tasks', 'المهام', 'list-checks', can('tasks')],
       ['clients', 'الموكلين', 'briefcase', can('ledger_view') || can('clients'), pendClients + reviewEnts],
       ['companies', 'الشركات', 'building-2', can('clients') || can('cases') || can('settings') || can('reports'), coWatch.count],

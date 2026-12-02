@@ -223,7 +223,7 @@ export function WorkList() {
     </div>
     {old.length > 0 && can('cases') && <div class="alert amber"><Icon name="hash" /><span style={{ flex: 1 }}><b>{toArDigits(old.length)}</b> عمل من غير رقم داخلي. الترقيم بيمشي بترتيب تسجيلهم، وكل سنة تبدأ من ١ (أو بعد آخر رقم اتكتب فيها).</span>
       <SureButton cls="btn sm" onClick={() => run(async () => { for (const x of old) { const c = cases.find((y) => y.id === x.id); await db.saveCase({ ...c, ino: x.ino, iyr: x.iyr }); } }, `اترقّم ${toArDigits(old.length)} عمل`)}>رقّمهم</SureButton></div>}
-    {!rows.length ? <Empty>مفيش أعمال بدون قضية</Empty> : <div class="tbl-wrap"><table class="tbl">
+    {!rows.length ? <Empty>مفيش أعمال إدارية</Empty> : <div class="tbl-wrap"><table class="tbl">
       <thead><tr><th>رقم الملف</th><th>العمل</th><th>الموكل / الجهة</th><th>الخطوات</th><th>المتابعة الجاية</th><th>الحالة</th></tr></thead>
       <tbody>{rows.map(({ c, status, next, p }) => <tr key={c.id} class="click" onClick={() => openCase(c)}>
         <td class="num"><b>{toArDigits(inoLabel(c)) || '—'}</b></td>

@@ -1,4 +1,4 @@
-// The owner's cases section: الجلسات · القضايا (cards) · محتاج متابعة · توزيع القضايا · أعمال بدون قضية, and the case file page.
+// The owner's cases section: الجلسات · القضايا (cards) · محتاج متابعة · توزيع القضايا · الأعمال الإدارية, and the case file page.
 import { h, createContext } from 'preact';
 import { useContext, useEffect, useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
@@ -237,7 +237,7 @@ export function LawyersBody() {
 }
 export function LawyersPage() { return <><Top title="توزيع القضايا" /><div class="page"><LawyersBody /></div></>; }
 
-export function WorksPage() { return <><Top title="أعمال بدون قضية" /><div class="page"><WorkList /></div></>; }
+export function WorksPage() { return <><Top title="الأعمال الإدارية" /><div class="page"><WorkList /></div></>; }
 
 // ---------------------------------------------------------------- the case file
 /** One thing the owner has to do for this case, with its button. */
@@ -316,7 +316,7 @@ export function Cases() {
   const t = today();
   const miss = sessions.filter((s) => s.status !== 'done' && !s.pd && s.d < t).length;
   const follow = cases.filter((c) => c.pending).length + edits.filter((e) => e.status === 'pending').length + openDeadlines(sessions, t).filter((x) => x.left <= URGENT_DAYS).length + clientMsgCount(sessions, cases);
-  const TABS = [['sess', `الجلسات${miss ? ` (${num(miss)})` : ''}`], ['cases', 'القضايا'], ['follow', `محتاج متابعة${follow ? ` (${num(follow)})` : ''}`], ['lawyers', 'توزيع القضايا'], ['works', 'أعمال بدون قضية']];
+  const TABS = [['sess', `الجلسات${miss ? ` (${num(miss)})` : ''}`], ['cases', 'القضايا'], ['follow', `محتاج متابعة${follow ? ` (${num(follow)})` : ''}`], ['lawyers', 'توزيع القضايا'], ['works', 'الأعمال الإدارية']];
   return (
     <SubCtx.Provider value={setTab}>
       <Top title="القضايا"><div class="seg">{TABS.map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div></Top>
