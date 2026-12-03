@@ -208,12 +208,16 @@ function Payroll({ ym, staff, checks, fixes, leaves, advances, payrolls }) {
   const ctx = useDayCtx();
   const doc = payrolls[ym] || { status: 'draft', lines: {} };
   const paid = doc.status === 'paid';
-  const [edit, setEdit] = useState(null);
+  const [edit, setEdit] = useState(null), [emp, setEmp] = useState(null);
   const acc = payAccount(lists, settings);
+  // people nobody set up yet (no salary / day rate saved): they can't appear in the payroll until they are
+  const unset = lists.holders.filter((x) => x.id !== TREASURY && !x.off && !staff[x.id]);
   const lines = members.map((m) => {
-    if (paid && doc.lines[m.h]?.final) return { m, ...doc.lines[m.h].final, extra: doc.lines[m.h] };
-    const ex = doc.lines[m.h] || {};
+    // days he came: by check-in or by an expense recorded under his name that day (both count as attendance)
     const a = monthOf(m, ym, { checks, fixes, leaves, ...ctx });
+    const att = { all: a.present, check: a.present - a.exp, exp: a.exp, leave: a.leave, holiday: a.holiday, missing: a.missing };
+    if (paid && doc.lines[m.h]?.final) return { m, ...doc.lines[m.h].final, att, extra: doc.lines[m.h] };
+    const ex = doc.lines[m.h] || {};
     const perDay = m.st.payBy === 'day', share = m.st.holidayShare ?? 1;
     const adv = {}; let advTotal = 0, advLeft = 0;
     for (const v of advances.filter((x) => x.h === m.h)) {
@@ -224,7 +228,7 @@ function Payroll({ ym, staff, checks, fixes, leaves, advances, payrolls }) {
     }
     const pl = payLine({ salary: m.st.salary, allowance: m.st.allowance, absent: a.absent, bonus: ex.bonus || [], deduct: ex.deduct || [], advance: advTotal, perDay, days: perDay ? paidDays(a, share) : 0 });
     const det = perDay ? { worked: a.present, exp: a.exp, leave: a.leave, holiday: a.holiday, share } : null;
-    return { m, ...pl, det, bonus: ex.bonus || [], deduct: ex.deduct || [], adv, advLeft, missing: a.missing, flagged: a.flagged, extra: ex };
+    return { m, ...pl, det, att, bonus: ex.bonus || [], deduct: ex.deduct || [], adv, advLeft, missing: a.missing, flagged: a.flagged, extra: ex };
   });
   const total = lines.reduce((s, x) => s + x.net, 0);
   const missing = lines.reduce((s, x) => s + (x.missing || 0), 0), flagged = lines.reduce((s, x) => s + (x.flagged || 0), 0);
@@ -254,12 +258,19 @@ function Payroll({ ym, staff, checks, fixes, leaves, advances, payrolls }) {
     {!paid && <QuietDays ym={ym} members={members} checks={checks} fixes={fixes} leaves={leaves} />}
     {!paid && flagged > 0 && <div class="alert amber"><Icon name="flag" />{`فيه ${toArDigits(flagged)} يوم عليه علامة ⚑: مصروف اتسجل في يوم راحة أو إجازة رسمية أو إجازة (مش متحسب شغل لحد ما توافق)، أو متأخر عن تاريخه (متحسب). راجعهم من «الحضور» قبل الصرف.`}</div>}
     {!paid && missing > 0 && <div class="alert amber"><Icon name="circle-question-mark" />فيه {toArDigits(missing)} يوم شغل مش متسجل فيهم حضور ولا غياب. راجعهم من «الحضور» قبل الصرف، لأن الغياب بيتخصم بس لما تأكده، واللي مرتبه بالأيام ما بياخدش أجر اليوم ده لحد ما تحدده.</div>}
-    {!members.length ? <Empty>ضيف الموظفين الأول من «بيانات الموظفين»</Empty> : (
+    {!paid && unset.length > 0 && <div class="alert amber" style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}><Icon name="user-round-plus" />
+      <span style={{ flex: '1 1 260px' }}><b>{unset.length === 1 ? 'فيه محامي لسه ماتحددلوش مرتب' : `فيه ${toArDigits(unset.length)} لسه ماتحددلهمش مرتب`}</b>، فمش ظاهرين في المرتبات ومش محسوب لهم مستحق. دوس على الاسم وحدد المرتب الشهري أو أجر اليوم (ولو حد مش بياخد مرتب، شيل علامة «في المرتبات» واحفظ).</span>
+      <span class="tags" style={{ flex: '1 1 100%' }}>{unset.map((x) => <button key={x.id} class="btn sm" onClick={() => setEmp(x)}><Icon name="plus" size={15} />{x.name}</button>)}</span></div>}
+    {!members.length ? <Empty>{unset.length ? 'حدد مرتب كل محامي من الأسماء اللي فوق، وهيظهر هنا المستحق له.' : 'ضيف الموظفين الأول من «بيانات الموظفين»'}</Empty> : (
       <div class="tbl-wrap"><table class="tbl">
-        <thead><tr><th>الموظف</th><th class="n">الأساسي</th><th class="n">بدلات</th><th class="n">مكافآت</th><th class="n">غياب</th><th class="n">خصومات</th><th class="n">قسط سلفة</th><th class="n">الصافي</th><th></th></tr></thead>
+        <thead><tr><th>الموظف</th><th class="n">أيام الحضور</th><th class="n">الأساسي</th><th class="n">بدلات</th><th class="n">مكافآت</th><th class="n">غياب</th><th class="n">خصومات</th><th class="n">قسط سلفة</th><th class="n">{ym === thisMonth() && !paid ? 'الصافي لحد النهارده' : 'الصافي'}</th><th></th></tr></thead>
         <tbody>{lines.map((x) => (
           <tr key={x.m.h}>
             <td><span class="dot" style={{ background: x.m.color, marginInlineEnd: 6 }} />{x.m.name}{!x.m.uid && <><br /><small class="mute">مالوش حساب على البرنامج</small></>}{x.flagged > 0 && <><br /><small style={{ color: FLAG_COLOR }}>{`⚑ ${toArDigits(x.flagged)} للمراجعة`}</small></>}</td>
+            <td class="n"><b class="num" style={{ fontSize: 17 }}>{toArDigits(x.att.all)}</b> <small class="mute">يوم</small>
+              <br /><small class="mute">{toArDigits(x.att.check)} بحضور + {toArDigits(x.att.exp)} بمصروف</small>
+              {(x.att.leave > 0 || x.att.holiday > 0) && <><br /><small class="mute">{[x.att.leave ? `${toArDigits(x.att.leave)} إجازة` : '', x.att.holiday ? `${toArDigits(x.att.holiday)} رسمية` : ''].filter(Boolean).join(' · ')}</small></>}
+              {x.att.missing > 0 && !paid && <><br /><small class="bad">{toArDigits(x.att.missing)} مش متسجل</small></>}</td>
             <td class="n"><Money v={x.salary} />{x.perDay && <><br /><small class="mute">{`${toArDigits(x.days)} يوم × ${money(x.rate ?? x.dayRate)}`}</small>{x.det && <><br /><DayDet det={x.det} /></>}</>}</td><td class="n"><Money v={x.allowance} /></td>
             <td class="n"><Money v={x.bonusTotal} cls="inc" /></td>
             <td class="n">{x.absent ? <><Money v={x.absentAmt} cls="exp" /><br /><small class="mute">{toArDigits(x.absent)} يوم × {money(x.dayRate)}</small></> : '—'}</td>
@@ -275,6 +286,7 @@ function Payroll({ ym, staff, checks, fixes, leaves, advances, payrolls }) {
     </div>
     <div class="mute" style={{ fontSize: 13 }}>يوم الغياب = الأساسي ÷ ٣٠. واللي مرتبه بالأيام بياخد أجر اليوم × (أيام اشتغلها بحضور أو بمصروف + إجازاته + نصيبه من الإجازات الرسمية اللي وقعت على أيام شغله). «اعتمد واصرف» بيسجل حركة صرف مرتب لكل موظف من الخزنة على بند {idx.ana[acc.ana]?.name || '؟'}، وبيبعت قسيمة لكل محامي تظهرله في البرنامج. لو حصل غلط بعد الصرف، امسح حركات المرتبات من «الحركات» وعدّل.</div>
     {edit && <LineModal x={edit} onClose={() => setEdit(null)} save={(p) => saveLine(edit.m.h, p)} advances={advances.filter((a) => a.h === edit.m.h)} />}
+    {emp && <EmpModal x={emp} s={{}} onClose={() => setEmp(null)} />}
   </>);
 }
 

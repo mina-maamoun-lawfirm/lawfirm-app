@@ -2629,5 +2629,14 @@
   "رقم الطلب": "Application no.",
   "آخر متابعة": "Last follow-up",
   "متابعته فاتت": "Follow-up passed",
-  "فاتت من {} يوم": "passed {} days ago"
+  "فاتت من {} يوم": "passed {} days ago",
+  "أيام الحضور": "Attendance days",
+  "{} بحضور + {} بمصروف": "{} by check-in + {} by expense",
+  "{} مش متسجل": "{} not recorded",
+  "{} إجازة": "{} leave",
+  "{} رسمية": "{} official holiday",
+  "الصافي لحد النهارده": "Net so far",
+  "فيه محامي لسه ماتحددلوش مرتب": "A lawyer has no salary set yet",
+  "فيه {} لسه ماتحددلهمش مرتب": "{} have no salary set yet",
+  "حدد مرتب كل محامي من الأسماء اللي فوق، وهيظهر هنا المستحق له.": "Set each lawyer's salary from the names above, and what he is owed shows here."
 }
