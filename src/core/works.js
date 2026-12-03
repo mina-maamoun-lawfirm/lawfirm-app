@@ -42,3 +42,39 @@ export function approveCase(c, cases, thisYear, now = Date.now()) {
   if (c.work && !(+c.ino > 0)) { out.iyr = String(thisYear); out.ino = nextIno(cases, thisYear, c.id); }
   return out;
 }
+
+// ---------------------------------------------------------------- typing the old numbers by hand
+// The old administrative works already carry a number the office wrote on the folder. They are typed in, never given
+// automatically (the automatic number is only for new works, and it continues after the biggest one typed in its year).
+
+const enDigits = (s) => String(s ?? '').replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 1632).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 1776);
+/** Only the digits of what was typed, Arabic-Indic digits included («٣٧» → «37»). */
+export const digitsOnly = (s) => enDigits(s).replace(/\D/g, '');
+
+/** A year to offer next to a typed number: the work's own, else the year it was filed (if it is a plain year), else its first session's. */
+export function suggestYear(c, sessions = []) {
+  const ok = (y) => (/^(19[5-9]|20\d)\d$/.test(String(y || '')) ? String(y) : '');
+  const first = sessions.filter((s) => s.caseId === c.id && s.d).map((s) => s.d).sort()[0];
+  return ok(c.iyr) || ok(c.year) || ok(first ? first.slice(0, 4) : '');
+}
+
+/**
+ * Check numbers typed by hand for several works at once. rows: [{id, ino, iyr}]; a row with no number is skipped.
+ * A number may not be used by another work in the same year, nor typed twice in the list.
+ * Returns {ok: [{id, ino, iyr}], bad: [{id, why}]}.
+ */
+export function checkTyped(cases, rows) {
+  const ids = new Set(rows.map((r) => r.id));
+  const used = new Map();
+  for (const c of numbered(cases)) if (!ids.has(c.id)) used.set(`${c.iyr}|${+c.ino}`, c.id);
+  const ok = []; const bad = [];
+  for (const r of rows) {
+    const n = +digitsOnly(r.ino); if (!(n > 0)) continue;
+    const y = digitsOnly(r.iyr);
+    if (!/^(19[5-9]|20\d)\d$/.test(y)) { bad.push({ id: r.id, why: 'اكتب السنة (٤ أرقام)' }); continue; }
+    const k = `${y}|${n}`;
+    if (used.has(k)) { bad.push({ id: r.id, why: used.get(k) && ids.has(used.get(k)) ? 'الرقم ده مكتوب مرتين في اللي كتبته' : 'الرقم ده متاخد لعمل تاني في نفس السنة' }); continue; }
+    used.set(k, r.id); ok.push({ id: r.id, ino: n, iyr: y });
+  }
+  return { ok, bad };
+}

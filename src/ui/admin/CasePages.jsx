@@ -20,6 +20,7 @@ import { paperTag } from '../../core/bailiffs.js';
 import { isPhoneLayout } from '../platform.js';
 import { BailiffsBody } from './Bailiffs.jsx';
 import { Agenda, WorkList, Deadlines, ClientMessages, PendingCases, EndedMine, CourtNamesFix, CaseBody, CaseModal, clientMsgCount } from './Cases.jsx';
+import { WorkConvertAlert } from './WorkConvert.jsx';
 
 const DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
 const dayName = (d) => DAYS[new Date(d + 'T12:00:00Z').getUTCDay()];
@@ -129,6 +130,7 @@ export function CasesBody() {
   const count = (f) => base.filter(CARD_FILTERS[f]).length;
   const list = base.filter(CARD_FILTERS[quick] || CARD_FILTERS.all);
   return (<>
+    <WorkConvertAlert />
     <div class="row" style={{ gap: 8 }}>
       <input value={q} onInput={(e) => setQ(e.target.value)} placeholder="دوّر برقم الدعوى أو الموكل أو الخصم أو رقم التوكيل أو الصندوق" style={{ flex: 1, minWidth: 240 }} />
       <select value={court} onChange={(e) => { setCourt(e.target.value); setCir(''); }} style={{ width: 'auto', flex: 'none' }}><option value="">كل المحاكم</option>{L.courts.map((x) => <option value={x.name}>{x.name}</option>)}</select>

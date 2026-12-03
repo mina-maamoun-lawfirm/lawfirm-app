@@ -123,9 +123,9 @@ export function planCases(rows, { entities = [], owners = [], existing = [], kno
     const y = yearOf(r.year).year; const k = r.no ? [courtKey(r.court), norm(r.no), y, norm(clientOf(r).name)].join('|') : 'file:' + r.fileNo;
     (groups.get(k) || groups.set(k, []).get(k)).push(r);
   }
-  const have = new Set(existing.filter((c) => !c.work).map((c) => [courtKey(c.court), norm(c.no), c.year || ''].join('|')));
+  const have = new Set(existing.filter((c) => !c.work || c.wasCase).map((c) => [courtKey(c.court), norm(c.no), c.year || ''].join('|')));
   // the old program's file number is the case's own id there: the same numbers already in the app mean the same case (also covers cases with no number)
-  const haveFile = new Set(existing.filter((c) => !c.work).flatMap((c) => String(c.fileNo || '').split('،').map((x) => x.trim()).filter(Boolean)));
+  const haveFile = new Set(existing.filter((c) => !c.work || c.wasCase).flatMap((c) => String(c.fileNo || '').split('،').map((x) => x.trim()).filter(Boolean)));
 
   // 3) clients
   const names = [...new Set([...groups.values()].map((g) => clientOf(g[0]).name).filter(Boolean))];

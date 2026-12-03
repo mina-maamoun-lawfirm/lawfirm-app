@@ -1,0 +1,98 @@
+import { h } from 'preact';
+import { useMemo, useState } from 'preact/hooks';
+import { useAdmin } from './AdminApp.jsx';
+import { Modal, run, toast, Empty, Icon, SureButton } from '../kit.jsx';
+import { toArDigits } from '../format.js';
+import { legalLists } from '../../core/legal.js';
+import { workCandidates, convertToWork, listsAfter } from '../../core/workConvert.js';
+import { digitsOnly, suggestYear, checkTyped } from '../../core/works.js';
+import { NoBoxes } from './WorkNumbers.jsx';
+
+/** The strip on the cases / works pages: «N cases look like administrative works» → opens the review window. */
+export function WorkConvertAlert() {
+  const { cases = [], can } = useAdmin();
+  const [open, setOpen] = useState(false);
+  const n = useMemo(() => workCandidates(cases).reduce((a, g) => a + g.items.length, 0), [cases]);
+  if (!can('cases') || !n) return null;
+  return (<>
+    <div class="alert amber"><Icon name="file-text" /><span style={{ flex: 1 }}><b>{toArDigits(n)}</b> قضية شكلها أعمال إدارية (إعلام وراثة، صيغة تنفيذية، صحة توقيع…) ومتسجلة كقضايا بجلسات. راجعها وحوّل اللي عمل إداري فعلًا.</span><button class="btn sm" onClick={() => setOpen(true)}>راجعها</button></div>
+    {open && <WorkConvert onClose={() => setOpen(false)} />}
+  </>);
+}
+
+function WorkConvert({ onClose }) {
+  const { cases = [], sessions = [], idx, settings, db, can } = useAdmin();
+  const L = useMemo(() => legalLists(settings, cases), [settings, cases]);
+  const groups = useMemo(() => workCandidates(cases), [cases]);
+  // the sure ones start ticked; the ones that look like lawsuits too start empty
+  const [sel, setSel] = useState(() => new Set(groups.flatMap((g) => g.items.filter((i) => i.sure).map((i) => i.c.id))));
+  const [types, setTypes] = useState({});
+  const [nums, setNums] = useState({});
+  const [bad, setBad] = useState({});
+  const numOf = (i) => nums[i.c.id] || { ino: '', iyr: suggestYear(i.c, sessions) };
+  const all = groups.flatMap((g) => g.items);
+  const picked = all.filter((i) => sel.has(i.c.id));
+  const typeOf = (i) => types[i.c.id] || i.type;
+  const names = (i) => [...new Set([...L.workTypes.map((t) => t.name), i.type])];
+  const toggle = (ids, on) => setSel((s) => { const n = new Set(s); for (const id of ids) on ? n.add(id) : n.delete(id); return n; });
+  const go = async () => {
+    if (!picked.length) return toast('أشّر على قضية واحدة على الأقل');
+    // the old number of each work, typed by hand (empty = no number yet)
+    const t = checkTyped(cases, picked.map((i) => ({ id: i.c.id, ...numOf(i) })));
+    setBad(Object.fromEntries(t.bad.map((x) => [x.id, x.why])));
+    if (t.bad.length) return toast('فيه رقم محتاج تصليح');
+    const num = Object.fromEntries(t.ok.map((x) => [x.id, x]));
+    const docs = []; const saves = [];
+    for (const i of picked) { const r = convertToWork(i.c, sessions, typeOf(i), num[i.c.id]); docs.push(r.doc); saves.push(r); }
+    const ok = await run(async () => {
+      // the new types and the courts-as-bodies go into the lists first, so the works open normally
+      const add = can('settings') ? listsAfter(L, docs) : null;
+      if (add) await db.saveSettings({ legal: { ...(settings.legal || {}), ...add } });
+      for (const r of saves) { await db.saveCase(r.doc); for (const s of r.sessions) await db.saveSession(s); }
+    }, `اتحوّلت ${toArDigits(docs.length)} قضية لأعمال إدارية`);
+    if (ok) onClose();
+  };
+  const no = (c) => run(() => db.saveCase({ ...c, notWork: true }), 'تمام، مش هتظهر هنا تاني');
+  const stateTag = (c) => <span class={'tag fixed ' + (c.closed ? '' : 'green')}>{c.closed ? 'خلصت' : 'شغالة'}</span>;
+  return (
+    <Modal title="قضايا شكلها أعمال إدارية" icon={<Icon name="file-text" />} onClose={onClose} wide>
+      <div class="form">
+        <div class="mute" style={{ fontSize: 14 }}>
+          لما تحوّل قضية لعمل إداري: بيانات القضية كلها بتفضل زي ما هي، والجلسات بتبقى متابعات وقرار كل جلسة بيتحفظ في ملاحظتها، والجهة هي المحكمة القديمة. الرقم الداخلي بتكتبه بإيدك جنب كل عمل (الرقم اللي على الفولدر وسنته)، ولو سيبته فاضي تكتبه بعدين من صفحة الأعمال. ولو غلطت تقدر ترجّعه قضية من صفحته.
+        </div>
+        {!groups.length && <Empty>مفيش قضايا شكلها أعمال إدارية</Empty>}
+        {groups.map((g) => {
+          const ids = g.items.map((i) => i.c.id); const allOn = ids.every((id) => sel.has(id));
+          return (
+            <div class="card" key={g.id}>
+              <label class="act" style={{ cursor: 'pointer', gap: 12 }}>
+                <input type="checkbox" checked={allOn} onChange={(e) => toggle(ids, e.target.checked)} style={{ width: 20, minHeight: 20, flex: 'none' }} />
+                <div class="grow" style={{ flex: 1, minWidth: 0 }}><b>{g.type}</b> <span class="tag fixed">{toArDigits(g.items.length)}</span> <span class={'tag fixed ' + (g.sure ? 'green' : 'amber')}>{g.sure ? 'غالبًا عمل إداري' : 'راجعها واحدة واحدة'}</span><div class="mute" style={{ fontSize: 13 }}>{g.why}</div></div>
+              </label>
+              {g.items.map((i) => (
+                <div class="act" key={i.c.id} style={{ gap: '8px 12px', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <input type="checkbox" aria-label={i.c.subject} checked={sel.has(i.c.id)} onChange={(e) => toggle([i.c.id], e.target.checked)} style={{ width: 20, minHeight: 20, flex: 'none' }} />
+                  <div class="grow" style={{ flex: '1 1 260px', minWidth: 0 }}>
+                    <b>{i.c.subject}</b>
+                    <div class="mute" style={{ fontSize: 13 }}>{[idx.ent[i.c.cc]?.name, i.c.court, i.c.no && `${i.c.no}${i.c.year ? ' / ' + i.c.year : ''}`].filter(Boolean).join(' · ')}</div>
+                    {bad[i.c.id] && <div style={{ fontSize: 13, color: 'var(--bad, #b42318)' }}>{bad[i.c.id]}</div>}
+                  </div>
+                  <span class="row" style={{ gap: 8, flexWrap: 'wrap', flex: '0 1 auto', justifyContent: 'flex-start' }}>
+                  {stateTag(i.c)}
+                  <select value={typeOf(i)} onChange={(e) => setTypes((t) => ({ ...t, [i.c.id]: e.target.value }))} style={{ width: 'auto', flex: 'none', maxWidth: 190 }} aria-label="نوع العمل">{names(i).map((n) => <option key={n}>{n}</option>)}</select>
+                  <button class="btn sm" title="مش عمل إداري — ماتظهرش تاني" onClick={() => no(i.c)}>مش عمل</button>
+                  </span>
+                  {sel.has(i.c.id) && <NoBoxes value={numOf(i)} why={bad[i.c.id]} onChange={(x) => { setNums((o) => ({ ...o, [i.c.id]: x })); setBad((o) => { const n = { ...o }; delete n[i.c.id]; return n; }); }} />}
+                </div>
+              ))}
+            </div>
+          );
+        })}
+        <div class="acts" style={{ justifyContent: 'flex-start' }}>
+          <SureButton cls="btn pri" onClick={go}>{`حوّل المحدد (${toArDigits(picked.length)})`}</SureButton>
+          <button class="btn" onClick={onClose}>قفل</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}

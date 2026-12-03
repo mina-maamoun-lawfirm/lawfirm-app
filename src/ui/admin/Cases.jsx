@@ -20,7 +20,10 @@ import { HolderName, sheetFromAoA, saveWorkbook } from './common.jsx';
 import { dayStrip, casesWithoutNext, rollRows, rollText, sessionHolder } from '../../core/agenda.js';
 import { openWhatsApp } from './Clients.jsx';
 import { legalReps, ROLES } from '../../core/companies.js';
-import { inoLabel, nextIno, inoTaken, numberOld, approveCase } from '../../core/works.js';
+import { inoLabel, nextIno, inoTaken, approveCase } from '../../core/works.js';
+import { revertToCase } from '../../core/workConvert.js';
+import { WorkConvertAlert } from './WorkConvert.jsx';
+import { WorkNumbersAlert } from './WorkNumbers.jsx';
 
 const DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
 const dayName = (d) => DAYS[new Date(d + 'T12:00:00Z').getUTCDay()];
@@ -205,7 +208,6 @@ export function WorkList() {
   const { cases = [], idx, settings, openCase, db, can } = useAdmin();
   const { byCase } = useCaseIndex();
   const [q, setQ] = useState(''), [st, setSt] = useLocal('workSt', 'active'), [type, setType] = useState(''), [by, setBy] = useLocal('workBy', 'next');
-  const old = useMemo(() => numberOld(cases, today().slice(0, 4)), [cases]);
   const [open, setOpen] = useState(null);
   const t = today();
   const L = useMemo(() => legalLists(settings, cases), [settings, cases]);
@@ -214,6 +216,7 @@ export function WorkList() {
     .filter(({ c, status }) => (st === 'all' || (st === 'active' ? status !== 'closed' : status === 'closed')) && (!type || c.workType === type) && (!k || loose([c.workType, c.subject, c.court, c.no, inoLabel(c), idx.ent[c.cc]?.name].join(' ')).includes(k)))
     .sort(by === 'ino' ? (a, b) => (String(b.c.iyr || '') < String(a.c.iyr || '') ? -1 : String(b.c.iyr || '') > String(a.c.iyr || '') ? 1 : (+b.c.ino || 0) - (+a.c.ino || 0)) : (a, b) => ((a.next?.d || '9') < (b.next?.d || '9') ? -1 : 1));
   return (<>
+    <WorkConvertAlert />
     <div class="row" style={{ gap: 8 }}>
       <input value={q} onInput={(e) => setQ(e.target.value)} placeholder="دوّر بالموكل أو الجهة أو الموضوع" style={{ flex: 1, minWidth: 220 }} />
       <select value={type} onChange={(e) => setType(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="">كل الأنواع</option>{L.workTypes.map((x) => <option>{x.name}</option>)}</select>
@@ -221,8 +224,7 @@ export function WorkList() {
       <select value={by} onChange={(e) => setBy(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="next">رتّب بالمتابعة الجاية</option><option value="ino">رتّب بالرقم الداخلي (الأحدث فوق)</option></select>
       <button class="btn pri" onClick={() => setOpen('new')}><Icon name="plus" />عمل إداري جديد</button>
     </div>
-    {old.length > 0 && can('cases') && <div class="alert amber"><Icon name="hash" /><span style={{ flex: 1 }}><b>{toArDigits(old.length)}</b> عمل من غير رقم داخلي. الترقيم بيمشي بترتيب تسجيلهم، وكل سنة تبدأ من ١ (أو بعد آخر رقم اتكتب فيها).</span>
-      <SureButton cls="btn sm" onClick={() => run(async () => { for (const x of old) { const c = cases.find((y) => y.id === x.id); await db.saveCase({ ...c, ino: x.ino, iyr: x.iyr }); } }, `اترقّم ${toArDigits(old.length)} عمل`)}>رقّمهم</SureButton></div>}
+    <WorkNumbersAlert />
     {!rows.length ? <Empty>مفيش أعمال إدارية</Empty> : <div class="tbl-wrap"><table class="tbl">
       <thead><tr><th>رقم الملف</th><th>العمل</th><th>الموكل / الجهة</th><th>الخطوات</th><th>المتابعة الجاية</th><th>الحالة</th></tr></thead>
       <tbody>{rows.map(({ c, status, next, p }) => <tr key={c.id} class="click" onClick={() => openCase(c)}>
@@ -326,6 +328,7 @@ function CaseBody({ c: c0, onClose, newWork, header }) {
           {!c.work && c.degree !== 'نقض' && <button class="btn" onClick={newDegree}><Icon name="git-branch-plus" />{c.degree === 'أول درجة' ? 'رفع استئناف' : 'طعن بالنقض'}</button>}
           <button class="btn" onClick={() => run(() => db.saveCase({ ...c, closed: !c.closed }), c.closed ? 'اتفتحت تاني' : 'اتقفل — تقدر تحفظ الملف دلوقتي')}>{c.closed ? (c.work ? 'افتح العمل تاني' : 'افتح القضية تاني') : (c.work ? 'اقفل العمل (خلص)' : 'اقفل القضية (انتهت)')}</button>
           {!archive.some((f) => f.caseId === c.id) && !maybeArch.length && <button class={'btn' + (c.closed ? ' pri' : '')} onClick={() => setArch(fileFromCase(c, sessions))}><Icon name="archive" />حفظ الملف</button>}
+          {c.work && c.wasCase && <SureButton cls="btn" onClick={() => run(async () => { const r = revertToCase(c, ss); await db.saveCase(r.doc); for (const x of r.sessions) await db.saveSession(x); }, 'رجعت قضية').then(onClose)}>رجّعها قضية</SureButton>}
           <SureButton onClick={() => run(() => db.deleteCase(c.id), 'اتمسحت').then(onClose)}>{c.work ? 'مسح العمل' : 'مسح القضية'}</SureButton>
         </div>}
       </div>}

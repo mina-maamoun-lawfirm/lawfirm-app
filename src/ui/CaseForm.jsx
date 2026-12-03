@@ -4,6 +4,7 @@ import { useState } from 'preact/hooks';
 import { Field, Combo, DateInput } from './kit.jsx';
 import { findCourt, findCircuit, canonCourt, oppositeRole } from '../core/legal.js';
 import { poaTitle } from '../core/archive.js';
+import { digitsOnly } from '../core/works.js';
 
 export function CaseForm({ f, setF, L, clients, lawyers, isNew, canAddCircuit, clientHint, poas = [] }) {
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
@@ -85,9 +86,9 @@ export function WorkForm({ f, setF, L, clients, lawyers, isNew, clientHint, poas
         <Field label="الموضوع"><input value={f.subject} onInput={(e) => set('subject')(e.target.value)} placeholder="مثلًا: شقة 302 — 29 شارع بغداد" /></Field>
       </div>
       {numbering && <Field label="رقم الملف الداخلي في المكتب" hint={numbering.hint}><div class="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-        <input value={f.ino || ''} onInput={(e) => set('ino')(e.target.value.replace(/\D/g, ''))} inputmode="numeric" placeholder={numbering.auto ? String(numbering.auto) : '—'} style={{ maxWidth: 120 }} />
+        <input value={f.ino || ''} onInput={(e) => set('ino')(digitsOnly(e.target.value))} inputmode="numeric" placeholder={numbering.auto ? String(numbering.auto) : '—'} style={{ maxWidth: 120 }} />
         <span class="mute">/</span>
-        <input value={f.iyr || ''} onInput={(e) => set('iyr')(e.target.value.replace(/\D/g, '').slice(0, 4))} inputmode="numeric" placeholder={numbering.year} style={{ maxWidth: 110 }} />
+        <input value={f.iyr || ''} onInput={(e) => set('iyr')(digitsOnly(e.target.value).slice(0, 4))} inputmode="numeric" placeholder={numbering.year} style={{ maxWidth: 110 }} />
       </div></Field>}
       <div class="f2">
         <Field label="رقم الطلب / الملف عند الجهة (اختياري)"><input value={f.no} onInput={(e) => set('no')(e.target.value)} /></Field>
