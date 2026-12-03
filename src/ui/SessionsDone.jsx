@@ -6,7 +6,7 @@ import { useApp, Icon, Empty, DateInput } from './kit.jsx';
 import { fmtDate, today, toArDigits } from './format.js';
 import { addDays, caseTitle, daysBetween } from '../core/cases.js';
 import { legalLists, toRecord, TRANSFER, workChoices } from '../core/legal.js';
-import { saveDecision, needsNext, nextLabel, CircuitPick } from './Decision.jsx';
+import { saveDecision, needsNext, nextLabel, CircuitPick, AttendPick } from './Decision.jsx';
 
 const OTHER = '__other';
 const DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
@@ -14,8 +14,8 @@ const dayName = (d) => DAYS[new Date(d + 'T12:00:00Z').getUTCDay()];
 
 function Line({ s, c, L, showLawyer, canCases, all }) {
   const { db, user, settings, idx, me } = useApp();
-  const [v, setV] = useState({ dec: '', next: '', note: '', outcome: '', circuit: '' });
-  const [busy, setBusy] = useState(false), [other, setOther] = useState(false);
+  const [v, setV] = useState({ dec: '', next: '', note: '', outcome: '', circuit: '', summary: '', need: '', att: s.h || me?.h || '' });
+  const [busy, setBusy] = useState(false), [other, setOther] = useState(false), [more, setMore] = useState(false);
   const choices = c?.work ? workChoices(c, all, L) : L.allDecisions;
   const set = (k) => (x) => setV((o) => ({ ...o, [k]: x }));
   const t = today(), late = daysBetween(s.d, t);
@@ -41,6 +41,11 @@ function Line({ s, c, L, showLawyer, canCases, all }) {
       </div>
       {v.dec && !other && <input value={v.note} onInput={(e) => set('note')(e.target.value)} placeholder={v.dec === 'حكم' ? 'منطوق الحكم باختصار' : 'تفاصيل (اختياري)'} />}
       {other && v.dec && <input value={v.note} onInput={(e) => set('note')(e.target.value)} placeholder="تفاصيل زيادة (اختياري)" />}
+      {v.dec && <div>{!more ? <button class="btn sm" onClick={() => setMore(true)}><Icon name="notebook-pen" size={15} />{c?.work ? 'ملاحظة المتابعة والمطلوب' : 'ملخص الجلسة والمطلوب للجاية ومين حضر'}</button> : <div style={{ display: 'grid', gap: 6 }}>
+        <textarea rows={2} value={v.summary} onInput={(e) => set('summary')(e.target.value)} placeholder={c?.work ? 'ملاحظة المتابعة: اللي اتقال ومين كلّمته' : 'ملخص اللي حصل في الجلسة: أقوال، طلبات، رد الخصم'} />
+        {needsNext(v.dec) && <input value={v.need} onInput={(e) => set('need')(e.target.value)} placeholder={c?.work ? 'المطلوب في المتابعة الجاية' : 'المطلوب للجلسة الجاية: مذكرة، حافظة، إعلان…'} />}
+        <label style={{ display: 'grid', gap: 2 }}><small class="mute">مين حضر</small><AttendPick value={v.att} onChange={set('att')} /></label>
+      </div>}</div>}
       {v.dec && <div><button class="btn pri sm" disabled={busy} onClick={save}><Icon name="check" />{busy ? 'لحظة…' : canCases ? 'حفظ وترحيل' : 'ابعت للاعتماد'}</button></div>}
     </div>
   );

@@ -85,4 +85,62 @@ describe('applyEdit', () => {
     await expect(applyEdit({ id: 'e6', kind: 'decision', caseId: 'c1', sessionId: 'nope', decision: { decision: 'تأجيل' } }, env(b.db))).rejects.toThrow('الجلسة دي اتمسحت');
     expect(a.calls).toHaveLength(0); expect(b.calls).toHaveLength(0);
   });
+
+  it('a note lands on the file log once, with the day and the lawyer', async () => {
+    const { db, of } = stub();
+    const e = { id: 'n1', kind: 'note', caseId: 'c1', h: 'h2', by: 'u2', ts: new Date(2026, 11, 3, 10).getTime(), text: 'كلّمت الموكل' };
+    await applyEdit(e, env(db));
+    const saved = of('saveCase')[0][1];
+    expect(saved.log).toEqual([{ d: '2026-12-03', h: 'h2', t: 'كلّمت الموكل', eid: 'n1' }]);
+    // a retry after a half-finished approval must not write it twice
+    await applyEdit(e, env(db, { cases: [saved] }));
+    expect(of('saveCase')).toHaveLength(1);
+    expect(of('decideEdit')).toHaveLength(2); // still marked approved
+  });
+
+  it('a ticked step records the day and who; a paper is ticked on its own', async () => {
+    const { db, of } = stub();
+    await applyEdit({ id: 's1', kind: 'step', caseId: 'c1', h: 'h2', by: 'u2', ts: 1, step: 'العقد', on: true, d: '2026-12-02' }, env(db));
+    expect(of('saveCase')[0][1]).toMatchObject({ stepsDone: ['العقد'], stepLog: { العقد: { d: '2026-12-02', h: 'h2' } } });
+    await applyEdit({ id: 's2', kind: 'step', caseId: 'c1', h: 'h2', by: 'u2', ts: 1, step: 'العقد', doc: 'صورة البطاقة', on: true }, env(db));
+    expect(of('saveCase')[1][1].docsDone).toEqual({ العقد: ['صورة البطاقة'] });
+  });
+
+  it('ticking a step that is already ticked changes nothing (an approval retried)', async () => {
+    const { db, of } = stub();
+    const c = { ...base, stepsDone: ['العقد'], stepLog: { العقد: { d: '2026-12-01', h: 'h1' } } };
+    await applyEdit({ id: 's3', kind: 'step', caseId: 'c1', h: 'h2', by: 'u2', ts: 1, step: 'العقد', on: true, d: '2026-12-09' }, env(db, { cases: [c] }));
+    expect(of('saveCase')[0][1].stepLog).toEqual({ العقد: { d: '2026-12-01', h: 'h1' } });
+  });
+
+  it('a new follow-up date moves the session and remembers the old one', async () => {
+    const { db, of } = stub();
+    await applyEdit({ id: 'r1', kind: 'resched', caseId: 'c1', h: 'h2', by: 'u2', sessionId: 's1', to: '2027-01-25', note: 'الجهة مغلقة' }, env(db));
+    expect(of('saveSession')[0][1]).toMatchObject({ id: 's1', d: '2027-01-25', moved: { from: '2027-01-10', why: 'الجهة مغلقة' } });
+  });
+
+  it('refuses to move a follow-up that already has a result', async () => {
+    const { db, calls } = stub();
+    await expect(applyEdit({ id: 'r2', kind: 'resched', caseId: 'c1', h: 'h2', by: 'u2', sessionId: 's0', to: '2027-01-25' }, env(db))).rejects.toThrow('اتسجل له قرار');
+    expect(calls).toHaveLength(0);
+  });
+
+  it('approving several proposals in a row builds on the case each one just wrote (none overwrites the last)', async () => {
+    const { db, of } = stub();
+    const step = { id: 'a1', kind: 'step', caseId: 'c1', h: 'h2', by: 'u2', ts: 1, step: 'العقد', on: true, d: '2026-12-02' };
+    const doc = { id: 'a2', kind: 'step', caseId: 'c1', h: 'h2', by: 'u2', ts: 2, step: 'العقد', doc: 'صورة البطاقة', on: true };
+    const note = { id: 'a3', kind: 'note', caseId: 'c1', h: 'h2', by: 'u2', ts: new Date(2026, 11, 3, 10).getTime(), text: 'ملاحظة' };
+    let cur = [base];
+    for (const e of [step, doc, note]) { const r = await applyEdit(e, env(db, { cases: cur })); cur = cur.map((x) => (x.id === r.c.id ? r.c : x)); }
+    const last = of('saveCase').at(-1)[1];
+    expect(last.stepsDone).toEqual(['العقد']);
+    expect(last.docsDone).toEqual({ العقد: ['صورة البطاقة'] });
+    expect(last.log).toHaveLength(1);
+  });
+
+  it('returns no case when the proposal did not touch it', async () => {
+    const { db } = stub();
+    const r = await applyEdit({ id: 'r9', kind: 'resched', caseId: 'c1', h: 'h2', by: 'u2', sessionId: 's1', to: '2027-01-25' }, env(db));
+    expect(r.c).toBeNull();
+  });
 });

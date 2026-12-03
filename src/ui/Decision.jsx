@@ -5,6 +5,7 @@ import { fmtDate, toArDigits } from './format.js';
 import { suggestDeadline, deadlineFor, deadlineTypes, addDays } from '../core/cases.js';
 import { legalLists, findCourt, TRANSFER, workTypeOf, FOLLOW, SPECIAL } from '../core/legal.js';
 import { WORK_DONE } from '../core/cases.js';
+import { TREASURY } from '../core/calc.js';
 
 const NO_NEXT = ['حكم', 'شطب', 'وقف', 'انتهى العمل'];
 export const needsNext = (dec) => !!dec && !NO_NEXT.includes(dec);
@@ -12,7 +13,7 @@ export const nextLabel = (dec, work) => (work ? 'ميعاد المتابعة ا�
 
 /** Check and save what happened at a session; returns true when saved. Shared by the single form and «ما تم بالجلسات». */
 export async function saveDecision({ db, s, caseDoc, v, settings, by, canCases, h }) {
-  const { note = '', next = '', outcome = '', circuit = '' } = v;
+  const { note = '', next = '', outcome = '', circuit = '', summary = '', need = '', att = '' } = v;
   const dec = String(v.dec || '').trim();
   if (!dec) return toast('اختار القرار'), false;
   if (needsNext(dec) && !next) return toast(`اكتب ${nextLabel(dec, caseDoc?.work)}`), false;
@@ -21,13 +22,20 @@ export async function saveDecision({ db, s, caseDoc, v, settings, by, canCases, 
   if (dec === TRANSFER && !circuit.trim()) return toast('اختار الدايرة الجديدة'), false;
   const dlType = v.dl !== undefined ? v.dl : (dec === 'حكم' || dec === 'شطب' ? suggestDeadline(caseDoc, dec) : '');
   const deadline = dlType ? deadlineFor(dlType, s.d, settings) : null;
-  const payload = { decision: dec, note: note.trim(), next: needsNext(dec) ? next : '', deadline, judgment: dec === 'حكم' ? { outcome, d: s.d } : null, circuit: dec === TRANSFER ? circuit.trim() : '' };
+  const payload = { decision: dec, note: note.trim(), next: needsNext(dec) ? next : '', deadline, judgment: dec === 'حكم' ? { outcome, d: s.d } : null, circuit: dec === TRANSFER ? circuit.trim() : '', summary: summary.trim(), att: att || '', ...(needsNext(dec) && need.trim() ? { need: need.trim() } : {}) };
   // a lawyer's decision is a proposal: it counts when the office approves it
   if (!canCases) return run(() => db.proposeEdit({ kind: 'decision', caseId: s.caseId, sessionId: s.id, h: h || s.h, by, title: s.title || '', decision: payload }), 'اتبعت القرار للمكتب علشان يعتمده');
   return run(async () => {
     await db.recordDecision(s, payload, by);
     if (dec === TRANSFER && canCases && caseDoc) await db.saveCase({ ...caseDoc, circuit: circuit.trim() });
   }, 'اتسجل القرار');
+}
+
+/** Who attended: any lawyer of the office (a colleague may cover for him). */
+export function AttendPick({ value, onChange }) {
+  const { lists } = useApp();
+  const list = lists.holders.filter((x) => x.id !== TREASURY && (!x.off || x.id === value));
+  return <select value={value} onChange={(e) => onChange(e.target.value)}>{list.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>;
 }
 
 /** Circuits of the case's court (for «إحالة لدائرة أخرى»); free text if the court has none listed. */
@@ -48,13 +56,14 @@ export function DecisionModal({ s, caseDoc, db, by, settings, onClose, canCases 
   const [next, setNext] = useState(s.next || '');
   const [outcome, setOutcome] = useState(s.judgment?.outcome || '');
   const [circuit, setCircuit] = useState('');
+  const [summary, setSummary] = useState(s.summary || ''), [need, setNeed] = useState(''), [att, setAtt] = useState(s.att || s.h || me?.h || '');
   const [dl, setDl] = useState(() => s.deadline?.type || '');
   const choices = caseDoc?.work ? [...(workTypeOf(L, caseDoc.workType).steps || []), FOLLOW, WORK_DONE] : L.allDecisions;
   const [other, setOther] = useState(() => !!s.decision && !choices.includes(s.decision));
   const isJudg = dec === 'حكم', ends = isJudg || dec === 'شطب';
   const pick = (x) => { setDec(x); setDl(x === 'حكم' || x === 'شطب' ? suggestDeadline(caseDoc, x) : ''); if (!needsNext(x)) setNext(''); };
   const dlInfo = dl ? deadlineFor(dl, s.d, settings) : null;
-  const save = async () => { if (await saveDecision({ db, s, caseDoc, v: { dec, note, next, outcome, circuit, dl }, settings, by, canCases, h: me?.h })) onClose(); };
+  const save = async () => { if (await saveDecision({ db, s, caseDoc, v: { dec, note, next, outcome, circuit, dl, summary, need, att }, settings, by, canCases, h: me?.h })) onClose(); };
   return (
     <Modal title={`قرار جلسة ${fmtDate(s.d)}`} onClose={onClose}>
       <div class="form">
@@ -70,6 +79,9 @@ export function DecisionModal({ s, caseDoc, db, by, settings, onClose, canCases 
         {needsNext(dec) && <Field label={nextLabel(dec, caseDoc?.work)}><div class="row" style={{ gap: 6 }}><DateInput value={next} min={addDays(s.d, 1)} onInput={(e) => setNext(e.target.value)} style={{ maxWidth: 200 }} />{[7, 14, 21, 30].map((n) => <button type="button" key={n} class="btn sm fixed" onClick={() => setNext(addDays(s.d, n))}>بعد {toArDigits(n)} يوم</button>)}</div></Field>}
         {isJudg && <Field label="الحكم"><div class="seg">{['لصالحنا', 'ضدنا', 'جزئي'].map((x) => <button type="button" key={x} aria-pressed={outcome === x} onClick={() => setOutcome(x)}>{x}</button>)}</div></Field>}
         <Field label={isJudg ? 'منطوق الحكم' : other ? 'تفاصيل زيادة (اختياري)' : 'تفاصيل القرار (اختياري)'}><textarea value={note} onInput={(e) => setNote(e.target.value)} /></Field>
+        <Field label={caseDoc?.work ? 'ملاحظة المتابعة (اختياري)' : 'ملخص اللي حصل في الجلسة (اختياري)'} hint={caseDoc?.work ? 'اللي اتقال في الجهة، ومين كلّمته، وأي حاجة تفتكرها بعدين.' : 'أقوال، طلبات، رد الخصم، تفاصيل أكتر من القرار.'}><textarea value={summary} onInput={(e) => setSummary(e.target.value)} rows={3} /></Field>
+        {needsNext(dec) && <Field label={caseDoc?.work ? 'المطلوب في المتابعة الجاية (اختياري)' : 'المطلوب للجلسة الجاية (اختياري)'} hint="بيظهر على الجلسة الجاية في أجندتك وفي جدول يوم الجلسة."><input value={need} onInput={(e) => setNeed(e.target.value)} placeholder={caseDoc?.work ? 'مثلًا: صورة البطاقة الضريبية' : 'مثلًا: مذكرة بالرد + حافظة مستندات'} /></Field>}
+        <Field label="مين حضر الجلسة"><AttendPick value={att} onChange={setAtt} /></Field>
         {ends && <Field label="ميعاد الطعن / التجديد" hint="البرنامج بيحسبه من تاريخ الجلسة. لو الميعاد بيبدأ من الإعلان، عدّل التاريخ بعدين من القضية.">
           <select value={dl} onChange={(e) => setDl(e.target.value)}><option value="">مفيش ميعاد</option>{deadlineTypes(settings).map((t) => <option value={t.id}>{t.name} — {toArDigits(t.days)} يوم</option>)}</select>
           {dlInfo && <div class="alert amber" style={{ marginTop: 6 }}><Icon name="alarm-clock" />آخر يوم: <b>{fmtDate(dlInfo.due)}</b></div>}

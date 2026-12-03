@@ -6,7 +6,7 @@ import { useApp, Icon, Modal, Field, run, toast, DateInput, SureButton } from '.
 import { fmtDate, today, toArDigits } from '../format.js';
 import { caseTitle, CASE_STATUS, caseStatus } from '../../core/cases.js';
 import { inoLabel } from '../../core/works.js';
-import { legalLists, currentCircuit, canonCourt, workProgress } from '../../core/legal.js';
+import { legalLists, currentCircuit, canonCourt } from '../../core/legal.js';
 import { CaseForm, WorkForm } from '../CaseForm.jsx';
 import { DecisionModal } from '../Decision.jsx';
 import { ArchiveModal, fileFromCase } from '../ArchiveParts.jsx';
@@ -14,19 +14,23 @@ import { boxStats } from '../../core/archive.js';
 import { TREASURY } from '../../core/calc.js';
 import { diffCase, KINDS, sessionProblem } from '../../core/edits.js';
 import { editLines } from '../editText.js';
+import { SessionInfo } from '../SessionInfo.jsx';
+import { caseTimeline, stepRows } from '../../core/lawyerSessions.js';
 
 const ST_TAG = { open: '', reserved: 'amber', judged: 'green', struck: 'red', stopped: 'red', closed: '' };
 
 export function CaseFile({ id, cases, sessions, edits = [], extraEnts = [], archive = [], boxes = [], poas = [], onClose }) {
   const { db, user, me, lists, settings, idx, can } = useApp();
   const c = cases.find((x) => x.id === id);
-  const [mode, setMode] = useState('view'); // view | edit | session
+  const [mode, setMode] = useState('view'); // view | edit | session | note | resched
+  const [text, setText] = useState(''), [rs, setRs] = useState(null), [to, setTo] = useState(''), [why, setWhy] = useState('');
   const [f, setF] = useState(null), [note, setNote] = useState('');
   const [add, setAdd] = useState(''), [addNote, setAddNote] = useState('');
   const [dec, setDec] = useState(null), [arch, setArch] = useState(null);
   const L = useMemo(() => legalLists(settings, cases), [settings, cases]);
   if (!c) return null;
   const ss = sessions.filter((s) => s.caseId === c.id).sort((a, b) => (a.d < b.d ? 1 : -1));
+  const tl = caseTimeline(c, sessions);
   const status = caseStatus(c, ss);
   const mine = edits.filter((e) => e.caseId === c.id).sort((a, b) => b.ts - a.ts);
   const waiting = mine.filter((e) => e.status === 'pending'), rejected = mine.filter((e) => e.status === 'rejected');
@@ -50,6 +54,16 @@ export function CaseFile({ id, cases, sessions, edits = [], extraEnts = [], arch
     const pr = sessionProblem(add, today()); if (pr) return toast(pr);
     if (ss.some((s) => s.d === add && s.status !== 'done') || waiting.some((e) => e.kind === 'session' && e.session?.d === add)) return toast('فيه جلسة في اليوم ده بالفعل');
     if (await propose({ kind: 'session', session: { d: add, ...(addNote.trim() ? { note: addNote.trim() } : {}) } }, 'اتبعت الجلسة للمكتب علشان يعتمدها')) { setAdd(''); setAddNote(''); setMode('view'); }
+  };
+  const sendNote = async () => {
+    if (!text.trim()) return toast('اكتب الملاحظة');
+    if (await propose({ kind: 'note', text: text.trim() }, 'اتبعت الملاحظة للمكتب علشان يعتمدها')) { setText(''); setMode('view'); }
+  };
+  const sendResched = async () => {
+    const pr = sessionProblem(to, today()); if (pr) return toast(pr);
+    if (to === rs.d) return toast('ده نفس الميعاد الحالي');
+    if (ss.some((x) => x.id !== rs.id && x.d === to && x.status !== 'done')) return toast('فيه متابعة في اليوم ده بالفعل');
+    if (await propose({ kind: 'resched', sessionId: rs.id, to, ...(why.trim() ? { note: why.trim() } : {}) }, 'اتبعت طلب تغيير الميعاد للمكتب')) { setRs(null); setTo(''); setWhy(''); setMode('view'); }
   };
   const Prop = ({ e }) => <div class={'alert ' + (e.status === 'rejected' ? 'red' : 'amber')} style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
     <Icon name={e.status === 'rejected' ? 'circle-x' : 'hourglass'} />
@@ -76,29 +90,47 @@ export function CaseFile({ id, cases, sessions, edits = [], extraEnts = [], arch
         {c.notes && <div class="card" style={{ background: 'var(--bg)' }}>{c.notes}</div>}
         {archive.filter((x) => x.caseId === c.id).map((x) => <div key={x.id} class="alert green"><Icon name="archive" />{x.pending ? 'فيه طلب حفظ للملف مستني الاعتماد' : `الملف محفوظ في ${x.box} — رقم ${toArDigits(x.no)} (${x.status})`}</div>)}
         {c.work && !c.pending && (() => {
-          const p = workProgress(c, ss, L); if (!p.steps.length) return null;
+          const rows = stepRows(c, ss, L); if (!rows.length) return null;
+          const nDone = rows.filter((r) => r.done).length, nextStep = rows.find((r) => !r.done)?.step;
+          const wait = (step, doc) => waiting.some((e) => e.kind === 'step' && e.step === step && (e.doc || '') === (doc || ''));
           const stepWait = waiting.some((e) => e.kind === 'case' && 'stepsDone' in (e.changes || {}));
-          const tick = (x) => {
-            if (stepWait) return toast('فيه اقتراح خطوات مستني اعتماد المكتب');
-            const mine = c.stepsDone || [], isMine = mine.includes(x);
-            if (p.done.includes(x) && !isMine) return toast('الخطوة دي اتعلّمت من نتيجة متابعة');
-            propose({ kind: 'case', changes: { stepsDone: isMine ? mine.filter((y) => y !== x) : [...mine, x] } }, isMine ? 'اتبعت للمكتب: الخطوة لسه ماخلصتش' : 'اتبعت للمكتب: الخطوة خلصت');
+          const tick = (r) => {
+            if (stepWait || wait(r.step)) return toast('فيه اقتراح للخطوة دي مستني اعتماد المكتب');
+            if (r.via === 'follow') return toast('الخطوة دي اتعلّمت من نتيجة متابعة');
+            propose({ kind: 'step', step: r.step, on: !r.done, d: today() }, r.done ? 'اتبعت للمكتب: الخطوة لسه ماخلصتش' : 'اتبعت للمكتب: الخطوة خلصت');
           };
-          return <section class="card"><h3><Icon name="list-checks" />الخطوات ({toArDigits(p.done.length)} / {toArDigits(p.steps.length)})</h3>
-            <div class="row" style={{ gap: 6 }}>{p.steps.map((x) => { const d = p.done.includes(x); return <button key={x} class={'btn sm fixed' + (d ? ' ok' : '')} aria-pressed={d} disabled={stepWait} onClick={() => tick(x)}>{d ? '✓ ' : ''}{x}</button>; })}</div>
-            <div class="mute" style={{ fontSize: 13 }}>{stepWait ? 'فيه تعديل في الخطوات مستني اعتماد المكتب.' : 'دوس على الخطوة اللي خلصت، وهتتبعت للمكتب علشان يعتمدها.'}</div>
+          const tickDoc_ = (r, doc) => {
+            if (wait(r.step, doc)) return toast('فيه اقتراح للورقة دي مستني اعتماد المكتب');
+            propose({ kind: 'step', step: r.step, doc, on: !r.docsDone.includes(doc) }, r.docsDone.includes(doc) ? 'اتبعت للمكتب: الورقة لسه' : 'اتبعت للمكتب: الورقة اتسلّمت');
+          };
+          return <section class="card"><h3><Icon name="list-checks" />الخطوات ({toArDigits(nDone)} / {toArDigits(rows.length)})</h3>
+            {rows.map((r) => <div key={r.step} class="act" style={{ alignItems: 'flex-start', flexWrap: 'wrap', background: r.step === nextStep ? 'var(--soft)' : undefined, borderRadius: 8, paddingInline: 6 }}>
+              <span style={{ minWidth: 0, flex: '1 1 220px' }}>
+                <b>{r.done ? '✓ ' : ''}{r.step}</b>{r.step === nextStep && <span class="tag amber" style={{ marginInlineStart: 6 }}>الخطوة الجاية</span>}
+                {r.done && (r.d || r.h) && <small class="mute" style={{ display: 'block' }}>{r.d ? `اتعملت يوم ${fmtDate(r.d)}` : 'اتعملت'}{idx.hol[r.h] ? ` — ${idx.hol[r.h].name}` : ''}</small>}
+                {r.docs.length > 0 && <div class="tags" style={{ marginTop: 4 }}>{r.docs.map((x) => { const on = r.docsDone.includes(x); return <button key={x} class={'chip' + (on ? ' on' : '')} aria-pressed={on} disabled={wait(r.step, x)} onClick={() => tickDoc_(r, x)} title={on ? 'اتسلّمت' : 'لسه مااتسلّمتش'}>{on ? '✓ ' : ''}{x}</button>; })}</div>}
+              </span>
+              <button class={'btn sm fixed' + (r.done ? ' ok' : '')} aria-pressed={r.done} disabled={stepWait || wait(r.step) || r.via === 'follow'} onClick={() => tick(r)}>{wait(r.step) ? 'مستني الاعتماد' : r.done ? 'اتعمل' : 'علّم إنها خلصت'}</button>
+            </div>)}
+            <div class="mute" style={{ fontSize: 13 }}>{stepWait ? 'فيه تعديل في الخطوات مستني اعتماد المكتب.' : 'أي خطوة أو ورقة بتعلّم عليها بتتبعت للمكتب علشان يعتمدها، وبيتسجّل تاريخها واسمك.'}</div>
           </section>;
         })()}
-        <section class="card"><h3><Icon name="history" />{c.work ? 'المتابعات' : 'الجلسات'}</h3>
-          {!ss.length && <div class="mute">مفيش جلسات</div>}
-          {ss.map((s) => <div key={s.id} class="act" style={{ flexWrap: 'wrap' }}>
-            <span style={{ minWidth: 0, flex: '1 1 200px' }}><b class="num">{fmtDate(s.d)}</b>{' ← '}{s.status === 'done' ? <>{s.decision}{s.judgment ? <span class={'tag ' + (s.judgment.outcome === 'لصالحنا' ? 'green' : s.judgment.outcome === 'ضدنا' ? 'red' : 'amber')} style={{ marginInlineStart: 6 }}>{s.judgment.outcome}</span> : ''}{s.note ? <small class="mute"> — {s.note}</small> : ''}{s.next ? <>{' ← '}<span class="num">{fmtDate(s.next)}</span></> : ''}</> : <span class="mute">{s.d < today() ? 'عدّت من غير قرار' : 'جاية'}{idx.hol[s.h] ? ` · ${idx.hol[s.h].name.split(' ')[0]}` : ''}</span>}</span>
-            <span class="row fixed" style={{ gap: 6 }}>{s.pd ? <span class="tag amber">القرار مستني اعتماد المكتب</span> : s.d <= today() && <button class={'btn sm' + (s.status === 'done' ? '' : ' pri')} onClick={() => setDec(s)}>{s.status === 'done' ? 'اقترح تعديل القرار' : 'سجّل القرار'}</button>}</span>
-          </div>)}
+        <section class="card"><h3><Icon name="history" />{c.work ? 'المتابعات والملاحظات' : 'الخط الزمني للقضية'}</h3>
+          {!tl.length && <div class="mute">مفيش جلسات</div>}
+          {tl.map((ev) => ev.kind === 'note' ? <div key={'n' + ev.d + ev.i} class="act" style={{ alignItems: 'flex-start', borderInlineStart: '3px solid var(--line)', paddingInlineStart: 8 }}>
+            <span style={{ minWidth: 0 }}><Icon name="notebook-pen" size={15} /> <b class="num">{fmtDate(ev.d)}</b>{' — '}<span style={{ whiteSpace: 'pre-line' }}>{ev.n.t}</span>{idx.hol[ev.n.h] ? <small class="mute"> · {idx.hol[ev.n.h].name.split(' ')[0]}</small> : ''}</span>
+          </div> : (() => { const s = ev.s; const rw = waiting.find((e) => e.kind === 'resched' && e.sessionId === s.id); return <div key={s.id} class="act" style={{ flexWrap: 'wrap', alignItems: 'flex-start', borderInlineStart: `3px solid ${s.status === 'done' ? 'var(--inc)' : s.d < today() ? 'var(--exp)' : 'var(--info)'}`, paddingInlineStart: 8 }}>
+            <span style={{ minWidth: 0, flex: '1 1 200px' }}><b class="num">{fmtDate(s.d)}</b>{' ← '}{s.status === 'done' ? <>{s.decision}{s.judgment ? <span class={'tag ' + (s.judgment.outcome === 'لصالحنا' ? 'green' : s.judgment.outcome === 'ضدنا' ? 'red' : 'amber')} style={{ marginInlineStart: 6 }}>{s.judgment.outcome}</span> : ''}{s.note ? <small class="mute"> — {s.note}</small> : ''}{s.next ? <>{' ← '}<span class="num">{fmtDate(s.next)}</span></> : ''}</> : <span class="mute">{s.d < today() ? 'عدّت من غير قرار' : 'جاية'}{idx.hol[s.h] ? ` · ${idx.hol[s.h].name.split(' ')[0]}` : ''}</span>}
+              {s.moved?.from && s.status !== 'done' && <small class="mute" style={{ display: 'block' }}>اتأجّلت من {fmtDate(s.moved.from)}{s.moved.why ? ` — ${s.moved.why}` : ''}</small>}
+              <SessionInfo s={s} /></span>
+            <span class="row fixed" style={{ gap: 6 }}>{rw ? <span class="tag amber">تغيير الميعاد مستني اعتماد</span> : null}{s.pd ? <span class="tag amber">القرار مستني اعتماد المكتب</span> : s.d <= today() && <button class={'btn sm' + (s.status === 'done' ? '' : ' pri')} onClick={() => setDec(s)}>{s.status === 'done' ? 'اقترح تعديل القرار' : 'سجّل القرار'}</button>}
+              {c.work && s.status !== 'done' && !s.pd && !rw && <button class="btn sm" onClick={() => { setRs(s); setTo(''); setWhy(''); setMode('resched'); }}><Icon name="calendar-clock" size={15} />غيّر الميعاد</button>}</span>
+          </div>; })())}
         </section>
         <div class="acts" style={{ justifyContent: 'flex-start' }}>
           <button class="btn pri" onClick={startEdit}><Icon name="pencil" />{c.work ? 'اقترح تعديل بيانات العمل' : 'اقترح تعديل بيانات القضية'}</button>
           <button class="btn" onClick={() => { setAdd(''); setAddNote(''); setMode('session'); }}><Icon name="calendar-plus" />{c.work ? 'اقترح متابعة' : 'اقترح جلسة'}</button>
+          <button class="btn" onClick={() => { setText(''); setMode('note'); }}><Icon name="notebook-pen" />اقترح ملاحظة</button>
           {!c.pending && !waiting.some((e) => e.kind === 'case' && 'closed' in (e.changes || {})) && <SureButton cls="btn" onClick={() => propose({ kind: 'case', changes: { closed: !c.closed } }, c.closed ? 'اتبعت طلب فتح الملف تاني' : 'اتبعت طلب قفل الملف')}>{c.closed ? (c.work ? 'اقترح فتح العمل تاني' : 'اقترح فتح القضية تاني') : (c.work ? 'اقترح قفل العمل (خلص)' : 'اقترح قفل القضية (انتهت)')}</SureButton>}
           {follows && !c.pending && !archive.some((x) => x.caseId === c.id) && (status === 'closed' || status === 'judged') && <button class="btn" onClick={() => setArch(fileFromCase(c, sessions))}><Icon name="archive" />اطلب حفظ الملف</button>}
         </div>
@@ -114,6 +146,16 @@ export function CaseFile({ id, cases, sessions, edits = [], extraEnts = [], arch
         <Field label={c.work ? 'ميعاد المتابعة' : 'ميعاد الجلسة'}><DateInput value={add} min={today()} onInput={(e) => setAdd(e.target.value)} style={{ maxWidth: 220 }} /></Field>
         <Field label="ملاحظة (اختياري)"><input value={addNote} onInput={(e) => setAddNote(e.target.value)} /></Field>
         <div class="acts"><button class="btn pri" onClick={sendSession}>ابعت للاعتماد</button><button class="btn" onClick={() => setMode('view')}>إلغاء</button></div>
+      </div>}
+      {mode === 'note' && <div class="form">
+        <Field label={c.work ? 'ملاحظة المتابعة' : 'ملاحظة على الملف'} hint="بتتسجّل في الخط الزمني للملف بتاريخ النهارده واسمك بعد ما المكتب يعتمدها."><textarea value={text} onInput={(e) => setText(e.target.value)} rows={4} autofocus /></Field>
+        <div class="acts"><button class="btn pri" onClick={sendNote}>ابعت للاعتماد</button><button class="btn" onClick={() => setMode('view')}>إلغاء</button></div>
+      </div>}
+      {mode === 'resched' && rs && <div class="form">
+        <div>غيّر ميعاد المتابعة اللي في <b class="num">{fmtDate(rs.d)}</b></div>
+        <Field label="الميعاد الجديد"><DateInput value={to} min={today()} onInput={(e) => setTo(e.target.value)} style={{ maxWidth: 220 }} /></Field>
+        <Field label="السبب (اختياري)"><input value={why} onInput={(e) => setWhy(e.target.value)} placeholder="مثلًا: الجهة مقفولة، مستني ورقة" /></Field>
+        <div class="acts"><button class="btn pri" onClick={sendResched}>ابعت للاعتماد</button><button class="btn" onClick={() => setMode('view')}>إلغاء</button></div>
       </div>}
       {dec && <DecisionModal s={dec} caseDoc={c} db={db} by={user.uid} settings={settings} canCases={can('cases')} onClose={() => setDec(null)} />}
       {arch && <ArchiveModal f0={arch} files={archive} boxes={boxStats(boxes, archive)} entities={lists.entities} settings={settings} db={db} by={user.uid} reqH={me.h} idx={idx} mode="request" onClose={() => setArch(null)} />}

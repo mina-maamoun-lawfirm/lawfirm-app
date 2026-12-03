@@ -14,6 +14,7 @@ import { ArchiveModal, fileFromCase } from '../ArchiveParts.jsx';
 import { boxStats } from '../../core/archive.js';
 import { matchArchive } from '../../core/casesImport.js';
 import { htmlToPdf } from '../platform.js';
+import { SessionInfo } from '../SessionInfo.jsx';
 import { CaseEdits } from './CaseEdits.jsx';
 import { esc } from '../format.js';
 import { HolderName, sheetFromAoA, saveWorkbook } from './common.jsx';
@@ -192,7 +193,7 @@ export function Agenda({ range, setRange }) {
           <tbody>{items.map((s) => { const cs = cIdx[s.caseId]; const p = prevOf(s); return (
             <tr key={s.id}>
               <td>{s.court}{(s.circuit || cs?.circuit) ? <><br /><small class="mute">دائرة {s.circuit || cs?.circuit}</small></> : ''}</td>
-              <td class="click" onClick={() => cs && openCase(cs)}><b>{caseTitle(cs) || s.title}</b></td>
+              <td class="click" onClick={() => cs && openCase(cs)}><b>{caseTitle(cs) || s.title}</b><SessionInfo s={s} /></td>
               <td>{idx.ent[cs?.cc || s.cc]?.name}</td><td>{cs?.opponent}</td>
               <td><small>{p ? `${p.decision}${p.note ? ' — ' + p.note : ''}` : 'أول جلسة'}</small></td>
               <td>{can('cases') ? <select value={s.h} onChange={(e) => reassign(s, e.target.value)} style={{ minHeight: 34 }}>{lawyers.map((x) => <option value={x.id}>{x.name}</option>)}</select> : idx.hol[s.h]?.name}</td>
@@ -321,7 +322,7 @@ function CaseBody({ c: c0, onClose, newWork, header }) {
           {can('cases') && <div class="row" style={{ gap: 6, justifyContent: 'flex-start' }}><DateInput value={add} onInput={(e) => setAdd(e.target.value)} style={{ width: 170 }} /><button class="btn sm" onClick={addSession}>{c.work ? '+ متابعة' : '+ جلسة'}</button></div>}
           {!ss.length && <div class="mute">مفيش جلسات</div>}
           <div class="tlist">{ss.map((s) => <div key={s.id} class={'act tli ' + (s.status === 'done' ? 'done' : s.d < today() ? 'late' : 'next')}>
-            <span style={{ minWidth: 0 }}><b class="num">{fmtDate(s.d)}</b>{' ← '}{s.status === 'done' ? <>{s.decision}{s.judgment ? <span class={'tag ' + (s.judgment.outcome === 'لصالحنا' ? 'green' : s.judgment.outcome === 'ضدنا' ? 'red' : 'amber')} style={{ marginInlineStart: 6 }}>{s.judgment.outcome}</span> : ''}{s.next ? <>{' ← '}<span class="num">{fmtDate(s.next)}</span></> : ''}{s.deadline?.due && !s.deadline.done ? <small class="mute"> · آخر ميعاد {s.deadline.name}: {fmtDate(s.deadline.due)}</small> : ''}{s.note ? <small class="mute" style={{ display: 'block' }}>{s.note}</small> : ''}</> : s.d < today() ? <span class="bad">عدّت ومفيش قرار</span> : <span class="mute">جاية · {idx.hol[s.h]?.name?.split(' ')[0]}</span>}</span>
+            <span style={{ minWidth: 0 }}><b class="num">{fmtDate(s.d)}</b>{' ← '}{s.status === 'done' ? <>{s.decision}{s.judgment ? <span class={'tag ' + (s.judgment.outcome === 'لصالحنا' ? 'green' : s.judgment.outcome === 'ضدنا' ? 'red' : 'amber')} style={{ marginInlineStart: 6 }}>{s.judgment.outcome}</span> : ''}{s.next ? <>{' ← '}<span class="num">{fmtDate(s.next)}</span></> : ''}{s.deadline?.due && !s.deadline.done ? <small class="mute"> · آخر ميعاد {s.deadline.name}: {fmtDate(s.deadline.due)}</small> : ''}{s.note ? <small class="mute" style={{ display: 'block' }}>{s.note}</small> : ''}</> : s.d < today() ? <span class="bad">عدّت ومفيش قرار</span> : <span class="mute">جاية · {idx.hol[s.h]?.name?.split(' ')[0]}</span>}<SessionInfo s={s} /></span>
             <span class="row fixed" style={{ gap: 6 }}><button class="btn sm" onClick={() => setDec(s)}>{s.status === 'done' ? 'تعديل' : 'القرار'}</button>{can('cases') && <SureButton cls="btn sm bad" onClick={() => run(() => db.deleteSession(s.id), 'اتمسحت')}>مسح</SureButton>}</span>
           </div>)}</div>
         </section>

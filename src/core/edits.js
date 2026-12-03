@@ -1,7 +1,7 @@
 // A lawyer never changes a case, adds a session or records a decision by himself: he sends a proposal
 // (collection «caseedits») and the office approves or rejects it. Nothing here touches the database.
 
-export const KINDS = { case: 'تعديل بيانات القضية', session: 'جلسة جديدة', decision: 'قرار جلسة' };
+export const KINDS = { case: 'تعديل بيانات القضية', session: 'جلسة جديدة', decision: 'قرار جلسة', note: 'ملاحظة متابعة', step: 'خطوة / ورقة', resched: 'تغيير ميعاد' };
 
 /** Fields a lawyer may propose to change, in the order they are shown. «closed» is the closing / re-opening of the file. */
 export const CASE_FIELDS = ['no', 'year', 'court', 'circuit', 'kind', 'degree', 'cc', 'clientRole', 'opponent', 'oppRole', 'subject', 'lawyers', 'poa', 'poaId', 'box', 'notes', 'closed'];

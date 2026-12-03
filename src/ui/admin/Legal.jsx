@@ -7,6 +7,10 @@ import { toArDigits, fmtDate, today } from '../format.js';
 import { loose } from '../../core/lists.js';
 import { legalLists, pendingCourts, pendingBodies, pendingCircuits, currentCircuit, findCourt, withCourt, SPECIAL } from '../../core/legal.js';
 import { caseStatus, caseTitle } from '../../core/cases.js';
+import { stepLines, parseSteps } from '../../core/lawyerSessions.js';
+
+/** Work types as the editor holds them: one text line per step, «step: paper، paper». */
+const forEdit = (wts) => (wts || []).map((t) => ({ name: t.name, steps: stepLines(t) }));
 
 const nid = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 
@@ -29,16 +33,16 @@ function Words({ items, onChange, fixed = [] }) {
 export function LegalLists() {
   const { settings, db, cases = [], sessions = [], idx, can } = useAdmin();
   const L0 = useMemo(() => legalLists(settings, cases), [settings, cases]);
-  const [L, setL] = useState(() => JSON.parse(JSON.stringify({ courts: L0.courts, roles: L0.roles, kinds: L0.kinds, degrees: L0.degrees, decisions: L0.decisions, bodies: L0.bodies, workTypes: L0.workTypes })));
+  const [L, setL] = useState(() => JSON.parse(JSON.stringify({ courts: L0.courts, roles: L0.roles, kinds: L0.kinds, degrees: L0.degrees, decisions: L0.decisions, bodies: L0.bodies, workTypes: forEdit(L0.workTypes) })));
   const [open, setOpen] = useState(null), [show, setShow] = useState(null), [q, setQ] = useState('');
   const [nc, setNc] = useState('');
-  const dirty = JSON.stringify(L) !== JSON.stringify({ courts: L0.courts, roles: L0.roles, kinds: L0.kinds, degrees: L0.degrees, decisions: L0.decisions, bodies: L0.bodies, workTypes: L0.workTypes }) || !L0.saved;
+  const dirty = JSON.stringify(L) !== JSON.stringify({ courts: L0.courts, roles: L0.roles, kinds: L0.kinds, degrees: L0.degrees, decisions: L0.decisions, bodies: L0.bodies, workTypes: forEdit(L0.workTypes) }) || !L0.saved;
   const save = () => {
     const courts = L.courts.filter((c) => c.name.trim()).map((c) => ({ ...c, name: c.name.trim(), bailiffs: (c.bailiffs || []).filter((b) => b.name.trim()).map((b) => ({ ...b, name: b.name.trim() })), circuits: c.circuits.filter((d) => d.name.trim()).map((d) => ({ ...d, name: d.name.trim(), desc: (d.desc || '').trim() })) }));
     const names = courts.map((c) => loose(c.name)); if (new Set(names).size !== names.length) return toast('فيه محكمة مكتوبة مرتين');
     for (const c of courts) { const n = c.circuits.map((d) => loose(d.name)); if (new Set(n).size !== n.length) return toast(`فيه دايرة مكررة في ${c.name}`); }
     for (const c of courts) { const n = c.bailiffs.map((b) => loose(b.name)); if (new Set(n).size !== n.length) return toast(`فيه قلم محضرين مكرر في ${c.name}`); }
-    return run(() => db.saveSettings({ legal: { ...L, courts, roles: L.roles.filter((r) => r.name.trim()), workTypes: L.workTypes.filter((t) => t.name.trim()).map((t) => ({ name: t.name.trim(), steps: (t.steps || []).map((x) => x.trim()).filter(Boolean) })) } }), 'اتحفظت القوايم القانونية');
+    return run(() => db.saveSettings({ legal: { ...L, courts, roles: L.roles.filter((r) => r.name.trim()), workTypes: L.workTypes.filter((t) => t.name.trim()).map((t) => { const { steps, docs } = parseSteps(t.steps || []); return { name: t.name.trim(), steps, ...(Object.keys(docs).length ? { docs } : {}) }; }) } }), 'اتحفظت القوايم القانونية');
   };
 
   // how many active cases sit in each court / circuit now
@@ -120,10 +124,10 @@ export function LegalLists() {
       <Words items={L.bodies} onChange={(v) => setL((x) => ({ ...x, bodies: v }))} />
     </section>
     <section class="card form"><h3><Icon name="list-checks" />أنواع الأعمال الإدارية وخطواتها</h3>
-      <div class="mute" style={{ fontSize: 13 }}>كل نوع ليه خطوات ثابتة بالترتيب (كل خطوة في سطر). المحامي بيعلّم على الخطوة لما تخلص، فتعرف كل عمل واقف فين.</div>
+      <div class="mute" style={{ fontSize: 13 }}>كل نوع ليه خطوات ثابتة بالترتيب (كل خطوة في سطر). المحامي بيعلّم على الخطوة لما تخلص، فتعرف كل عمل واقف فين. ولو الخطوة محتاجة أوراق اكتبها بعد نقطتين بفاصلة، مثلًا: «تقديم الطلب: صورة البطاقة، عقد التأسيس» — والمحامي بيعلّم على كل ورقة اتسلّمت.</div>
       {L.workTypes.map((t, i) => <div key={i} class="row" style={{ gap: 8, alignItems: 'flex-start', flexWrap: 'nowrap' }}>
         <input value={t.name} onInput={(e) => setL((x) => ({ ...x, workTypes: x.workTypes.map((y, j) => (j === i ? { ...y, name: e.target.value } : y)) }))} placeholder="نوع العمل" style={{ maxWidth: 280 }} />
-        <textarea rows={Math.max(2, (t.steps || []).length)} value={(t.steps || []).join('\n')} onInput={(e) => setL((x) => ({ ...x, workTypes: x.workTypes.map((y, j) => (j === i ? { ...y, steps: e.target.value.split('\n') } : y)) }))} placeholder="الخطوات، كل خطوة في سطر" />
+        <textarea rows={Math.max(2, (t.steps || []).length)} value={(t.steps || []).join('\n')} onInput={(e) => setL((x) => ({ ...x, workTypes: x.workTypes.map((y, j) => (j === i ? { ...y, steps: e.target.value.split('\n') } : y)) }))} placeholder={"الخطوات، كل خطوة في سطر\nولو الخطوة ليها أوراق مطلوبة: الخطوة: ورقة، ورقة"} />
         <button class="btn sm bad fixed" onClick={() => setL((x) => ({ ...x, workTypes: x.workTypes.filter((_, j) => j !== i) }))}>×</button>
       </div>)}
       <div><button class="btn sm" onClick={() => setL((x) => ({ ...x, workTypes: [...x.workTypes, { name: '', steps: [] }] }))}>+ نوع عمل</button></div>

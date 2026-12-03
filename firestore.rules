@@ -182,8 +182,8 @@ service cloud.firestore {
     match /caseedits/{id} {
       allow read: if can('cases') || (active() && resource.data.h == me().h);
       allow create: if active() && request.resource.data.h == me().h && request.resource.data.by == request.auth.uid
-        && request.resource.data.status == 'pending' && request.resource.data.kind in ['case', 'session', 'decision']
-        && request.resource.data.keys().hasOnly(['kind', 'caseId', 'h', 'by', 'ts', 'status', 'changes', 'note', 'session', 'sessionId', 'decision', 'title']);
+        && request.resource.data.status == 'pending' && request.resource.data.kind in ['case', 'session', 'decision', 'note', 'step', 'resched']
+        && request.resource.data.keys().hasOnly(['kind', 'caseId', 'h', 'by', 'ts', 'status', 'changes', 'note', 'session', 'sessionId', 'decision', 'title', 'text', 'step', 'on', 'doc', 'd', 'to']);
       allow update: if can('cases');
       allow delete: if can('cases') || (active() && resource.data.h == me().h && resource.data.status in ['pending', 'rejected']);
     }

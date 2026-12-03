@@ -273,13 +273,15 @@ export function createDb(F, fs) {
     saveSession: (v) => { const { id, ...rest } = v; return F.setDoc(d('sessions', id || newId()), JSON.parse(JSON.stringify(rest))); },
     deleteSession: (id) => F.deleteDoc(d('sessions', id)),
     /** Records what happened at a session and, if given, creates the next one (assigned to the same lawyer). */
-    recordDecision: async (s, { decision, note, next, deadline, judgment, circuit }, by) => {
+    recordDecision: async (s, { decision, note, next, deadline, judgment, circuit, summary, need, att }, by) => {
       let nextId = s.nextId || '';
       if (next && !nextId) {
         nextId = newId();
-        await F.setDoc(d('sessions', nextId), JSON.parse(JSON.stringify({ caseId: s.caseId, d: next, h: s.h, court: s.court || '', circuit: circuit || s.circuit || '', cc: s.cc || '', title: s.title || '', status: 'upcoming', prevId: s.id, ts: Date.now(), by })));
+        await F.setDoc(d('sessions', nextId), JSON.parse(JSON.stringify({ caseId: s.caseId, d: next, h: s.h, court: s.court || '', circuit: circuit || s.circuit || '', cc: s.cc || '', title: s.title || '', status: 'upcoming', prevId: s.id, ts: Date.now(), by, ...(need ? { need } : {}) })));
+      } else if (nextId && need) {
+        try { await F.updateDoc(d('sessions', nextId), { need }); } catch { /* the next session was removed: nothing to attach it to */ }
       }
-      await F.updateDoc(d('sessions', s.id), JSON.parse(JSON.stringify({ decision, note: note || '', next: next || '', status: 'done', doneAt: Date.now(), doneBy: by, nextId, deadline: deadline || null, judgment: judgment || null })));
+      await F.updateDoc(d('sessions', s.id), JSON.parse(JSON.stringify({ decision, note: note || '', next: next || '', status: 'done', doneAt: Date.now(), doneBy: by, nextId, deadline: deadline || null, judgment: judgment || null, summary: summary || '', att: att || '' })));
     },
     // ---------- proposals from lawyers (case data, a new session, a decision): they wait for the office's approval
     watchCaseEdits: (cb, err, { h } = {}) => F.onSnapshot(h ? F.query(c('caseedits'), F.where('h', '==', h)) : c('caseedits'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),

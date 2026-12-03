@@ -8,6 +8,7 @@ import { caseTitle, daysBetween, missingDecisions } from '../../core/cases.js';
 import { taskLevel, taskWatch, REPEATS } from '../../core/tasks.js';
 import { paperTag } from '../../core/bailiffs.js';
 import { finishTask } from './Extras.jsx';
+import { SessionInfo } from '../SessionInfo.jsx';
 
 /** Today's sessions and the ones that passed without a decision (the oldest first). */
 export function TodayLate({ mine, cIdx, onOpen, onDecide, onExp, go }) {
@@ -26,6 +27,7 @@ export function TodayLate({ mine, cIdx, onOpen, onDecide, onExp, go }) {
             <span class={'tag ' + (isLate ? 'red' : 'amber')}>{isLate ? `متأخرة ${toArDigits(n)} يوم · ${fmtDate(s.d)}` : s.status === 'done' ? 'النهارده · اتسجّل قرارها' : 'النهارده'}</span>
             <div><b>{s.court}{s.circuit ? ` — دائرة ${s.circuit}` : ''}</b></div>
             <div>{caseTitle(c) || s.title}{idx.ent[c?.cc || s.cc]?.name ? <> · <b>{idx.ent[c?.cc || s.cc].name}</b></> : ''}{c?.opponent ? <span class="mute"> ضد {c.opponent}</span> : ''}</div>
+            <SessionInfo s={s} />
           </span>
           <span class="row fixed" style={{ gap: 6, flexWrap: 'nowrap' }}>
             {s.pd ? <span class="tag amber">القرار عند المكتب</span> : s.status !== 'done' && <button class="btn sm pri" onClick={() => onDecide(s)}>سجّل القرار</button>}

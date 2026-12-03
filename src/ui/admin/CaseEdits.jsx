@@ -10,7 +10,7 @@ import { applyEdit } from '../../core/applyEdit.js';
 import { KINDS } from '../../core/edits.js';
 import { editLines } from '../editText.js';
 
-const TAG = { case: 'amber', session: '', decision: 'green' };
+const TAG = { case: 'amber', session: '', decision: 'green', note: '', step: 'green', resched: 'amber' };
 
 export function CaseEdits({ onOpen }) {
   const A = useAdmin();
@@ -23,7 +23,8 @@ export function CaseEdits({ onOpen }) {
   const cIdx = Object.fromEntries(cases.map((c) => [c.id, c]));
   const env = { db, cases, sessions, settings, can, user };
   const approve = (e) => run(() => applyEdit(e, env), 'تم الاعتماد');
-  const approveAll = () => run(async () => { for (const e of pending) if (cIdx[e.caseId]) await applyEdit(e, env); }, 'تم اعتماد الكل');
+  // each approval builds on the case as the one before it left it (the screen's copy is only refreshed later)
+  const approveAll = () => run(async () => { let cur = cases; for (const e of pending) if (cur.some((x) => x.id === e.caseId)) { const r = await applyEdit(e, { ...env, cases: cur }); if (r?.c) cur = cur.map((x) => (x.id === r.c.id ? r.c : x)); } }, 'تم اعتماد الكل');
   const reject = (e) => run(() => db.decideEdit(e.id, false, user.uid, why.trim()), 'اترفض').then(() => { setRej(null); setWhy(''); });
   const Lines = ({ e, c }) => {
     const now = e.kind === 'case' ? Object.fromEntries(editLines({ kind: 'case', changes: Object.fromEntries(Object.keys(e.changes || {}).map((k) => [k, c?.[k]])) }, { idx, sessions }).map((x) => [x.k, x.to])) : {};
