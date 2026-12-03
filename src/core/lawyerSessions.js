@@ -1,7 +1,8 @@
 // The lawyer's sessions screens, as plain functions: the calendar, tomorrow's roll, the cases by status,
 // a case's timeline and a work's steps with their dates and papers. Nothing here touches the database or the UI.
-import { addDays, caseStatus, CASE_STATUS } from './cases.js';
-import { workTypeOf } from './legal.js';
+import { addDays, caseStatus, CASE_STATUS, daysBetween } from './cases.js';
+import { workTypeOf, workProgress } from './legal.js';
+import { workFinished } from './lawyerWork.js';
 
 /** Egyptian weeks start on Saturday. */
 export const WEEK_START = 6;
@@ -118,3 +119,20 @@ export function parseSteps(lines) {
   return { steps, docs };
 }
 
+
+/** What a list of files shows for one case or work: its status, the next session / follow-up (and how late), the last result and the steps. */
+export function fileInfo(c, sessions, L, today) {
+  const ss = sessions.filter((s) => s.caseId === c.id);
+  const up = ss.filter((s) => s.status !== 'done').sort((a, b) => (a.d < b.d ? -1 : 1));
+  const next = up.find((s) => s.d >= today) || up[0] || null;
+  const last = ss.filter((s) => s.status === 'done').sort((a, b) => (a.d < b.d ? 1 : -1))[0] || null;
+  const lateDays = next && next.d < today ? daysBetween(next.d, today) : 0;
+  if (c.work) {
+    const p = workProgress(c, ss, L);
+    const st = c.pending ? 'pending' : workFinished(c, ss) ? 'wdone' : lateDays ? 'wlate' : 'wopen';
+    return { c, st, next: st === 'wdone' ? null : next, last, lateDays, p };
+  }
+  return { c, st: c.pending ? 'pending' : caseStatus(c, ss), next, last, lateDays, p: null };
+}
+export const FILE_STATUS = { ...STATUS_LABEL, wopen: 'شغال', wlate: 'متابعته فاتت', wdone: 'خلص' };
+export const FILE_TONE = { open: '', reserved: 'amber', judged: 'green', struck: 'red', stopped: 'red', closed: '', pending: 'amber', wopen: '', wlate: 'red', wdone: 'green', work: '' };

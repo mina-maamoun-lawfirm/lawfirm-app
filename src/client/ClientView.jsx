@@ -1,6 +1,7 @@
 // The clients' app screens (also used, read-only, by the office app's «how he sees it» preview).
 // `data` is the office-written copy portal/{cc}: {name, type, cases[], dues[], fees[], office{}, at}.
 import { h } from 'preact';
+import { FontQuick, FontSizePick } from '../ui/FontSize.jsx';
 import { useMemo, useState } from 'preact/hooks';
 import './client.css';
 import { Icon } from '../ui/kit.jsx';
@@ -38,7 +39,8 @@ export function ClientView({ data, name, logo, onSignOut, onPassword, update, pr
       <div class="cl-top">
         <div class="row1">
           {logo ? <img src={logo} alt="" /> : <span class="logo">م</span>}
-          <div><small>{office.name || 'مكتب المحاماة'}</small><h1>أهلًا {name || data?.name || ''}</h1></div>
+          <div style={{ flex: 1 }}><small>{office.name || 'مكتب المحاماة'}</small><h1>أهلًا {name || data?.name || ''}</h1></div>
+          <FontQuick cls="cl-fq" />
         </div>
       </div>
       <div class="cl-body">
@@ -182,6 +184,7 @@ export function ClientView({ data, name, logo, onSignOut, onPassword, update, pr
             <h3>حسابي على التطبيق</h3>
             <button class="cl-btn full" onClick={() => setPw(true)}><Icon name="key-round" size={18} />تغيير كلمة السر</button>
             <button class="cl-btn full" style={{ marginTop: 10 }} onClick={onSignOut}><Icon name="log-out" size={18} />تسجيل الخروج</button>
+            <div style={{ marginTop: 14 }}><div class="s mute" style={{ marginBottom: 6 }}>حجم الخط</div><FontSizePick segClass="cl-seg" /></div>
             <div class="mute" style={{ textAlign: 'center', fontSize: 12, marginTop: 10 }}>إصدار التطبيق {version}</div>
           </div>
         )}

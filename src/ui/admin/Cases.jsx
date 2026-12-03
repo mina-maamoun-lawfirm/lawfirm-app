@@ -15,6 +15,8 @@ import { boxStats } from '../../core/archive.js';
 import { matchArchive } from '../../core/casesImport.js';
 import { htmlToPdf } from '../platform.js';
 import { SessionInfo } from '../SessionInfo.jsx';
+import { FileList, ViewToggle, useFileView } from '../FileViews.jsx';
+import { fileInfo } from '../../core/lawyerSessions.js';
 import { CaseEdits } from './CaseEdits.jsx';
 import { esc } from '../format.js';
 import { HolderName, sheetFromAoA, saveWorkbook } from './common.jsx';
@@ -211,6 +213,7 @@ export function WorkList() {
   const { byCase } = useCaseIndex();
   const [q, setQ] = useState(''), [st, setSt] = useLocal('workSt', 'active'), [type, setType] = useState(''), [by, setBy] = useLocal('workBy', 'next');
   const [open, setOpen] = useState(null);
+  const [view, setView] = useFileView('worksView');
   const t = today();
   const L = useMemo(() => legalLists(settings, cases), [settings, cases]);
   const k = loose(q);
@@ -224,11 +227,12 @@ export function WorkList() {
       <select value={type} onChange={(e) => setType(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="">كل الأنواع</option>{L.workTypes.map((x) => <option>{x.name}</option>)}</select>
       <select value={st} onChange={(e) => setSt(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="active">مفتوحة</option><option value="closed">منتهية</option><option value="all">الكل</option></select>
       <select value={by} onChange={(e) => setBy(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="next">رتّب بالمتابعة الجاية</option><option value="ino">رتّب بالرقم الداخلي (الأحدث فوق)</option></select>
+      <ViewToggle value={view} onChange={setView} />
       <button class="btn pri" onClick={() => setOpen('new')}><Icon name="plus" />عمل إداري جديد</button>
     </div>
     <ArchiveWorksAlert />
     <WorkNumbersAlert />
-    {!rows.length ? <Empty>مفيش أعمال إدارية</Empty> : <div class="tbl-wrap"><table class="tbl">
+    {!rows.length ? <Empty>مفيش أعمال إدارية</Empty> : view === 'grid' ? <FileList items={rows.map(({ c }) => fileInfo(c, byCase[c.id] || [], L, t))} mode="grid" onOpen={openCase} /> : <div class="tbl-wrap"><table class="tbl">
       <thead><tr><th>رقم الملف</th><th>العمل</th><th>الموكل / الجهة</th><th>الخطوات</th><th>المتابعة الجاية</th><th>الحالة</th></tr></thead>
       <tbody>{rows.map(({ c, status, next, p }) => <tr key={c.id} class="click" onClick={() => openCase(c)}>
         <td class="num"><b>{toArDigits(inoLabel(c)) || '—'}</b></td>

@@ -19,7 +19,7 @@ import { caseTimeline, stepRows } from '../../core/lawyerSessions.js';
 
 const ST_TAG = { open: '', reserved: 'amber', judged: 'green', struck: 'red', stopped: 'red', closed: '' };
 
-export function CaseFile({ id, cases, sessions, edits = [], extraEnts = [], archive = [], boxes = [], poas = [], onClose }) {
+export function CaseFile({ id, cases, sessions, edits = [], extraEnts = [], archive = [], boxes = [], poas = [], onClose, onExpense, onTask }) {
   const { db, user, me, lists, settings, idx, can } = useApp();
   const c = cases.find((x) => x.id === id);
   const [mode, setMode] = useState('view'); // view | edit | session | note | resched
@@ -131,6 +131,8 @@ export function CaseFile({ id, cases, sessions, edits = [], extraEnts = [], arch
           <button class="btn pri" onClick={startEdit}><Icon name="pencil" />{c.work ? 'اقترح تعديل بيانات العمل' : 'اقترح تعديل بيانات القضية'}</button>
           <button class="btn" onClick={() => { setAdd(''); setAddNote(''); setMode('session'); }}><Icon name="calendar-plus" />{c.work ? 'اقترح متابعة' : 'اقترح جلسة'}</button>
           <button class="btn" onClick={() => { setText(''); setMode('note'); }}><Icon name="notebook-pen" />اقترح ملاحظة</button>
+          {onExpense && <button class="btn" onClick={() => onExpense(c)}><Icon name="receipt" />مصروف على الملف</button>}
+          {onTask && <button class="btn" onClick={() => onTask(c)}><Icon name="list-checks" />مهمة على الملف</button>}
           {!c.pending && !waiting.some((e) => e.kind === 'case' && 'closed' in (e.changes || {})) && <SureButton cls="btn" onClick={() => propose({ kind: 'case', changes: { closed: !c.closed } }, c.closed ? 'اتبعت طلب فتح الملف تاني' : 'اتبعت طلب قفل الملف')}>{c.closed ? (c.work ? 'اقترح فتح العمل تاني' : 'اقترح فتح القضية تاني') : (c.work ? 'اقترح قفل العمل (خلص)' : 'اقترح قفل القضية (انتهت)')}</SureButton>}
           {follows && !c.pending && !archive.some((x) => x.caseId === c.id) && (status === 'closed' || status === 'judged') && <button class="btn" onClick={() => setArch(fileFromCase(c, sessions))}><Icon name="archive" />اطلب حفظ الملف</button>}
         </div>

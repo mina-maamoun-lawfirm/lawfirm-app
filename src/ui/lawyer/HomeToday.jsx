@@ -1,6 +1,7 @@
 // The first things the lawyer sees when he opens the app: today's sessions and the ones that passed with no decision,
 // then a strip of what needs him — tasks (overdue, today, urgent), works whose follow-up date passed, bailiffs' papers about to be late.
 import { h } from 'preact';
+import { CaseLink } from '../caseLink.jsx';
 import { useMemo } from 'preact/hooks';
 import { useApp, Icon, run } from '../kit.jsx';
 import { fmtDate, today, toArDigits } from '../format.js';
@@ -26,7 +27,7 @@ export function TodayLate({ mine, cIdx, onOpen, onDecide, onExp, go }) {
           <span style={{ minWidth: 0, flex: '1 1 220px' }}>
             <span class={'tag ' + (isLate ? 'red' : 'amber')}>{isLate ? `متأخرة ${toArDigits(n)} يوم · ${fmtDate(s.d)}` : s.status === 'done' ? 'النهارده · اتسجّل قرارها' : 'النهارده'}</span>
             <div><b>{s.court}{s.circuit ? ` — دائرة ${s.circuit}` : ''}</b></div>
-            <div>{caseTitle(c) || s.title}{idx.ent[c?.cc || s.cc]?.name ? <> · <b>{idx.ent[c?.cc || s.cc].name}</b></> : ''}{c?.opponent ? <span class="mute"> ضد {c.opponent}</span> : ''}</div>
+            <div><CaseLink id={c?.id} strong={false}>{caseTitle(c) || s.title}</CaseLink>{idx.ent[c?.cc || s.cc]?.name ? <> · <b>{idx.ent[c?.cc || s.cc].name}</b></> : ''}{c?.opponent ? <span class="mute"> ضد {c.opponent}</span> : ''}</div>
             <SessionInfo s={s} />
           </span>
           <span class="row fixed" style={{ gap: 6, flexWrap: 'nowrap' }}>

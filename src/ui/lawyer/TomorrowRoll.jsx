@@ -12,7 +12,7 @@ import { dayName } from './SessionRow.jsx';
 export function TomorrowRoll({ mine, all, cIdx, onOpen }) {
   const { idx, settings, me } = useApp();
   const t = today();
-  const [off, setOff] = useState(1), [scope, setScope] = useState('mine');
+  const [off, setOff] = useState(1), [scope, setScope] = useState('all');
   const d = addDays(t, off);
   const items = useMemo(() => (scope === 'mine' ? mine : all).filter((s) => s.d === d), [mine, all, scope, d]);
   const groups = useMemo(() => rollGroups(items, cIdx, caseTitle), [items, cIdx]);
@@ -41,7 +41,7 @@ export function TomorrowRoll({ mine, all, cIdx, onOpen }) {
         <b><Icon name="clipboard-list" /> رول {off === 0 ? 'النهارده' : off === 1 ? 'بكرة' : 'بعد بكرة'} <small class="mute">{dayName(d)} {fmtDate(d)}</small></b>
         <span class="row" style={{ gap: 6 }}>
           <span class="seg">{[[0, 'النهارده'], [1, 'بكرة'], [2, 'بعد بكرة']].map(([n, l]) => <button key={n} aria-pressed={off === n} onClick={() => setOff(n)}>{l}</button>)}</span>
-          <span class="seg"><button aria-pressed={scope === 'mine'} onClick={() => setScope('mine')}>جلساتي</button><button aria-pressed={scope === 'all'} onClick={() => setScope('all')}>المكتب</button></span>
+          <span class="seg"><button aria-pressed={scope === 'all'} onClick={() => setScope('all')}>المكتب</button><button aria-pressed={scope === 'mine'} onClick={() => setScope('mine')}>جلساتي</button></span>
         </span>
       </div>
       {!items.length && <div class="mute" style={{ padding: 6 }}>مفيش جلسات {off === 0 ? 'النهارده' : off === 1 ? 'بكرة' : 'بعد بكرة'}.</div>}

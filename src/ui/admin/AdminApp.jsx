@@ -1,4 +1,6 @@
+import { OpenCaseCtx } from '../caseLink.jsx';
 import { h, Fragment } from 'preact';
+import { FontQuick } from '../FontSize.jsx';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { DoorSurface } from './HomeGrid.jsx';
 import { useApp, Icon, useLocal, toast } from '../kit.jsx';
@@ -262,7 +264,8 @@ export function AdminApp() {
   useEffect(() => { const k = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPal(true); } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
   const P = { stmts: Statements, dash: Dashboard, req: Requests, ledger: Ledger, holders: Holders, clients: Clients, companies: Companies, portal: Portal, bailiffs: Bailiffs, fees: Fees, reports: Reports, profit: Profit, bills: Bills, monthly: Monthly, staff: Staff, tasks: Tasks, sess: SessionsPage, cases: CasesPage, follow: FollowPage, lawyers: LawyersPage, works: WorksPage, books: Books, settings: Settings, archive: Archive, poas: Poas }[cur];
   const logo = settings.office?.logo;
-  if (isAndroid || (!isElectron && matchMedia('(max-width: 700px)').matches)) return <AdminProvider value={ctx}><AdminMobile pendCount={pend.length} /></AdminProvider>;
+  const openById = (id) => ctx.openCase(id);
+  if (isAndroid || (!isElectron && matchMedia('(max-width: 700px)').matches)) return <AdminProvider value={ctx}><OpenCaseCtx.Provider value={openById}><AdminMobile pendCount={pend.length} /></OpenCaseCtx.Provider></AdminProvider>;
 
   return (
     <div class="shell topnav">
@@ -273,6 +276,7 @@ export function AdminApp() {
         </nav>
         <div class="tn-end">
           <button class="tn-search" onClick={() => setPal(true)}><Icon name="search" size={18} /><span>ابحث في كل حاجة</span><kbd>Ctrl K</kbd></button>
+          <FontQuick />
           <span class="tn-user">{me?.name || 'المدير'}</span>
           {app.deputy && <button class="tn-link" onClick={() => app.switchView('lawyer')}>واجهة المحامي</button>}
           <button class="tn-link" onClick={() => auth.signOut()}>خروج</button>
@@ -280,7 +284,7 @@ export function AdminApp() {
       </header>
       {!landing && pageDoor.items.length > 1 && <div class="sub back"><button class="bk" onClick={() => openDoor(pageDoor)}><Icon name="arrow-right" size={16} />{pageDoor.name}</button><span class="crumb">{(NAV.find((x) => x[0] === cur) || [])[1]}</span></div>}
       <main class="main">
-        <AdminProvider value={ctx}>{landing ? <DoorSurface door={door} open={go} /> : caseFileId ? <CaseFilePage /> : <P />}</AdminProvider>
+        <AdminProvider value={ctx}><OpenCaseCtx.Provider value={openById}>{landing ? <DoorSurface door={door} open={go} /> : caseFileId ? <CaseFilePage /> : <P />}</OpenCaseCtx.Provider></AdminProvider>
       </main>
       {pal && <SearchPalette A={ctx} pages={NAV} go={go} onClose={() => setPal(false)} />}
     </div>

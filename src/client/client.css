@@ -98,3 +98,13 @@ button.cl-row { width: 100%; background: none; border: 0; text-align: right; cur
 .cl-frame { width: 380px; max-width: 100%; height: min(740px, 86vh); border-radius: 30px; overflow: hidden; border: 9px solid #101826; background: #000; box-shadow: 0 30px 80px rgba(0,0,0,.5); position: relative; }
 .cl-frame-col { display: grid; gap: 10px; justify-items: center; max-width: 100%; }
 .cl-x { background: #fff; border: 0; border-radius: 99px; padding: 6px 16px; cursor: pointer; font: 700 13px 'IBM Plex Sans Arabic', Tahoma, sans-serif; }
+.cl-seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.cl-seg button { flex: 1 1 auto; min-height: 40px; padding: 4px 10px; border-radius: 10px; border: 1px solid #d6dee2; background: #fff; font: inherit; cursor: pointer; }
+.cl-seg button[aria-pressed=true] { background: var(--cl-p, #1B3E63); color: #fff; border-color: transparent; }
+.cl-fq { border: 0; background: rgba(255,255,255,.18); color: inherit; border-radius: 10px; padding: 6px 10px; cursor: pointer; font: inherit; }
+.cl-login .cl-fq { background: #eef2f4; color: #1B3E63; }
+.fq { position: relative; display: inline-flex; }
+.fq > button { display: inline-flex; align-items: baseline; gap: 1px; }
+.fq-pop { position: absolute; top: calc(100% + 6px); inset-inline-end: 0; z-index: 60; display: grid; gap: 4px; min-width: 130px; padding: 6px; background: #fff; color: #13201c; border: 1px solid #d6dee2; border-radius: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.15); }
+.fq-pop button { border: 0; background: transparent; color: inherit; text-align: start; padding: 6px 10px; border-radius: 8px; cursor: pointer; font-family: inherit; }
+.fq-pop button[aria-pressed=true] { background: #1B3E63; color: #fff; }

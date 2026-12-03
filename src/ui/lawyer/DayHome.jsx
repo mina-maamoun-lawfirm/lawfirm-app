@@ -1,6 +1,7 @@
 // The lawyer's home: «يومي». Same look as the office's home (hero, metric band, attention list),
 // but about his work first: today's sessions, the next session, what needs him, then money.
 import { h } from 'preact';
+import { CaseLink } from '../caseLink.jsx';
 import { useMemo, useState } from 'preact/hooks';
 import { useApp, Icon } from '../kit.jsx';
 import { fmtDate, today, toArDigits, money } from '../format.js';
@@ -34,7 +35,7 @@ function NextSession({ s, c, all, onOpen, onExp, onDecide }) {
         <span class={'tag ' + (s.d === t ? 'amber' : '')}>{relDay(s.d, t)} · {dayName(s.d)} {fmtDate(s.d)}</span>
       </div>
       <div class="nx-court">{s.court}{s.circuit ? ` — دائرة ${s.circuit}` : ''}</div>
-      <div>{caseTitle(c) || s.title}{client ? <> · <b>{client}</b></> : ''}{c?.opponent ? <span class="mute"> ضد {c.opponent}</span> : ''}</div>
+      <div><CaseLink id={c?.id} strong={false}>{caseTitle(c) || s.title}</CaseLink>{client ? <> · <b>{client}</b></> : ''}{c?.opponent ? <span class="mute"> ضد {c.opponent}</span> : ''}</div>
       {last && <div class="mute" style={{ fontSize: 13 }}>آخر قرار: {last.decision}{last.note ? ` — ${last.note}` : ''}</div>}
       {s.note && <div class="mute" style={{ fontSize: 13 }}>ملاحظة: {s.note}</div>}
       <div class="acts" style={{ flexWrap: 'wrap' }}>

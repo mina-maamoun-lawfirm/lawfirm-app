@@ -114,3 +114,22 @@ describe('step lines in the settings editor', () => {
     expect(parseSteps(['  ', 'أ: ب, ج', 'د:'])).toEqual({ steps: ['أ', 'د'], docs: { أ: ['ب', 'ج'] } });
   });
 });
+
+import { fileInfo } from '../src/core/lawyerSessions.js';
+describe('file info for the lists', () => {
+  const T = '2026-12-04';
+  const L = { workTypes: [{ name: 'تأسيس', steps: ['أ', 'ب'] }] };
+  it('a case: status, the next session, the last decision', () => {
+    const ss = [{ caseId: 'a', d: '2026-11-01', status: 'done', decision: 'تأجيل' }, { caseId: 'a', d: '2026-12-10', status: 'upcoming', need: 'مذكرة' }, { caseId: 'x', d: '2026-12-05' }];
+    const r = fileInfo({ id: 'a' }, ss, L, T);
+    expect(r).toMatchObject({ st: 'open', lateDays: 0, p: null });
+    expect(r.next.need).toBe('مذكرة'); expect(r.last.decision).toBe('تأجيل');
+  });
+  it('a work whose follow-up passed is late; a finished one has no next', () => {
+    const late = fileInfo({ id: 'w', work: true, workType: 'تأسيس', stepsDone: ['أ'] }, [{ caseId: 'w', d: '2026-12-01', status: 'upcoming' }], L, T);
+    expect(late).toMatchObject({ st: 'wlate', lateDays: 3 });
+    expect(late.p.done).toEqual(['أ']);
+    expect(fileInfo({ id: 'w', work: true, workType: 'تأسيس', closed: true }, [{ caseId: 'w', d: '2026-12-01', status: 'upcoming' }], L, T)).toMatchObject({ st: 'wdone', next: null });
+    expect(fileInfo({ id: 'w', work: true, pending: true }, [], L, T).st).toBe('pending');
+  });
+});

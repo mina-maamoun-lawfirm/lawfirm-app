@@ -27,13 +27,11 @@ export function LawyerArchive({ archive }) {
 
 export function LawyerPoas({ poas, cases }) {
   const { idx, me, db, user, lists, settings } = useApp();
-  const [q, setQ] = useState(''), [all, setAll] = useState(false), [open, setOpen] = useState(false);
-  const myCc = new Set(cases.map((c) => c.cc));
-  const list = poas.filter((p) => (all ? true : (p.ccs || []).some((c) => myCc.has(c))) && (!p.pending || p.reqH === me.h));
+  const [q, setQ] = useState(''), [open, setOpen] = useState(false);
+  const list = poas.filter((p) => !p.pending || p.reqH === me.h);
   return (<>
     <div class="row" style={{ gap: 8 }}>
       <input value={q} onInput={(e) => setQ(e.target.value)} placeholder="دوّر بالموكل أو رقم التوكيل أو الرقم الداخلي" style={{ flex: 1, minWidth: 220 }} />
-      <div class="seg fixed"><button aria-pressed={!all} onClick={() => setAll(false)}>موكلين قضاياي</button><button aria-pressed={all} onClick={() => setAll(true)}>الكل</button></div>
       <button class="btn pri fixed" onClick={() => setOpen(true)}><Icon name="plus" />توكيل جديد</button>
     </div>
     <div class="mute" style={{ fontSize: 13 }}>دوس على زرار النسخ علشان تاخد صيغة التوكيل جاهزة للصحيفة.</div>

@@ -9,6 +9,8 @@ import './client.css';
 import { createAuth, createFirestore } from '../ui/auth.js';
 import { createDb } from '../data/db.js';
 import { appVersion } from '../ui/platform.js';
+import { applyFont } from '../ui/FontSize.jsx';
+applyFont();
 import { ClientView } from './ClientView.jsx';
 import { ClientLogin } from './ClientLogin.jsx';
 import { scheduleReminders, announceChanges } from './notify.js';

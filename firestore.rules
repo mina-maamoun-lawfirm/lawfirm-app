@@ -153,7 +153,7 @@ service cloud.firestore {
     // a lawyer registers his own papers and follows only those (h = his)
     match /bailiffs/{id} {
       allow read, write: if can('cases');
-      allow read: if active() && resource.data.h == me().h;
+      allow read: if active();
       allow create: if active() && request.resource.data.h == me().h && request.resource.data.by == request.auth.uid;
       allow update: if active() && resource.data.h == me().h && request.resource.data.h == me().h && request.resource.data.by == resource.data.by;
       allow delete: if active() && resource.data.h == me().h;

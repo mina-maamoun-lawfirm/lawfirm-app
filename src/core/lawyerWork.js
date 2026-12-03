@@ -9,7 +9,8 @@ const tsMonth = (ts) => (ts ? new Date(ts).toLocaleDateString('en-CA').slice(0, 
 const sessionsOf = (sessions, id) => sessions.filter((s) => s.caseId === id);
 
 /** His works are the ones he is assigned to; a work he filed that the office has not approved yet is listed too (flagged `pending`). */
-export const myWorks = (cases, h) => cases.filter((c) => c.work && (c.lawyers || []).includes(h));
+/** Works of one lawyer, or every work of the office when no lawyer is given. */
+export const myWorks = (cases, h) => cases.filter((c) => c.work && (!h || (c.lawyers || []).includes(h)));
 
 /** A work is finished when it was closed, or its last result is «انتهى العمل» with nothing after it. */
 export function workFinished(c, ss) {

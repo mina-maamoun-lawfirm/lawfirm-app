@@ -1,11 +1,12 @@
 import { h } from 'preact';
+import { FontSizePick } from '../FontSize.jsx';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useApp, Icon, Tile, Money, Field, Modal, run, toast, DateInput } from '../kit.jsx';
 import { fmtDate, today, toArDigits, money, timeAgo, ymLabel, thisMonth } from '../format.js';
 import { newId } from '../../data/db.js';
 import { addMonths } from '../../core/recurring.js';
 import { attendanceMonth, expenseInfoOf, DEFAULT_WORKDAYS } from '../../core/payroll.js';
-import { getMode, setMode, getZoom, setZoom } from '../theme.js';
+import { getMode, setMode } from '../theme.js';
 import { LangSeg } from '../i18n.jsx';
 import { caseTitle } from '../../core/cases.js';
 import { REPEATS, completion, taskLevel, sortTasks, selfTask } from '../../core/tasks.js';
@@ -29,9 +30,9 @@ export const finishTask = (db, x, note = '') => (x.status === 'done'
   ? db.setTaskDone(x.id, false)
   : REPEATS[x.repeat] ? db.patchTask(x.id, completion(x, { today: today(), note })) : db.setTaskDone(x.id, true, note));
 
-export function TaskForm({ x, cases, onClose }) {
+export function TaskForm({ x, cases, onClose, preset }) {
   const { db, me, user, idx } = useApp();
-  const [f, setF] = useState(() => ({ title: x?.title || '', note: x?.note || '', due: x?.due || '', caseId: x?.caseId || '', urgent: !!x?.urgent, repeat: x?.repeat || '' }));
+  const [f, setF] = useState(() => ({ title: x?.title || '', note: x?.note || '', due: x?.due || '', caseId: x?.caseId || preset?.caseId || '', urgent: !!x?.urgent, repeat: x?.repeat || '' }));
   const save = async () => {
     if (!f.title.trim()) return toast('اكتب المهمة');
     if (f.repeat && !f.due) return toast('المهمة المتكررة محتاجة ميعاد أول مرة');
@@ -186,13 +187,13 @@ export function SettleCard({ rows, reqs }) {
 
 // ---------------------------------------------------------------- display preferences
 export function DisplayPrefs() {
-  const [mode, setM] = useState(getMode()), [zoom, setZ] = useState(getZoom());
+  const [mode, setM] = useState(getMode());
   return (
     <div class="card form">
       <h3><Icon name="sun-moon" />الشكل</h3>
       <Field label="الألوان"><div class="seg">{[['auto', 'زي الموبايل'], ['light', 'فاتح'], ['dark', 'ليلي']].map(([k, l]) => <button key={k} aria-pressed={mode === k} onClick={() => { setMode(k); setM(k); }}>{l}</button>)}</div></Field>
       <Field label="اللغة"><LangSeg /></Field>
-      <Field label="حجم الخط"><div class="seg">{[[1, 'عادي'], [1.12, 'كبير'], [1.25, 'أكبر']].map(([k, l]) => <button key={k} aria-pressed={zoom === k} onClick={() => { setZoom(k); setZ(k); }}>{l}</button>)}</div></Field>
+      <Field label="حجم الخط"><FontSizePick /></Field>
     </div>
   );
 }

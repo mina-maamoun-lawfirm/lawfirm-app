@@ -1,6 +1,7 @@
 // «ما تم بالجلسات»: today's sessions and every past one with no decision, each recorded on its own line.
 // Saving rolls the next session onto the agenda (same court, circuit and lawyer) and the line disappears.
 import { h } from 'preact';
+import { CaseLink } from './caseLink.jsx';
 import { useState } from 'preact/hooks';
 import { useApp, Icon, Empty, DateInput } from './kit.jsx';
 import { fmtDate, today, toArDigits } from './format.js';
@@ -24,7 +25,7 @@ function Line({ s, c, L, showLawyer, canCases, all }) {
     <div class="card" style={{ display: 'grid', gap: 8, borderInlineStart: `4px solid ${late > 0 ? '#e24b4a' : 'var(--p)'}` }}>
       <div class="row" style={{ justifyContent: 'space-between', gap: 6 }}>
         <div style={{ minWidth: 0 }}>
-          {c?.work && <span class="tag" style={{ marginInlineEnd: 6 }}>عمل إداري</span>}<b>{caseTitle(c) || s.title}</b> <small class="mute">· {s.court}{s.circuit ? ` — دائرة ${s.circuit}` : ''}</small>
+          {c?.work && <span class="tag" style={{ marginInlineEnd: 6 }}>عمل إداري</span>}<CaseLink id={c?.id}>{caseTitle(c) || s.title}</CaseLink> <small class="mute">· {s.court}{s.circuit ? ` — دائرة ${s.circuit}` : ''}</small>
           <div class="mute" style={{ fontSize: 13 }}>{idx.ent[c?.cc || s.cc]?.name}{c?.opponent ? ` ضد ${c.opponent}` : ''}{showLawyer ? ` · ${idx.hol[s.h]?.name?.split(' ')[0] || ''}` : ''}</div>
         </div>
         <span class={'tag fixed ' + (late > 0 ? 'red' : 'green')}>{late > 0 ? `${dayName(s.d)} ${fmtDate(s.d)} — من ${toArDigits(late)} يوم` : 'النهارده'}</span>
@@ -54,6 +55,7 @@ function Line({ s, c, L, showLawyer, canCases, all }) {
 /** sessions: the ones this person may record (all for the office, his own for a lawyer). */
 export function SessionsDone({ sessions, cases, showLawyer, canCases }) {
   const { settings } = useApp();
+  const [limit, setLimit] = useState(30);
   const L = legalLists(settings, cases);
   const cIdx = Object.fromEntries(cases.map((c) => [c.id, c]));
   const list = toRecord(sessions, today());
@@ -61,7 +63,8 @@ export function SessionsDone({ sessions, cases, showLawyer, canCases }) {
   const late = list.filter((s) => s.d < today()).length;
   return (<>
     <div class="mute" style={{ fontSize: 13 }}>{late ? `فيه ${toArDigits(late)} جلسة عدّت من غير قرار، وفوقهم الأقدم. ` : ''}اختار القرار وميعاد الجلسة الجاية واحفظ، والجلسة الجاية هتترحّل على جدول الجلسات لوحدها.</div>
-    {list.map((s) => <Line key={s.id} s={s} c={cIdx[s.caseId]} L={L} showLawyer={showLawyer} canCases={canCases} all={sessions} />)}
+    {list.slice(0, limit).map((s) => <Line key={s.id} s={s} c={cIdx[s.caseId]} L={L} showLawyer={showLawyer} canCases={canCases} all={sessions} />)}
+    {list.length > limit && <button class="btn" onClick={() => setLimit(limit + 30)}>اعرض أكتر ({toArDigits(list.length - limit)} لسه)</button>}
   </>);
 }
 

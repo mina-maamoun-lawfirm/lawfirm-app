@@ -26,6 +26,12 @@ describe('a lawyer\'s works', () => {
     expect(r.map((x) => [x.c.id, x.state])).toEqual([['late', 'late'], ['soon', 'soon'], ['open', 'open'], ['none', 'open'], ['wait', 'pending'], ['done', 'done']]);
     expect(r[0]).toMatchObject({ lateDays: 6, next: '2026-12-04' });
   });
+
+  it('with no lawyer given, lists every work of the office (his own and his colleagues\')', () => {
+    const cases = [w('a'), w('b', { lawyers: ['h9'] }), w('c', { lawyers: [] }), { id: 'k', lawyers: ['h2'] }];
+    expect(worksWatch(cases, [], 'h2', T).map((x) => x.c.id)).toEqual(['a']);
+    expect(worksWatch(cases, [], null, T).map((x) => x.c.id).sort()).toEqual(['a', 'b', 'c']);
+  });
 });
 
 describe('closing time', () => {

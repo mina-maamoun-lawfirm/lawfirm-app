@@ -1,4 +1,5 @@
 import { h } from 'preact';
+import { FontQuick } from '../ui/FontSize.jsx';
 import { useState } from 'preact/hooks';
 import { errText } from '../ui/kit.jsx';
 import { toEnDigits } from '../ui/format.js';
@@ -21,6 +22,7 @@ export function ClientLogin({ auth, brand }) {
   };
   return (
     <div class="cl-login">
+      <div style={{ display: 'flex', justifyContent: 'flex-end' }}><FontQuick cls="cl-fq" /></div>
       <div class="brand">
         {brand?.logo ? <img src={brand.logo} alt="" /> : null}
         <h1>{brand?.name || 'مكتب مينا مأمون'}</h1>

@@ -1,7 +1,7 @@
 // The lawyer's calendar: a month or a week, a colour per day (late, today, upcoming, done), and the day's sessions under it.
 import { h } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
-import { useApp, Icon } from '../kit.jsx';
+import { Icon } from '../kit.jsx';
 import { fmtDate, today, toArDigits, ymLabel } from '../format.js';
 import { addDays } from '../../core/cases.js';
 import { monthGrid, shiftMonth, weekStart, dayMap, dayTone } from '../../core/lawyerSessions.js';
@@ -10,9 +10,8 @@ import { SessionRow, dayName } from './SessionRow.jsx';
 const HEAD = ['السبت', 'الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة'];
 
 export function SessionsCalendar({ mine, all, cIdx, onDec, onExp, onOpen }) {
-  const { me } = useApp();
   const t = today();
-  const [view, setView] = useState('month'), [scope, setScope] = useState('mine');
+  const [view, setView] = useState('month'), [scope, setScope] = useState('all');
   const [ym, setYm] = useState(t.slice(0, 7)), [wk, setWk] = useState(weekStart(t)), [sel, setSel] = useState(t);
   const list = scope === 'mine' ? mine : all;
   const map = useMemo(() => dayMap(list, t), [list, t]);
@@ -28,7 +27,7 @@ export function SessionsCalendar({ mine, all, cIdx, onDec, onExp, onOpen }) {
         <b><Icon name="calendar-days" /> التقويم</b>
         <span class="row" style={{ gap: 6 }}>
           <span class="seg"><button aria-pressed={view === 'month'} onClick={() => setView('month')}>شهر</button><button aria-pressed={view === 'week'} onClick={() => { setView('week'); setWk(weekStart(sel)); }}>أسبوع</button></span>
-          <span class="seg"><button aria-pressed={scope === 'mine'} onClick={() => setScope('mine')}>جلساتي</button><button aria-pressed={scope === 'all'} onClick={() => setScope('all')}>المكتب كله</button></span>
+          <span class="seg"><button aria-pressed={scope === 'all'} onClick={() => setScope('all')}>المكتب كله</button><button aria-pressed={scope === 'mine'} onClick={() => setScope('mine')}>جلساتي</button></span>
         </span>
       </div>
       <div class="row" style={{ justifyContent: 'space-between' }}>
@@ -48,8 +47,7 @@ export function SessionsCalendar({ mine, all, cIdx, onDec, onExp, onOpen }) {
         <div class="mute" style={{ fontSize: 13 }}>{dayName(sel)} {fmtDate(sel)}{sel === t ? ' — النهارده' : ''}</div>
         {!day.length && <div class="mute" style={{ padding: 8 }}>مفيش جلسات في اليوم ده.</div>}
         {day.map((s) => <div key={s.id}>
-          {scope === 'all' && s.h !== me?.h && <small class="tag" style={{ marginTop: 4 }}>{s.h ? <OwnerName id={s.h} /> : ''}</small>}
-          <SessionRow s={s} cIdx={cIdx} onDec={s.h === me?.h ? onDec : null} onExp={s.h === me?.h ? onExp : null} onOpen={onOpen} />
+          <SessionRow s={s} cIdx={cIdx} onDec={onDec} onExp={onExp} onOpen={onOpen} />
         </div>)}
       </div>
       {view === 'week' && !day.length && inView.length > 0 && <div class="mute" style={{ fontSize: 13 }}>في الأسبوع ده {toArDigits(inView.length)} جلسة — دوس على اليوم اللي عليه رقم.</div>}
@@ -57,4 +55,3 @@ export function SessionsCalendar({ mine, all, cIdx, onDec, onExp, onOpen }) {
   );
 }
 
-function OwnerName({ id }) { const { idx } = useApp(); return <>{idx.hol[id]?.name?.split(' ')[0] || ''}</>; }

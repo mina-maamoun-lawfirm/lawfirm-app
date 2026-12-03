@@ -1,4 +1,6 @@
 import { h } from 'preact';
+import { FontQuick } from '../FontSize.jsx';
+import { FontSizePick } from '../FontSize.jsx';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useAdmin } from './AdminApp.jsx';
 import { Money, Icon, Empty, useLocal } from '../kit.jsx';
@@ -60,7 +62,7 @@ export function AdminMobile({ pendCount }) {
       <header>
         <div class="row" style={{ justifyContent: 'space-between' }}>
           <span class="fixed row" style={{ gap: 10 }}>{logo ? <img class="mh-logo" src={logo} /> : <span class="mh-logo">م</span>}<b style={{ fontSize: 13, letterSpacing: 0.4 }}>{APP_NAME}</b></span>
-          <span class="fixed mh-user">{me?.name || 'المدير'}</span>
+          <span class="fixed row" style={{ gap: 8 }}><FontQuick /><span class="mh-user">{me?.name || 'المدير'}</span></span>
         </div>
         <div class="mh-k">رصيد الخزنة {calc && !calc.check.ok ? '— فيه فرق في الفحص' : ''}</div>
         <div class="bal num">{calc ? money(calc.b.treasury) : '…'}</div>
@@ -154,6 +156,7 @@ function More({ setSub }) {
         <div class="seg">{[['auto', 'تلقائي'], ['light', 'فاتح'], ['dark', 'غامق']].map(([k, l]) => <button key={k} aria-pressed={mode === k} onClick={() => { setM(k); setMode(k); }}>{l}</button>)}</div>
       </div>
       <div class="card form"><h3><Icon name="languages" />اللغة</h3><LangSeg /></div>
+      <div class="card form"><h3><Icon name="a-large-small" />حجم الخط</h3><FontSizePick /></div>
       <BioBox />
       <UpdateBox />
       {A.deputy && <button class="btn" onClick={() => A.switchView('lawyer')}>واجهة المحامي</button>}

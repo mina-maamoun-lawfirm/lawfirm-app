@@ -1,4 +1,6 @@
 import { h } from 'preact';
+import { FontQuick } from '../FontSize.jsx';
+import { OpenCaseCtx } from '../caseLink.jsx';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useApp, Money, Icon, Tile, Combo, Field, Modal, run, toast, Empty, SureButton, useLocal, DateInput } from '../kit.jsx';
 import { fmtDate, parseAmount, today, timeAgo, toArDigits, money, ymLabel } from '../format.js';
@@ -22,7 +24,8 @@ import { overdueOut } from '../../core/archive.js';
 import { archSettings } from '../ArchiveParts.jsx';
 import { missingDecisions, addDays } from '../../core/cases.js';
 import { markPending } from '../../core/edits.js';
-import { TasksCard, SettleCard, DisplayPrefs } from './Extras.jsx';
+import { TasksCard, SettleCard, DisplayPrefs, TaskForm } from './Extras.jsx';
+import { caseTitle } from '../../core/cases.js';
 import { SearchTrigger, SearchPalette, ClientCard, PoaCard, FileCard } from './LawyerSearch.jsx';
 import { LawyerWorks } from './LawyerWorks.jsx';
 import { LawyerBailiffs } from './LawyerBailiffs.jsx';
@@ -32,8 +35,9 @@ import { paperWatch, bailiffOpts } from '../../core/bailiffs.js';
 import { taskWatch } from '../../core/tasks.js';
 
 /** The four doors, same on desktop (top bar) and phone (tab bar). Every page belongs to one door. */
-const DOOR_OF = { home: 'اليوم', sess: 'القضايا', works: 'القضايا', tasks: 'القضايا', bf: 'القضايا', poas: 'القضايا', arch: 'القضايا', new: 'فلوسي', reqs: 'فلوسي', stmt: 'فلوسي', cust: 'فلوسي', att: 'أنا', rep: 'أنا', acct: 'أنا' };
-const DOOR_LIST = [['اليوم', 'house', ['home']], ['القضايا', 'scale', ['sess', 'works', 'tasks', 'bf', 'poas', 'arch']], ['فلوسي', 'wallet', ['new', 'reqs', 'stmt', 'cust']], ['أنا', 'user-round', ['att', 'rep', 'acct']]];
+const DOOR_OF = { home: 'اليوم', sess: 'القضايا', works: 'القضايا', tasks: 'اليوم', bf: 'القضايا', poas: 'القضايا', arch: 'القضايا', new: 'فلوسي', reqs: 'فلوسي', stmt: 'فلوسي', cust: 'فلوسي', att: 'أنا', rep: 'أنا', acct: 'أنا' };
+// «اليوم» is what is his (sessions, works, papers, tasks); «القضايا» is the whole office's work
+const DOOR_LIST = [['اليوم', 'house', ['home', 'tasks']], ['القضايا', 'scale', ['sess', 'works', 'bf', 'poas', 'arch']], ['فلوسي', 'wallet', ['new', 'reqs', 'stmt', 'cust']], ['أنا', 'user-round', ['att', 'rep', 'acct']]];
 
 export function LawyerApp() {
   const app = useApp();
@@ -48,7 +52,7 @@ export function LawyerApp() {
   const [pal, setPal] = useState(false), [clientId, setClientId] = useState(null), [poaView, setPoaView] = useState(null), [fileView, setFileView] = useState(null);
   const [tab, setTab] = useState('home');
   const [doorLast, setDoorLast] = useState({}); // the page he was last on inside each door
-  const [openCase, setOpenCase] = useState(null);
+  const [openCase, setOpenCase] = useState(null), [taskFor, setTaskFor] = useState(null);
   const [edit, setEdit] = useState(null);
   const [upd, setUpd] = useState(null);
   const prev = useRef(null);
@@ -61,7 +65,7 @@ export function LawyerApp() {
       db.watchOuts(setOuts, () => {}, { h: me.h }), db.watchTasks(setTasks, () => {}, { h: me.h }),
       watchAllCases(), db.watchSessions(setSessions, () => {}), db.watchNewClients(setMyClients, () => {}, { h: me.h }), db.watchCaseEdits(setEdits, () => {}, { h: me.h }),
       db.watchArchive(setArchive, () => {}), db.watchBoxes(setBoxes, () => {}), db.watchPoas(setPoas, () => {}),
-      db.watchPhones(setPhones, () => {}), db.watchBailiffs((m) => { setBailiffs(m); setBfErr(''); }, (e) => setBfErr(e?.code || 'error'), { h: me.h })];
+      db.watchPhones(setPhones, () => {}), db.watchBailiffs((m) => { setBailiffs(m); setBfErr(''); }, (e) => setBfErr(e?.code || 'error'))];
     return () => offs.forEach((f) => f());
   }, [me.h, user.uid]);
   useEffect(() => { const k = (e) => { if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'k') { e.preventDefault(); setPal(true); } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
@@ -149,10 +153,12 @@ export function LawyerApp() {
   const worksRows = useMemo(() => worksWatch(cases, sessions, me.h, today()), [cases, sessions, me.h]);
   const lateWorks = worksRows.filter((x) => x.state === 'late').length;
   const bfOpts = useMemo(() => bailiffOpts(app.settings), [app.settings]);
-  const bfWatch = useMemo(() => paperWatch(bailiffs, today(), bfOpts), [bailiffs, bfOpts]);
+  const myPapers = useMemo(() => Object.fromEntries(Object.entries(bailiffs).filter(([, p]) => p.h === me.h)), [bailiffs, me.h]);
+  const bfWatch = useMemo(() => paperWatch(myPapers, today(), bfOpts), [myPapers, bfOpts]);
   const needTasks = taskWatch(tasks, today()).need.length;
   // page → [title, icon, badge]
-  const PAGES = { home: ['اليوم', 'house'], sess: ['القضايا والجلسات', 'scale', missN], works: ['أعمالي الإدارية', 'landmark', lateWorks], tasks: ['مهامي', 'list-checks', needTasks], bf: ['المحضرين', 'mailbox', bfWatch.count], poas: ['التوكيلات', 'stamp'], arch: ['الحفظ', 'archive', archOut],
+  const homeN = (missN || 0) + lateWorks + (bfWatch.count || 0);
+  const PAGES = { home: ['اليوم', 'house', homeN], sess: ['القضايا والجلسات', 'scale'], works: ['الأعمال الإدارية', 'landmark'], tasks: ['مهامي', 'list-checks', needTasks], bf: ['المحضرين', 'mailbox'], poas: ['التوكيلات', 'stamp'], arch: ['الحفظ', 'archive', archOut],
     new: ['مصروف جديد', 'circle-plus'], reqs: ['طلباتي', 'inbox', rejected.length], stmt: ['كشف حسابي', 'file-text'], cust: ['العهدة والتسوية', 'hand-coins'], att: ['حضوري وإجازاتي', 'calendar-days'], rep: ['تقريري', 'chart-column'], acct: ['حسابي', 'user-round'] };
   const sumBadge = (keys) => { let n = 0; for (const k of keys) { const b = PAGES[k][2]; if (b === '!') return '!'; n += b || 0; } return n; };
   const DOORS = DOOR_LIST.map(([name, icon, keys]) => ({ name, icon, items: keys.filter((k) => desk || k !== 'new').map((k) => [k, ...PAGES[k]]), badge: sumBadge(keys) }));
@@ -172,9 +178,9 @@ export function LawyerApp() {
     works: <LawyerWorks cases={cases} sessions={sessions} extraEnts={extraEnts} poas={poas} onOpenCase={setOpenCase} />,
     bf: <LawyerBailiffs papers={bailiffs} err={bfErr} cases={cases} />,
     rep: <MyReport data={{ cases, sessions, reqs, rows: rows || [], checks, fixes, leaves }} />,
-    sess: <MySessions extraEnts={extraEnts} sessions={mine} all={sessions} cases={cases} edits={edits} onExp={sessExp} me={me} archive={archive} boxes={boxes} poas={poas} />,
+    sess: <MySessions extraEnts={extraEnts} sessions={sessions} all={sessions} cases={cases} edits={edits} onExp={sessExp} me={me} archive={archive} boxes={boxes} poas={poas} />,
     arch: <LawyerArchive archive={archive} />,
-    poas: <LawyerPoas poas={poas} cases={cases.filter((c) => (c.lawyers || []).includes(me.h))} />,
+    poas: <LawyerPoas poas={poas} cases={cases} />,
     att: <MyAttendance checks={checks} fixes={fixes} leaves={leaves} slips={slips} reqs={reqs} rows={rows} />,
     acct: <><DisplayPrefs /><Account /></>,
   };
@@ -187,12 +193,16 @@ export function LawyerApp() {
     {poaView && <PoaCard p={poaView} onClose={() => setPoaView(null)} />}
     {fileView && <FileCard f={fileView} onClose={() => setFileView(null)} />}
   </>);
-  const caseModal = openCase && <CaseFile id={openCase} cases={cases} sessions={sessions} edits={edits} extraEnts={extraEnts} archive={archive} boxes={boxes} poas={poas} onClose={() => setOpenCase(null)} />;
+  // from any file: an expense on it (the form opens with the client and the file filled in) or a task tied to it
+  const fileExpense = (c) => { setOpenCase(null); setPreset({ cc: c.cc, st: `${caseTitle(c)}${c.court ? ' — ' + c.court : ''}`, k: Date.now() }); go('new'); };
+  const fileTask = (c) => { setOpenCase(null); setTaskFor(c.id); };
+  const caseModal = (<>{openCase && <CaseFile id={openCase} cases={cases} sessions={sessions} edits={edits} extraEnts={extraEnts} archive={archive} boxes={boxes} poas={poas} onClose={() => setOpenCase(null)} onExpense={fileExpense} onTask={fileTask} />}
+    {taskFor && <TaskForm x={null} preset={{ caseId: taskFor }} cases={cases} onClose={() => setTaskFor(null)} />}</>);
   const updBar = upd && <div class="alert amber"><Icon name="download" />فيه نسخة جديدة ({upd.version}). <button class="lnk" onClick={() => openExternal(upd.url)}>نزّلها</button></div>;
   const subRow = door.items.length > 1 && <div class="sub">{door.items.map(([k, label, icon, b]) => <button key={k} aria-current={cur === k} onClick={() => go(k)}><Icon name={icon} size={16} />{label}{b ? <span class="badge">{badgeOf(b)}</span> : null}</button>)}</div>;
 
   if (desk) {
-    return (
+    return (<OpenCaseCtx.Provider value={setOpenCase}>
       <div class="shell topnav lw">
         <header class="tn">
           <div class="tn-brand">{logo ? <img src={logo} alt="" /> : <span class="logo">م</span>}<span><b>{APP_NAME}</b></span></div>
@@ -201,6 +211,7 @@ export function LawyerApp() {
           </nav>
           <SearchTrigger desk onOpen={() => setPal(true)} />
           <div class="tn-end">
+            <FontQuick />
             <span class="tn-user">{me.name}</span>
             {app.deputy && <button class="tn-link" onClick={() => app.switchView('admin')}>واجهة الإدارة</button>}
             <button class="tn-link" onClick={() => auth.signOut()}>خروج</button>
@@ -213,14 +224,14 @@ export function LawyerApp() {
         </main>
         {editModal}{caseModal}{searchModals}
       </div>
-    );
+    </OpenCaseCtx.Provider>);
   }
   // phone: الرئيسية / القضايا / + / فلوسي / أنا
   const TABS = [['home', 'الرئيسية', 'house'], ['sess', 'القضايا', 'scale', missN], ['new', '', 'plus'], ['reqs', 'فلوسي', 'wallet', rejected.length], ['att', 'أنا', 'user-round']];
   const on = (k) => (k === 'new' ? cur === 'new' : cur !== 'new' && DOOR_OF[cur] === DOOR_OF[k]);
-  return (
+  return (<OpenCaseCtx.Provider value={setOpenCase}>
     <div class="mob">
-      <div class="msb"><SearchTrigger onOpen={() => setPal(true)} /></div>
+      <div class="msb" style={{ display: 'flex', gap: 8, alignItems: 'center' }}><div style={{ flex: 1, minWidth: 0 }}><SearchTrigger onOpen={() => setPal(true)} /></div><FontQuick /></div>
       {cur === 'home' ? null : (
         <header style={{ paddingBottom: 14 }}>
           <div class="row" style={{ justifyContent: 'space-between' }}>
@@ -236,7 +247,7 @@ export function LawyerApp() {
         : <button key={k} aria-current={on(k)} onClick={() => go(doorLast[DOOR_OF[k]] || k)}><Icon name={ic} />{l}{b ? <span class="badge">{badgeOf(b)}</span> : null}</button>)}</div></nav>
       {editModal}{caseModal}{searchModals}
     </div>
-  );
+  </OpenCaseCtx.Provider>);
 }
 
 /** Why the day chosen for an expense is not an ordinary work day for this lawyer (so it won't count as a work day on its own). */

@@ -1,5 +1,7 @@
 // The owner's cases section: الجلسات · القضايا (cards) · محتاج متابعة · توزيع القضايا · الأعمال الإدارية, and the case file page.
 import { h, createContext } from 'preact';
+import { FileList, ViewToggle, useFileView } from '../FileViews.jsx';
+import { fileInfo } from '../../core/lawyerSessions.js';
 import { useContext, useEffect, useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
 import { Icon, Empty, run, toast, useLocal, SureButton, DateInput } from '../kit.jsx';
@@ -117,6 +119,7 @@ export function CasesBody() {
   const [court, setCourt] = useState(''), [cir, setCir] = useState('');
   const [lim, setLim] = useState(PAGE);
   const [nu, setNu] = useState(false);
+  const [view, setView] = useFileView('casesView', 'grid');
   useEffect(() => setLim(PAGE), [q, st, who, quick, court, cir]);
   const L = useMemo(() => legalLists(settings, cases), [settings, cases]);
   const ct = findCourt(L.courts, court);
@@ -138,11 +141,13 @@ export function CasesBody() {
       {ct && <select value={cir} onChange={(e) => setCir(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="">كل الدوائر</option>{ct.circuits.map((d) => <option value={d.name}>دائرة {d.name}{d.desc ? ` (${d.desc})` : ''}</option>)}</select>}
       <select value={st} onChange={(e) => setSt(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="active">مفتوحة</option>{Object.entries(CASE_STATUS).map(([k2, l]) => <option value={k2}>{l}</option>)}<option value="all">الكل</option></select>
       <select value={who} onChange={(e) => setWho(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="">كل المحامين</option>{lawyers.map((x) => <option value={x.id}>{x.name}</option>)}</select>
+      <ViewToggle value={view} onChange={setView} />
       <button class="btn pri" onClick={() => setNu(true)}><Icon name="plus" />قضية جديدة</button>
     </div>
     <div class="qf">{QUICK.map(([f, l]) => { const n = count(f); return (f === 'all' || n > 0 || quick === f) ? <button key={f} aria-pressed={quick === f} onClick={() => setQuick(f)}>{l}<b class="num">{num(n)}</b></button> : null; })}</div>
     {!list.length ? <Empty>{cases.length ? 'مفيش قضايا بالشكل ده' : 'ابدأ بإضافة أول قضية، ومعاها ميعاد أول جلسة'}</Empty> : (<>
-      <div class="cgrid">{list.slice(0, lim).map((x) => <CaseCardView key={x.c.id} x={x} onOpen={openCase} />)}</div>
+      {view === 'grid' ? <div class="cgrid">{list.slice(0, lim).map((x) => <CaseCardView key={x.c.id} x={x} onOpen={openCase} />)}</div>
+        : <div class="card"><FileList items={list.slice(0, lim).map((x) => fileInfo(x.c, x.ss, L, today()))} mode="list" onOpen={openCase} /></div>}
       {list.length > lim && <div style={{ textAlign: 'center' }}><button class="btn" onClick={() => setLim(lim + PAGE)}>{`اعرض ${num(Math.min(PAGE, list.length - lim))} قضية كمان (باقي ${num(list.length - lim)})`}</button></div>}
     </>)}
     {nu && <CaseModal c={null} onClose={() => setNu(false)} />}
