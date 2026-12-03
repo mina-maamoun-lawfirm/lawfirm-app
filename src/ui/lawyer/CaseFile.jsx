@@ -6,7 +6,7 @@ import { useApp, Icon, Modal, Field, run, toast, DateInput, SureButton } from '.
 import { fmtDate, today, toArDigits } from '../format.js';
 import { caseTitle, CASE_STATUS, caseStatus } from '../../core/cases.js';
 import { inoLabel } from '../../core/works.js';
-import { legalLists, currentCircuit, canonCourt } from '../../core/legal.js';
+import { legalLists, currentCircuit, canonCourt, workProgress } from '../../core/legal.js';
 import { CaseForm, WorkForm } from '../CaseForm.jsx';
 import { DecisionModal } from '../Decision.jsx';
 import { ArchiveModal, fileFromCase } from '../ArchiveParts.jsx';
@@ -75,6 +75,20 @@ export function CaseFile({ id, cases, sessions, edits = [], extraEnts = [], arch
         </div>}
         {c.notes && <div class="card" style={{ background: 'var(--bg)' }}>{c.notes}</div>}
         {archive.filter((x) => x.caseId === c.id).map((x) => <div key={x.id} class="alert green"><Icon name="archive" />{x.pending ? 'فيه طلب حفظ للملف مستني الاعتماد' : `الملف محفوظ في ${x.box} — رقم ${toArDigits(x.no)} (${x.status})`}</div>)}
+        {c.work && !c.pending && (() => {
+          const p = workProgress(c, ss, L); if (!p.steps.length) return null;
+          const stepWait = waiting.some((e) => e.kind === 'case' && 'stepsDone' in (e.changes || {}));
+          const tick = (x) => {
+            if (stepWait) return toast('فيه اقتراح خطوات مستني اعتماد المكتب');
+            const mine = c.stepsDone || [], isMine = mine.includes(x);
+            if (p.done.includes(x) && !isMine) return toast('الخطوة دي اتعلّمت من نتيجة متابعة');
+            propose({ kind: 'case', changes: { stepsDone: isMine ? mine.filter((y) => y !== x) : [...mine, x] } }, isMine ? 'اتبعت للمكتب: الخطوة لسه ماخلصتش' : 'اتبعت للمكتب: الخطوة خلصت');
+          };
+          return <section class="card"><h3><Icon name="list-checks" />الخطوات ({toArDigits(p.done.length)} / {toArDigits(p.steps.length)})</h3>
+            <div class="row" style={{ gap: 6 }}>{p.steps.map((x) => { const d = p.done.includes(x); return <button key={x} class={'btn sm fixed' + (d ? ' ok' : '')} aria-pressed={d} disabled={stepWait} onClick={() => tick(x)}>{d ? '✓ ' : ''}{x}</button>; })}</div>
+            <div class="mute" style={{ fontSize: 13 }}>{stepWait ? 'فيه تعديل في الخطوات مستني اعتماد المكتب.' : 'دوس على الخطوة اللي خلصت، وهتتبعت للمكتب علشان يعتمدها.'}</div>
+          </section>;
+        })()}
         <section class="card"><h3><Icon name="history" />{c.work ? 'المتابعات' : 'الجلسات'}</h3>
           {!ss.length && <div class="mute">مفيش جلسات</div>}
           {ss.map((s) => <div key={s.id} class="act" style={{ flexWrap: 'wrap' }}>

@@ -31,6 +31,7 @@ export function diffCase(orig, next, fields = fieldsOf(orig)) {
 export function applyChanges(c, changes) {
   const out = { ...c };
   for (const [k, v] of Object.entries(changes || {})) { if (v === '' && k === 'poaId') delete out[k]; else out[k] = v; }
+  if ('closed' in (changes || {})) { if (out.closed && !c?.closed) out.closedAt = Date.now(); else if (!out.closed) delete out.closedAt; } // when it was closed, for the monthly report
   return out;
 }
 

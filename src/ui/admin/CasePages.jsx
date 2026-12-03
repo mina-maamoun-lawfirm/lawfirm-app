@@ -21,6 +21,7 @@ import { isPhoneLayout } from '../platform.js';
 import { BailiffsBody } from './Bailiffs.jsx';
 import { Agenda, WorkList, Deadlines, ClientMessages, PendingCases, EndedMine, CourtNamesFix, CaseBody, CaseModal, clientMsgCount } from './Cases.jsx';
 import { WorkConvertAlert } from './WorkConvert.jsx';
+import { LawyerReportModal } from '../lawyer/LawyerReport.jsx';
 
 const DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
 const dayName = (d) => DAYS[new Date(d + 'T12:00:00Z').getUTCDay()];
@@ -225,6 +226,7 @@ export function LawyersBody() {
   const { cases = [], sessions = [], idx } = useAdmin();
   const go = useGo();
   const t = today();
+  const [rep, setRep] = useState(null);
   const lawyers = useLawyers();
   const { rows, unassigned } = useMemo(() => lawyerLoad(cases, sessions, lawyers.map((x) => x.id), t), [cases, sessions, lawyers, t]);
   const sorted = [...rows].sort((a, b) => (b.missing - a.missing) || (b.week - a.week) || (b.cases - a.cases));
@@ -242,8 +244,10 @@ export function LawyersBody() {
         <div class="row" style={{ gap: 6 }}>
           <button class="btn sm" onClick={() => open(r.h, 'cases', 'lf.caseWho')}>قضاياه</button>
           <button class="btn sm" onClick={() => open(r.h, 'sess', 'lf.agWho')}>جلساته</button>
+          <button class="btn sm" onClick={() => setRep(r.h)}>تقريره</button>
         </div>
       </div>))}</div>}
+    {rep && <LawyerReportModal lawyer={rep} cases={cases} sessions={sessions} onClose={() => setRep(null)} />}
   </>);
 }
 export function LawyersPage() { return <><Top title="توزيع القضايا" /><div class="page"><LawyersBody /></div></>; }

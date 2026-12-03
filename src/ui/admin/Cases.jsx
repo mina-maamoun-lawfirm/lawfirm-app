@@ -328,7 +328,7 @@ function CaseBody({ c: c0, onClose, newWork, header }) {
         {can('cases') && <div class="acts" style={{ justifyContent: 'flex-start' }}>
           <button class="btn" onClick={() => setEdit(true)}><Icon name="pencil" />{c.work ? 'تعديل بيانات العمل' : 'تعديل بيانات القضية'}</button>
           {!c.work && c.degree !== 'نقض' && <button class="btn" onClick={newDegree}><Icon name="git-branch-plus" />{c.degree === 'أول درجة' ? 'رفع استئناف' : 'طعن بالنقض'}</button>}
-          <button class="btn" onClick={() => run(() => db.saveCase({ ...c, closed: !c.closed }), c.closed ? 'اتفتحت تاني' : 'اتقفل — تقدر تحفظ الملف دلوقتي')}>{c.closed ? (c.work ? 'افتح العمل تاني' : 'افتح القضية تاني') : (c.work ? 'اقفل العمل (خلص)' : 'اقفل القضية (انتهت)')}</button>
+          <button class="btn" onClick={() => run(() => db.saveCase(c.closed ? (({ closedAt, ...r }) => ({ ...r, closed: false }))(c) : { ...c, closed: true, closedAt: Date.now() }), c.closed ? 'اتفتحت تاني' : 'اتقفل — تقدر تحفظ الملف دلوقتي')}>{c.closed ? (c.work ? 'افتح العمل تاني' : 'افتح القضية تاني') : (c.work ? 'اقفل العمل (خلص)' : 'اقفل القضية (انتهت)')}</button>
           {!archive.some((f) => f.caseId === c.id) && !maybeArch.length && <button class={'btn' + (c.closed ? ' pri' : '')} onClick={() => setArch(fileFromCase(c, sessions))}><Icon name="archive" />حفظ الملف</button>}
           {c.work && c.wasCase && <SureButton cls="btn" onClick={() => run(async () => { const r = revertToCase(c, ss); await db.saveCase(r.doc); for (const x of r.sessions) await db.saveSession(x); }, 'رجعت قضية').then(onClose)}>رجّعها قضية</SureButton>}
           <SureButton onClick={() => run(() => db.deleteCase(c.id), 'اتمسحت').then(onClose)}>{c.work ? 'مسح العمل' : 'مسح القضية'}</SureButton>

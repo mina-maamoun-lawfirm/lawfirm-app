@@ -209,6 +209,7 @@ export function createDb(F, fs) {
     watchTasks: (cb, err, { h } = {}) => F.onSnapshot(h ? F.query(c('tasks'), F.where('h', '==', h)) : c('tasks'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
     saveTask: (t) => { const { id, ...rest } = t; return F.setDoc(d('tasks', id || newId()), JSON.parse(JSON.stringify(rest))); },
     deleteTask: (id) => F.deleteDoc(d('tasks', id)),
+    patchTask: (id, patch) => F.updateDoc(d('tasks', id), JSON.parse(JSON.stringify(patch))), // a repeating task moves on instead of closing
     setTaskDone: (id, done, note = '') => F.updateDoc(d('tasks', id), { status: done ? 'done' : 'open', doneAt: done ? Date.now() : 0, doneNote: note }),
     decideSettle: (id, ok, reason, by) => F.updateDoc(d('requests', id), { status: ok ? 'approved' : 'rejected', reason: reason || '', doneBy: by, doneAt: Date.now() }),
 
@@ -236,7 +237,7 @@ export function createDb(F, fs) {
     deletePortal: (cc) => F.deleteDoc(d('portal', cc)),
     watchPortalMine: (uid, cb, err) => F.onSnapshot(d('portalUsers', uid), (s) => cb(data(s)), err),
     watchPortal: (cc, cb, err) => F.onSnapshot(d('portal', cc), (s) => cb(data(s)), err),
-    watchBailiffs: (cb, err) => F.onSnapshot(c('bailiffs'), (s) => cb(Object.fromEntries(s.docs.map((x) => [x.id, x.data()]))), err),
+    watchBailiffs: (cb, err, { h } = {}) => F.onSnapshot(h ? F.query(c('bailiffs'), F.where('h', '==', h)) : c('bailiffs'), (s) => cb(Object.fromEntries(s.docs.map((x) => [x.id, x.data()]))), err), // a lawyer reads only the papers he registered
     saveBailiff: (id, v) => F.setDoc(d('bailiffs', id), JSON.parse(JSON.stringify({ ...v, upd: Date.now() }))),
     deleteBailiff: (id) => F.deleteDoc(d('bailiffs', id)),
     /** One-time move of the archive sheet and the POA book (replaces what was imported before). */

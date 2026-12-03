@@ -32,7 +32,8 @@ service cloud.firestore {
         || (can('close_year') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['closedYears'])
             && closed(request.resource.data).hasAll(closed(resource.data)));
     }
-    match /config/phones { allow read: if staff(); allow write: if can('settings') || can('reports'); }
+    // client phones: the office and every active lawyer (the lawyer's search shows them)
+    match /config/phones { allow read: if staff() || active(); allow write: if can('settings') || can('reports'); }
     match /public/login { allow read: if true; allow write: if can('users'); }
 
     match /users/{uid} {
@@ -112,7 +113,9 @@ service cloud.firestore {
       allow create: if can('tasks') || (active() && request.resource.data.h == me().h && request.resource.data.self == true);
       allow delete: if can('tasks') || (myTask() && resource.data.self == true);
       allow update: if can('tasks') || (myTask() && request.resource.data.h == me().h
-        && (resource.data.self == true || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'doneAt', 'doneNote'])));
+        && (resource.data.self == true || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'doneAt', 'doneNote'])
+          // a repeating task moves on to its next date and logs the one he did
+          || (resource.data.get('repeat', '') != '' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'doneAt', 'doneNote', 'due', 'log']))));
     }
     // new clients added by a lawyer wait for the office to approve them
     match /newclients/{id} {
@@ -146,9 +149,14 @@ service cloud.firestore {
       allow read: if can('clients') || can('cases') || can('settings') || can('reports');
       allow write: if can('clients') || can('settings');
     }
-    // ---- bailiffs' paper (announcements and warnings handed to a bailiffs' office): the office only
+    // ---- bailiffs' paper (announcements and warnings handed to a bailiffs' office): the office sees and changes all of them;
+    // a lawyer registers his own papers and follows only those (h = his)
     match /bailiffs/{id} {
       allow read, write: if can('cases');
+      allow read: if active() && resource.data.h == me().h;
+      allow create: if active() && request.resource.data.h == me().h && request.resource.data.by == request.auth.uid;
+      allow update: if active() && resource.data.h == me().h && request.resource.data.h == me().h && request.resource.data.by == resource.data.by;
+      allow delete: if active() && resource.data.h == me().h;
     }
     match /boxes/{id} {
       allow read: if can('cases') || active();

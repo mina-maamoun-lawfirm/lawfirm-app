@@ -1,48 +1,96 @@
 import { h } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { useApp, Icon, Tile, Money, Field, run, toast, DateInput } from '../kit.jsx';
+import { useApp, Icon, Tile, Money, Field, Modal, run, toast, DateInput } from '../kit.jsx';
 import { fmtDate, today, toArDigits, money, timeAgo, ymLabel, thisMonth } from '../format.js';
 import { newId } from '../../data/db.js';
 import { addMonths } from '../../core/recurring.js';
 import { attendanceMonth, expenseInfoOf, DEFAULT_WORKDAYS } from '../../core/payroll.js';
 import { getMode, setMode, getZoom, setZoom } from '../theme.js';
 import { LangSeg } from '../i18n.jsx';
+import { caseTitle } from '../../core/cases.js';
+import { REPEATS, completion, taskLevel, sortTasks, selfTask } from '../../core/tasks.js';
+import { TaskFields } from '../TaskFields.jsx';
 
 // ---------------------------------------------------------------- tasks
-export function TasksCard({ tasks, all }) {
-  const { db, me, user } = useApp();
-  const [nt, setNt] = useState({ title: '', due: '' });
-  const addSelf = () => { if (!nt.title.trim()) return toast('اكتب المهمة'); run(() => db.saveTask({ h: me.h, name: me.name, self: true, title: nt.title.trim(), note: '', due: nt.due, by: user.uid, ts: Date.now(), status: 'open', doneAt: 0, doneNote: '' }), 'اتضافت').then((ok) => ok && setNt({ title: '', due: '' })); };
+/** A task's tags: urgent, repeat, and the case it is about (a tap opens its file). */
+export function TaskTags({ x, cIdx, onOpenCase }) {
+  const c = x.caseId && cIdx?.[x.caseId];
+  return (
+    <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 4 }}>
+      {x.urgent && x.status !== 'done' && <span class="tag red">عاجل</span>}
+      {REPEATS[x.repeat] && <span class="tag"><Icon name="repeat" size={13} /> {REPEATS[x.repeat]}</span>}
+      {c && <button class="tag" style={{ border: 0, cursor: 'pointer' }} onClick={() => onOpenCase?.(c.id)}><Icon name={c.work ? 'landmark' : 'scale'} size={13} /> {caseTitle(c)}</button>}
+    </span>
+  );
+}
+
+/** Complete (or reopen) a task: a repeating one moves to its next date. */
+export const finishTask = (db, x, note = '') => (x.status === 'done'
+  ? db.setTaskDone(x.id, false)
+  : REPEATS[x.repeat] ? db.patchTask(x.id, completion(x, { today: today(), note })) : db.setTaskDone(x.id, true, note));
+
+export function TaskForm({ x, cases, onClose }) {
+  const { db, me, user, idx } = useApp();
+  const [f, setF] = useState(() => ({ title: x?.title || '', note: x?.note || '', due: x?.due || '', caseId: x?.caseId || '', urgent: !!x?.urgent, repeat: x?.repeat || '' }));
+  const save = async () => {
+    if (!f.title.trim()) return toast('اكتب المهمة');
+    if (f.repeat && !f.due) return toast('المهمة المتكررة محتاجة ميعاد أول مرة');
+    const base = x ? { ...x } : selfTask({ me, uid: user.uid, title: f.title });
+    const doc = { ...base, title: f.title.trim(), note: f.note.trim(), due: f.due, caseId: f.caseId || '', urgent: !!f.urgent, repeat: REPEATS[f.repeat] ? f.repeat : '' };
+    for (const k of ['caseId', 'repeat']) if (!doc[k]) delete doc[k];
+    if (!doc.urgent) delete doc.urgent;
+    if (!(await run(() => db.saveTask(doc), x ? 'اتحفظت' : 'اتضافت'))) return;
+    onClose();
+  };
+  return (
+    <Modal title={x ? 'تعديل المهمة' : 'مهمة لنفسي'} onClose={onClose}>
+      <div class="form">
+        <Field label="المهمة"><input value={f.title} onInput={(e) => setF({ ...f, title: e.target.value })} placeholder="مثلًا: أراجع ملف الصورة التنفيذية" autofocus /></Field>
+        <Field label="تفاصيل (اختياري)"><textarea value={f.note} onInput={(e) => setF({ ...f, note: e.target.value })} rows={2} /></Field>
+        <Field label="لحد إمتى (اختياري)"><DateInput value={f.due} onInput={(e) => setF({ ...f, due: e.target.value })} style={{ maxWidth: 220 }} /></Field>
+        <TaskFields f={f} setF={setF} cases={cases} idx={idx} />
+      </div>
+      <div class="acts"><button class="btn pri" onClick={save}>{x ? 'حفظ' : 'أضف'}</button><button class="btn" onClick={onClose}>إلغاء</button></div>
+    </Modal>
+  );
+}
+
+export function TasksCard({ tasks, all, cases = [], onOpenCase }) {
+  const { db } = useApp();
+  const [form, setForm] = useState(null);
   const t = today();
-  const open = tasks.filter((x) => x.status !== 'done').sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : 1);
-  const done = tasks.filter((x) => x.status === 'done').sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, all ? 20 : 0);
+  const cIdx = useMemo(() => Object.fromEntries(cases.map((c) => [c.id, c])), [cases]);
+  const list = useMemo(() => sortTasks(tasks, t), [tasks, t]);
+  const open = list.filter((x) => x.status !== 'done');
+  const done = list.filter((x) => x.status === 'done').slice(0, all ? 20 : 0);
   const [note, setNote] = useState({});
   if (!open.length && !all) return null;
   const Row = ({ x }) => {
-    const late = x.status !== 'done' && x.due && x.due < t, soon = x.status !== 'done' && x.due === t;
+    const lv = taskLevel(x, t), late = lv === 'late', soon = lv === 'today';
     return (
       <div class="act" style={{ alignItems: 'flex-start' }}>
-        <button aria-label={x.status === 'done' ? 'رجّعها مش متعملة' : 'خلصتها'} onClick={() => run(() => db.setTaskDone(x.id, x.status !== 'done', note[x.id] || ''), x.status !== 'done' ? 'برافو، تم' : 'رجعت مفتوحة')}
+        <button aria-label={x.status === 'done' ? 'رجّعها مش متعملة' : 'خلصتها'} onClick={() => run(() => finishTask(db, x, note[x.id] || ''), x.status === 'done' ? 'رجعت مفتوحة' : REPEATS[x.repeat] ? 'تمت، وعلى ميعادها الجاي' : 'برافو، تم')}
           style={{ width: 28, height: 28, borderRadius: 8, border: `2px solid ${x.status === 'done' ? '#1d9e75' : late ? '#e24b4a' : 'var(--line)'}`, background: x.status === 'done' ? '#1d9e75' : 'transparent', color: '#fff', cursor: 'pointer', flex: 'none', display: 'grid', placeItems: 'center' }}>{x.status === 'done' && <Icon name="check" size={16} />}</button>
         <div style={{ flex: 1, minWidth: 0 }}>
           <b style={{ display: 'block', textDecoration: x.status === 'done' ? 'line-through' : 'none', opacity: x.status === 'done' ? .6 : 1 }}>{x.title}</b>
           {x.note && <div class="mute" style={{ fontSize: 13 }}>{x.note}</div>}
-          {x.self && <small class="mute">مهمة شخصية {all && <button class="lnk" style={{ fontSize: 12 }} onClick={() => run(() => db.deleteTask(x.id), 'اتمسحت')}>مسح</button>}</small>}
+          <TaskTags x={x} cIdx={cIdx} onOpenCase={onOpenCase} />
+          {x.self && <small class="mute" style={{ display: 'block' }}>مهمة شخصية {all && x.status !== 'done' && <button class="lnk" style={{ fontSize: 12 }} onClick={() => setForm(x)}>تعديل</button>} {all && <button class="lnk" style={{ fontSize: 12 }} onClick={() => run(() => db.deleteTask(x.id), 'اتمسحت')}>مسح</button>}</small>}
           <small class={late ? 'bad' : soon ? '' : 'mute'} style={{ display: 'block', color: soon ? '#b45309' : undefined }}>{x.status === 'done' ? `تم ${timeAgo(x.doneAt)}` : x.due ? (late ? `متأخرة — كانت ${fmtDate(x.due)}` : soon ? 'النهارده' : `لحد ${fmtDate(x.due)}`) : ''}</small>
           {all && x.status !== 'done' && <input value={note[x.id] || ''} onInput={(e) => setNote({ ...note, [x.id]: e.target.value })} placeholder="ملاحظة وانت بتقفلها (اختياري)" style={{ marginTop: 6, minHeight: 36 }} />}
         </div>
       </div>
     );
   };
-  return (
+  return (<>
     <div class="card">
-      <div class="row" style={{ justifyContent: 'space-between' }}><b><Icon name="list-checks" /> مهامي {open.length ? `(${toArDigits(open.length)})` : ''}</b></div>
-      {all && <div class="row" style={{ gap: 6, flexWrap: 'nowrap', margin: '8px 0' }}><input value={nt.title} onInput={(e) => setNt({ ...nt, title: e.target.value })} placeholder="مهمة لنفسي…" onKeyDown={(e) => e.key === 'Enter' && addSelf()} /><DateInput value={nt.due} onInput={(e) => setNt({ ...nt, due: e.target.value })} style={{ width: 150, flex: 'none' }} /><button class="btn fixed" onClick={addSelf}>+</button></div>}
+      <div class="row" style={{ justifyContent: 'space-between' }}><b><Icon name="list-checks" /> مهامي {open.length ? `(${toArDigits(open.length)})` : ''}</b>{all && <button class="btn sm pri" onClick={() => setForm({})}><Icon name="plus" size={16} />مهمة لنفسي</button>}</div>
       {!open.length && <div class="mute" style={{ padding: 8 }}>مفيش مهام مفتوحة.</div>}
       {open.map((x) => <Row key={x.id} x={x} />)}
       {done.length > 0 && <><div class="mute" style={{ marginTop: 8, fontSize: 13 }}>اللي خلصت</div>{done.map((x) => <Row key={x.id} x={x} />)}</>}
     </div>
-  );
+    {form && <TaskForm x={form.id ? form : null} cases={cases} onClose={() => setForm(null)} />}
+  </>);
 }
 
 // ---------------------------------------------------------------- rejected requests on top

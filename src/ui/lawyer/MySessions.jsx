@@ -130,7 +130,7 @@ function OfficeAgenda({ all, me }) {
 }
 
 /** A lawyer files a new case he's on; it waits for the office's approval. */
-function NewCaseModal({ all, extraEnts, onClose, poas = [], work }) {
+export function NewCaseModal({ all, extraEnts, onClose, poas = [], work }) {
   const { db, me, user, lists, settings } = useApp();
   const L = legalLists(settings, []);
   const [f, setF] = useState(() => (work ? emptyWork(L, today().slice(0, 4)) : emptyCase(L, today().slice(0, 4))));

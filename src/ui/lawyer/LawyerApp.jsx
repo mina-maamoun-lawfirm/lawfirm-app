@@ -23,10 +23,17 @@ import { archSettings } from '../ArchiveParts.jsx';
 import { missingDecisions, addDays } from '../../core/cases.js';
 import { markPending } from '../../core/edits.js';
 import { TasksCard, SettleCard, DisplayPrefs } from './Extras.jsx';
+import { SearchTrigger, SearchPalette, ClientCard, PoaCard, FileCard } from './LawyerSearch.jsx';
+import { LawyerWorks } from './LawyerWorks.jsx';
+import { LawyerBailiffs } from './LawyerBailiffs.jsx';
+import { MyReport } from './LawyerReport.jsx';
+import { worksWatch } from '../../core/lawyerWork.js';
+import { paperWatch, bailiffOpts } from '../../core/bailiffs.js';
+import { taskWatch } from '../../core/tasks.js';
 
 /** The four doors, same on desktop (top bar) and phone (tab bar). Every page belongs to one door. */
-const DOOR_OF = { home: 'اليوم', sess: 'القضايا', tasks: 'القضايا', poas: 'القضايا', arch: 'القضايا', new: 'فلوسي', reqs: 'فلوسي', stmt: 'فلوسي', cust: 'فلوسي', att: 'أنا', acct: 'أنا' };
-const DOOR_LIST = [['اليوم', 'house', ['home']], ['القضايا', 'scale', ['sess', 'tasks', 'poas', 'arch']], ['فلوسي', 'wallet', ['new', 'reqs', 'stmt', 'cust']], ['أنا', 'user-round', ['att', 'acct']]];
+const DOOR_OF = { home: 'اليوم', sess: 'القضايا', works: 'القضايا', tasks: 'القضايا', bf: 'القضايا', poas: 'القضايا', arch: 'القضايا', new: 'فلوسي', reqs: 'فلوسي', stmt: 'فلوسي', cust: 'فلوسي', att: 'أنا', rep: 'أنا', acct: 'أنا' };
+const DOOR_LIST = [['اليوم', 'house', ['home']], ['القضايا', 'scale', ['sess', 'works', 'tasks', 'bf', 'poas', 'arch']], ['فلوسي', 'wallet', ['new', 'reqs', 'stmt', 'cust']], ['أنا', 'user-round', ['att', 'rep', 'acct']]];
 
 export function LawyerApp() {
   const app = useApp();
@@ -37,6 +44,8 @@ export function LawyerApp() {
   const [outs, setOuts] = useState([]), [tasks, setTasks] = useState([]);
   const [cases, setCases] = useState([]), [sessionsRaw, setSessions] = useState([]), [myClients, setMyClients] = useState([]), [edits, setEdits] = useState([]);
   const [archive, setArchive] = useState([]), [boxes, setBoxes] = useState([]), [poas, setPoas] = useState([]);
+  const [phones, setPhones] = useState({}), [bailiffs, setBailiffs] = useState({}), [bfErr, setBfErr] = useState('');
+  const [pal, setPal] = useState(false), [clientId, setClientId] = useState(null), [poaView, setPoaView] = useState(null), [fileView, setFileView] = useState(null);
   const [tab, setTab] = useState('home');
   const [doorLast, setDoorLast] = useState({}); // the page he was last on inside each door
   const [openCase, setOpenCase] = useState(null);
@@ -51,9 +60,12 @@ export function LawyerApp() {
       db.watchLeaves(setLeaves, () => {}, { h: me.h }), db.watchPayslips(setSlips, () => {}, { h: me.h }),
       db.watchOuts(setOuts, () => {}, { h: me.h }), db.watchTasks(setTasks, () => {}, { h: me.h }),
       watchAllCases(), db.watchSessions(setSessions, () => {}), db.watchNewClients(setMyClients, () => {}, { h: me.h }), db.watchCaseEdits(setEdits, () => {}, { h: me.h }),
-      db.watchArchive(setArchive, () => {}), db.watchBoxes(setBoxes, () => {}), db.watchPoas(setPoas, () => {})];
+      db.watchArchive(setArchive, () => {}), db.watchBoxes(setBoxes, () => {}), db.watchPoas(setPoas, () => {}),
+      db.watchPhones(setPhones, () => {}), db.watchBailiffs((m) => { setBailiffs(m); setBfErr(''); }, (e) => setBfErr(e?.code || 'error'), { h: me.h })];
     return () => offs.forEach((f) => f());
   }, [me.h, user.uid]);
+  useEffect(() => { const k = (e) => { if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'k') { e.preventDefault(); setPal(true); } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
+  useEffect(() => { try { document.querySelector('.sub [aria-current=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch { /* ignore */ } }, [tab]); // keep the open page's tab in view on the phone
   useEffect(() => { findUpdate().then((u) => setUpd(u && !u.web && u.apk ? { version: u.version, url: u.apk } : null)).catch(() => {}); }, []);
   // notify on status changes
   useEffect(() => {
@@ -134,9 +146,14 @@ export function LawyerApp() {
   const lateBar = day.late && tab !== 'home' && <button class="alert amber" style={{ width: '100%', border: 0, cursor: 'pointer', textAlign: 'start' }} onClick={() => go('home')}><Icon name="sun" />لسه ماسجلتش حضورك النهارده — دوس هنا وابدأ يومك</button>;
   const extraEnts = myClients.filter((x) => x.status === 'pending' && !lists.entities.some((e) => e.id === x.id)).map((x) => ({ id: x.id, name: x.name + ' (جديد)', type: x.type, pending: true }));
   const openTasks = tasks.filter((x) => x.status !== 'done').length;
+  const worksRows = useMemo(() => worksWatch(cases, sessions, me.h, today()), [cases, sessions, me.h]);
+  const lateWorks = worksRows.filter((x) => x.state === 'late').length;
+  const bfOpts = useMemo(() => bailiffOpts(app.settings), [app.settings]);
+  const bfWatch = useMemo(() => paperWatch(bailiffs, today(), bfOpts), [bailiffs, bfOpts]);
+  const needTasks = taskWatch(tasks, today()).need.length;
   // page → [title, icon, badge]
-  const PAGES = { home: ['اليوم', 'house'], sess: ['القضايا والجلسات', 'scale', missN], tasks: ['مهامي', 'list-checks', openTasks], poas: ['التوكيلات', 'stamp'], arch: ['الحفظ', 'archive', archOut],
-    new: ['مصروف جديد', 'circle-plus'], reqs: ['طلباتي', 'inbox', rejected.length], stmt: ['كشف حسابي', 'file-text'], cust: ['العهدة والتسوية', 'hand-coins'], att: ['حضوري وإجازاتي', 'calendar-days'], acct: ['حسابي', 'user-round'] };
+  const PAGES = { home: ['اليوم', 'house'], sess: ['القضايا والجلسات', 'scale', missN], works: ['أعمالي الإدارية', 'landmark', lateWorks], tasks: ['مهامي', 'list-checks', needTasks], bf: ['المحضرين', 'mailbox', bfWatch.count], poas: ['التوكيلات', 'stamp'], arch: ['الحفظ', 'archive', archOut],
+    new: ['مصروف جديد', 'circle-plus'], reqs: ['طلباتي', 'inbox', rejected.length], stmt: ['كشف حسابي', 'file-text'], cust: ['العهدة والتسوية', 'hand-coins'], att: ['حضوري وإجازاتي', 'calendar-days'], rep: ['تقريري', 'chart-column'], acct: ['حسابي', 'user-round'] };
   const sumBadge = (keys) => { let n = 0; for (const k of keys) { const b = PAGES[k][2]; if (b === '!') return '!'; n += b || 0; } return n; };
   const DOORS = DOOR_LIST.map(([name, icon, keys]) => ({ name, icon, items: keys.filter((k) => desk || k !== 'new').map((k) => [k, ...PAGES[k]]), badge: sumBadge(keys) }));
   const cur = DOOR_OF[tab] ? tab : 'home';
@@ -146,12 +163,15 @@ export function LawyerApp() {
   const newForm = <NewExpense extraEnts={extraEnts} reqs={reqs} rows={rows} preset={preset} />;
   const pages = {
     home: <DayHome rows={rows} reqs={reqs} checks={checks} fixes={fixes} leaves={leaves} outs={outs} go={go} onQuick={quick} onEdit={setEdit} onOpenCase={setOpenCase} onExp={sessExp}
-      mine={mine} allSessions={sessions} cases={cases} edits={edits} tasks={tasks} missN={missN} archLate={archLate} todayCourts={todayCourts} />,
+      mine={mine} allSessions={sessions} cases={cases} edits={edits} tasks={tasks} missN={missN} archLate={archLate} todayCourts={todayCourts} works={worksRows} papers={bfWatch} />,
     new: newForm,
     reqs: <MyRequests key={reqFilter} initial={reqFilter} reqs={reqs} onEdit={setEdit} />,
     stmt: <MyStatement rows={rows} />,
     cust: <><CustodyForm bal={bal} /><SettleCard rows={rows} reqs={reqs} /></>,
-    tasks: <TasksCard tasks={tasks} all />,
+    tasks: <TasksCard tasks={tasks} all cases={cases} onOpenCase={setOpenCase} />,
+    works: <LawyerWorks cases={cases} sessions={sessions} extraEnts={extraEnts} poas={poas} onOpenCase={setOpenCase} />,
+    bf: <LawyerBailiffs papers={bailiffs} err={bfErr} cases={cases} />,
+    rep: <MyReport data={{ cases, sessions, reqs, rows: rows || [], checks, fixes, leaves }} />,
     sess: <MySessions extraEnts={extraEnts} sessions={mine} all={sessions} cases={cases} edits={edits} onExp={sessExp} me={me} archive={archive} boxes={boxes} poas={poas} />,
     arch: <LawyerArchive archive={archive} />,
     poas: <LawyerPoas poas={poas} cases={cases.filter((c) => (c.lawyers || []).includes(me.h))} />,
@@ -159,6 +179,14 @@ export function LawyerApp() {
     acct: <><DisplayPrefs /><Account /></>,
   };
   const editModal = edit && <Modal title="تعديل الطلب" onClose={() => setEdit(null)}><NewExpense req={edit} extraEnts={extraEnts} reqs={reqs} rows={rows} onDone={() => setEdit(null)} /></Modal>;
+  const palPages = ['home', 'sess', 'works', 'tasks', 'bf', 'poas', 'arch', 'reqs', 'stmt', 'cust', 'att', 'rep'].map((k) => [k, PAGES[k][0], PAGES[k][1]]);
+  const palData = { cases, sessions, poas, archive, phones };
+  const searchModals = (<>
+    {pal && <SearchPalette data={palData} pages={palPages} go={go} onCase={setOpenCase} onClient={setClientId} onPoa={(id) => setPoaView(poas.find((x) => x.id === id) || null)} onFile={(id) => setFileView(archive.find((x) => x.id === id) || null)} onClose={() => setPal(false)} />}
+    {clientId && <ClientCard id={clientId} data={palData} onCase={setOpenCase} onClose={() => setClientId(null)} />}
+    {poaView && <PoaCard p={poaView} onClose={() => setPoaView(null)} />}
+    {fileView && <FileCard f={fileView} onClose={() => setFileView(null)} />}
+  </>);
   const caseModal = openCase && <CaseFile id={openCase} cases={cases} sessions={sessions} edits={edits} extraEnts={extraEnts} archive={archive} boxes={boxes} poas={poas} onClose={() => setOpenCase(null)} />;
   const updBar = upd && <div class="alert amber"><Icon name="download" />فيه نسخة جديدة ({upd.version}). <button class="lnk" onClick={() => openExternal(upd.url)}>نزّلها</button></div>;
   const subRow = door.items.length > 1 && <div class="sub">{door.items.map(([k, label, icon, b]) => <button key={k} aria-current={cur === k} onClick={() => go(k)}><Icon name={icon} size={16} />{label}{b ? <span class="badge">{badgeOf(b)}</span> : null}</button>)}</div>;
@@ -171,6 +199,7 @@ export function LawyerApp() {
           <nav class="tn-tabs">
             {DOORS.map((d) => <button key={d.name} aria-current={d === door} onClick={() => openDoor(d)}><Icon name={d.icon} size={18} />{d.name}{d.badge ? <span class="badge">{badgeOf(d.badge)}</span> : null}</button>)}
           </nav>
+          <SearchTrigger desk onOpen={() => setPal(true)} />
           <div class="tn-end">
             <span class="tn-user">{me.name}</span>
             {app.deputy && <button class="tn-link" onClick={() => app.switchView('admin')}>واجهة الإدارة</button>}
@@ -182,7 +211,7 @@ export function LawyerApp() {
           {cur !== 'home' && <div class="topbar"><h1>{PAGES[cur][0]}</h1><div class="sp" /><span class="tag" style={{ fontSize: 14 }}>عهدتك <b class="num">{rows ? money(bal) : '…'}</b></span></div>}
           <div class={'page page-in' + (['new', 'cust', 'acct'].includes(cur) ? ' narrow' : '')} key={cur} style={cur === 'home' ? { paddingTop: 22 } : undefined}>{updBar}{lateBar}{pages[cur]}</div>
         </main>
-        {editModal}{caseModal}
+        {editModal}{caseModal}{searchModals}
       </div>
     );
   }
@@ -191,6 +220,7 @@ export function LawyerApp() {
   const on = (k) => (k === 'new' ? cur === 'new' : cur !== 'new' && DOOR_OF[cur] === DOOR_OF[k]);
   return (
     <div class="mob">
+      <div class="msb"><SearchTrigger onOpen={() => setPal(true)} /></div>
       {cur === 'home' ? null : (
         <header style={{ paddingBottom: 14 }}>
           <div class="row" style={{ justifyContent: 'space-between' }}>
@@ -204,7 +234,7 @@ export function LawyerApp() {
       <nav class="tabbar"><div>{TABS.map(([k, l, ic, b]) => k === 'new'
         ? <button key={k} class="plus" aria-label="مصروف جديد" aria-current={on(k)} onClick={() => go('new')}><span><Icon name="plus" /></span></button>
         : <button key={k} aria-current={on(k)} onClick={() => go(doorLast[DOOR_OF[k]] || k)}><Icon name={ic} />{l}{b ? <span class="badge">{badgeOf(b)}</span> : null}</button>)}</div></nav>
-      {editModal}{caseModal}
+      {editModal}{caseModal}{searchModals}
     </div>
   );
 }

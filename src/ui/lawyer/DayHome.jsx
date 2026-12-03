@@ -9,6 +9,7 @@ import { DecisionModal } from '../Decision.jsx';
 import { CheckInCard } from './Attendance.jsx';
 import { RejectedCard, LowBalanceCard, MonthSummary } from './Extras.jsx';
 import { useLawyerStats, QuickAdd, Recent, StatPills } from './LawyerHome.jsx';
+import { TodayLate, AttentionStrip } from './HomeToday.jsx';
 
 const DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
 const dayName = (d) => DAYS[new Date(d + 'T12:00:00Z').getUTCDay()];
@@ -45,14 +46,13 @@ function NextSession({ s, c, all, onOpen, onExp, onDecide }) {
   );
 }
 
-export function DayHome({ rows, reqs, checks, fixes, leaves, outs, go, onQuick, onEdit, onOpenCase, onExp, mine, allSessions, cases, edits, tasks, missN, archLate, todayCourts }) {
+export function DayHome({ rows, reqs, checks, fixes, leaves, outs, go, onQuick, onEdit, onOpenCase, onExp, mine, allSessions, cases, edits, tasks, missN, archLate, todayCourts, works = [], papers = { rows: [], count: 0 } }) {
   const { me, db, user, settings, can, idx } = useApp();
   const [dec, setDec] = useState(null);
   const t = today();
   const s = useLawyerStats({ rows, reqs, leaves });
   const cIdx = useMemo(() => Object.fromEntries(cases.map((c) => [c.id, c])), [cases]);
   const { next, after, todayN } = useMemo(() => upNext(mine, t), [mine, t]);
-  const openTasks = tasks.filter((x) => x.status !== 'done').length;
   const rejReq = reqs.filter((r) => r.status === 'rejected').length;
   const rejEdits = edits.filter((e) => e.status === 'rejected').length;
   const waitEdits = edits.filter((e) => e.status === 'pending').length;
@@ -62,7 +62,6 @@ export function DayHome({ rows, reqs, checks, fixes, leaves, outs, go, onQuick, 
   const need = [
     missN > 0 && ['coral', 'gavel', `${toArDigits(missN)} جلسة مستنية قرارها`, 'سجّل القرار بسرعة', () => go('sess')],
     rejEdits > 0 && ['gold', 'circle-x', `المكتب رفض ${toArDigits(rejEdits)} اقتراح`, 'افتح القضية وشوف السبب', () => go('sess')],
-    openTasks > 0 && ['teal', 'list-checks', `${toArDigits(openTasks)} مهمة مفتوحة`, 'مهامك من المكتب', () => go('tasks')],
     archLate > 0 && ['pink', 'archive', `${toArDigits(archLate)} ملف حفظ عدّى ميعاد رجوعه`, 'رجّعه للحفظ', () => go('arch')],
   ].filter(Boolean);
   const name = (me.name || '').trim().split(/\s+/)[0];
@@ -87,6 +86,9 @@ export function DayHome({ rows, reqs, checks, fixes, leaves, outs, go, onQuick, 
         <button class="btn glass" onClick={() => go('arch')}><Icon name="archive" />الحفظ</button>
       </div>
     </div>
+
+    <TodayLate mine={mine} cIdx={cIdx} onOpen={onOpenCase} onDecide={setDec} onExp={onExp} go={go} />
+    <AttentionStrip tasks={tasks} works={works} papers={papers} cIdx={cIdx} go={go} onOpenCase={onOpenCase} />
 
     <CheckInCard checks={checks} leaves={leaves} outs={outs} compact todayCourts={todayCourts} />
 
