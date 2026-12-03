@@ -24,6 +24,7 @@ import { inoLabel, nextIno, inoTaken, approveCase } from '../../core/works.js';
 import { revertToCase } from '../../core/workConvert.js';
 import { WorkConvertAlert } from './WorkConvert.jsx';
 import { WorkNumbersAlert } from './WorkNumbers.jsx';
+import { ArchiveWorksAlert } from './ArchiveWorks.jsx';
 
 const DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
 const dayName = (d) => DAYS[new Date(d + 'T12:00:00Z').getUTCDay()];
@@ -224,6 +225,7 @@ export function WorkList() {
       <select value={by} onChange={(e) => setBy(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="next">رتّب بالمتابعة الجاية</option><option value="ino">رتّب بالرقم الداخلي (الأحدث فوق)</option></select>
       <button class="btn pri" onClick={() => setOpen('new')}><Icon name="plus" />عمل إداري جديد</button>
     </div>
+    <ArchiveWorksAlert />
     <WorkNumbersAlert />
     {!rows.length ? <Empty>مفيش أعمال إدارية</Empty> : <div class="tbl-wrap"><table class="tbl">
       <thead><tr><th>رقم الملف</th><th>العمل</th><th>الموكل / الجهة</th><th>الخطوات</th><th>المتابعة الجاية</th><th>الحالة</th></tr></thead>

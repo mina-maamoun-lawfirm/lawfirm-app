@@ -1,54 +1,47 @@
 // Cases that are really administrative works (أعمال إدارية).
-// The old program kept everything as «cases» with sessions, so some papers that are not lawsuits came in as cases
-// (an inheritance deed, an executive formula, erasing records, a labour-office complaint…). This finds them from what
-// they are called, and turns them into works without losing anything: the case keeps its own fields (kind, degree…)
-// so it can be put back, and every session's decision is kept in its note.
+// The old program had no place for an administrative work, so each one was written as a case, with the office's own small
+// internal number (under 100) where the case number goes. This finds them by that, and turns them into works without
+// losing anything: the case keeps its own fields (kind, degree…) so it can be put back, and every session's decision is
+// kept in its note. A lawsuit in a small court can have a small number too, so nothing is converted until the office ticks it.
 import { FOLLOW } from './legal.js';
 import { caseTitle } from './cases.js';
+import { digitsOnly } from './works.js';
 
 const squash = (s) => String(s ?? '').replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim();
 
-/**
- * What a case may really be, by its title. `sure` = not a lawsuit by nature (ticked in the review window);
- * the rest look like lawsuits too (a signature-authentication suit has a court number and a judgment), so the
- * office decides, one by one.
- */
+/** The biggest number (exclusive) the office gave an administrative work in place of a case number. */
+export const SMALL_NO = 100;
 export const WORK_RULES = [
-  { id: 'inherit', type: 'إعلام وراثة', sure: true, re: /وراث|اعلام شرعي|اشهاد|وفا[هة](\s|$)/, why: 'إعلام الوراثة طلب من غير خصومة (ضبط وإشهاد) مش دعوى' },
-  { id: 'exec', type: 'صيغة تنفيذية', sure: true, re: /صيغ[هة]\s*تنف/, why: 'استصدار الصيغة التنفيذية إجراء على حكم موجود' },
-  { id: 'erase', type: 'محو أحكام', sure: false, re: /^محو(\s|$)|محو\s*(ال)?احكام/, why: 'محو الأحكام إجراء، بس اتنظر قدام مجلس الدولة وصدر فيه قرار — راجعها' },
-  { id: 'labour', type: 'شكوى مكتب عمل', sure: true, re: /مكتب\s*عمل/, why: 'شكوى إدارية قدام مكتب العمل' },
-  { id: 'sign', type: 'صحة توقيع بالمحكمة', sure: false, re: /صح[هة]\s*(توقيع|توكيل)/, why: 'دعوى صحة التوقيع ليها رقم وجلسات وحكم — شوفها واحدة واحدة' },
-  { id: 'seal', type: 'فك أختام', sure: false, re: /(فك|فض)\s*(ال)?(اختام|اخام)/, why: 'ممكن تكون إجراء إداري وممكن تكون جنحة — راجعها' },
-  { id: 'insur', type: 'مخالفة تأمينات', sure: false, re: /مخالف[هة]\s*تامينات/, why: 'راجعها: ممكن تكون محضر إداري' },
+  { id: 'small', title: 'رقم صغير (أقل من ١٠٠) مكان رقم القضية', sure: false, why: 'الأعمال الإدارية بتاخد رقم داخلي صغير مكان رقم القضية. بس قضية في محكمة صغيرة ممكن يبقى رقمها صغير كمان، فشوف باقي البيانات وأشّر على اللي عمل إداري فعلًا.' },
+  { id: 'blank', title: 'من غير رقم ولا محكمة', sure: true, why: 'مفيش محكمة ولا رقم دعوى، فمش قضية.' },
 ];
 
-/** A case with no court and no number was never a lawsuit. */
-const NO_COURT = 'من غير محكمة ولا رقم دعوى';
+const SIGN = /صح[هة]\s*(توقيع|توكيل)/;
+const typeFor = (subject) => (SIGN.test(squash(subject)) ? 'توثيق / صحة توقيع بالشهر العقاري' : 'أخرى');
+const plainNo = (no) => { const t = String(no ?? '').trim(); return /^[\d٠-٩۰-۹]+$/.test(t) ? +digitsOnly(t) : NaN; };
+const noYear = (c) => { const y = String(c.year ?? '').trim(); return !y || y === '1900' || y === '0'; };
 
-/** {id, type, sure, why} when the case looks like an administrative work; null when it looks like a lawsuit. */
+/** {id, type, sure, why, noYear} when the case may be an administrative work; null when it looks like a lawsuit. */
 export function suggestWork(c) {
   if (!c || c.work || c.notWork) return null;
-  const t = squash(c.subject);
-  if (!t || t === '.') return null;
-  const rule = WORK_RULES.find((r) => r.re.test(t));
-  if (!rule) return null;
+  const n = plainNo(c.no);
   const noCourt = !squash(c.court) && !squash(c.no);
-  // with no court and no number the signature paper was done at the notary, not in court
-  const type = noCourt && rule.id === 'sign' ? 'توثيق / صحة توقيع بالشهر العقاري' : rule.type;
-  return { id: rule.id, type, sure: rule.sure || noCourt, why: noCourt ? NO_COURT : rule.why };
+  const rule = noCourt ? WORK_RULES[1] : n > 0 && n < SMALL_NO ? WORK_RULES[0] : null;
+  if (!rule) return null;
+  return { id: rule.id, type: typeFor(c.subject), sure: rule.sure, why: rule.why, noYear: noYear(c) };
 }
 
-/** Every case that looks like a work, grouped by rule (the sure groups first). Each item: {c, ...suggestion}. */
+/** Every case that may be a work, grouped by rule (the sure group first). Each item: {c, ...suggestion}. */
 export function workCandidates(cases = []) {
   const groups = new Map();
   for (const c of cases) {
     const s = suggestWork(c); if (!s) continue;
-    const g = groups.get(s.id) || groups.set(s.id, { id: s.id, type: s.type, sure: true, why: WORK_RULES.find((r) => r.id === s.id).why, items: [] }).get(s.id);
-    g.items.push({ c, ...s }); if (!s.sure) g.sure = false;
+    const r = WORK_RULES.find((x) => x.id === s.id);
+    const g = groups.get(s.id) || groups.set(s.id, { id: s.id, title: r.title, sure: r.sure, why: r.why, items: [] }).get(s.id);
+    g.items.push({ c, ...s });
   }
-  const order = WORK_RULES.map((r) => r.id);
-  return [...groups.values()].sort((a, b) => (b.sure - a.sure) || (order.indexOf(a.id) - order.indexOf(b.id)));
+  for (const g of groups.values()) g.items.sort((x, y) => (plainNo(x.c.no) || 0) - (plainNo(y.c.no) || 0) || String(x.c.year).localeCompare(String(y.c.year)));
+  return [...groups.values()].sort((a, b) => (b.sure - a.sure));
 }
 
 /** What a decided session turns into on a work: a plain follow-up that remembers what was decided. */

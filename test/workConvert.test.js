@@ -6,45 +6,34 @@ import { planCases } from '../src/core/casesImport.js';
 
 const cs = (id, subject, extra = {}) => ({ id, subject, no: '123', year: '2024', court: 'محكمة مصر الجديدة', kind: 'مدني', degree: 'أول درجة', cc: 'k1', closed: true, fileNo: id, ...extra });
 
-describe('which cases look like administrative works', () => {
-  it('finds the papers that are not lawsuits by what they are called, spelled any way', () => {
-    const t = (subject, extra) => suggestWork(cs('a', subject, extra));
-    expect(t('اعلام ماده وراثه بتاريخ 18/11/2024')).toMatchObject({ id: 'inherit', type: 'إعلام وراثة', sure: true });
-    expect(t('ضبط واشهاد وفاه المرحومة سمية')).toMatchObject({ id: 'inherit', sure: true });
-    expect(t('اعلام شرعى للمرحومه / راحيل')).toMatchObject({ id: 'inherit' });
-    expect(t('استصدار صيغه تنفذيه لحكم طلاق خارج مصر')).toMatchObject({ id: 'exec', sure: true });
-    expect(t('اصدار صيغه تنفيذيه للمره الثانيه')).toMatchObject({ id: 'exec' });
-    expect(t('شكوي مكتب عمل عن الفصل')).toMatchObject({ id: 'labour', sure: true });
+describe('which cases may be administrative works', () => {
+  it('a small number (under 100) where the case number goes, with Arabic digits too', () => {
+    expect(suggestWork(cs('a', 'صحه توقيع علي عقد البيع', { no: '10', year: '1900' }))).toMatchObject({ id: 'small', sure: false, noYear: true, type: 'توثيق / صحة توقيع بالشهر العقاري' });
+    expect(suggestWork(cs('a', 'اخلاء', { no: '58', year: '2023' }))).toMatchObject({ id: 'small', sure: false, noYear: false, type: 'أخرى' });
+    expect(suggestWork(cs('a', 'x', { no: '٣٧' }))).toMatchObject({ id: 'small' });
+    expect(suggestWork(cs('a', 'x', { no: '99' }))).toMatchObject({ id: 'small' });
   });
 
-  it('leaves lawsuits alone, including ones that only mention a similar word', () => {
-    for (const s of ['تعويض عن الفصل التعسفى', 'جنحه ضرب', 'طرد واخلاء', 'محضر شيك رقم 47890435', 'شيك رقم 47890434', '.', '', 'صحة ونفاذ على بيع حصة فى سيارة', 'حبس متجمد نفقه']) {
-      expect(suggestWork(cs('a', s)), s).toBeNull();
+  it('a real case number is never suggested, whatever the title says', () => {
+    for (const [no, subject] of [['100', 'x'], ['4432', 'اعلام ماده وراثه'], ['9611', 'صحه توقيع على عقد الهبة'], ['810', 'جنحه ضرب'], ['2025/3', 'x'], ['0', 'x'], ['', 'اعلام وراثه']]) {
+      expect(suggestWork(cs('a', subject, { no })), `${no} ${subject}`).toBeNull();
     }
   });
 
-  it('signature authentication, erasing, seals and insurance are only suggested: the office decides', () => {
-    expect(suggestWork(cs('a', 'صحه توقيع على عقد الهبة المؤرخ فى 25-9-2026'))).toMatchObject({ id: 'sign', type: 'صحة توقيع بالمحكمة', sure: false });
-    expect(suggestWork(cs('a', 'صحه توكيل علي العقد'))).toMatchObject({ id: 'sign', sure: false });
-    expect(suggestWork(cs('a', 'فك اختام وادارة منشأء بدون ترخيص'))).toMatchObject({ id: 'seal', sure: false });
-    expect(suggestWork(cs('a', 'محو احكام'))).toMatchObject({ id: 'erase', type: 'محو أحكام', sure: false });
-    expect(suggestWork(cs('a', 'فض أختام'))).toMatchObject({ id: 'seal' });
-    expect(suggestWork(cs('a', 'مخالفة تأمينات'))).toMatchObject({ id: 'insur', sure: false });
-  });
-
-  it('a signature paper with no court and no number was done at the notary: it is sure, and it is the notary type', () => {
-    expect(suggestWork(cs('a', 'صحة توقيع على عقد بيع', { court: '', no: '', year: '' }))).toMatchObject({ id: 'sign', type: 'توثيق / صحة توقيع بالشهر العقاري', sure: true });
+  it('a paper with no number and no court was never a lawsuit: it is sure', () => {
+    expect(suggestWork(cs('a', 'صحة توقيع على عقد بيع', { court: '', no: '', year: '' }))).toMatchObject({ id: 'blank', sure: true, noYear: true, type: 'توثيق / صحة توقيع بالشهر العقاري' });
+    expect(suggestWork(cs('a', 'x', { court: '', no: '' }))).toMatchObject({ id: 'blank', type: 'أخرى' });
   });
 
   it('skips works, and cases the office said are not works', () => {
-    expect(suggestWork({ ...cs('a', 'محو احكام'), work: true })).toBeNull();
-    expect(suggestWork(cs('a', 'محو احكام', { notWork: true }))).toBeNull();
+    expect(suggestWork({ ...cs('a', 'x', { no: '10' }), work: true })).toBeNull();
+    expect(suggestWork(cs('a', 'x', { no: '10', notWork: true }))).toBeNull();
     expect(suggestWork(null)).toBeNull();
   });
 
-  it('groups the candidates, the sure groups first', () => {
-    const g = workCandidates([cs('1', 'صحه توقيع على عقد'), cs('2', 'اعلام وراثه'), cs('3', 'اشهاد وراثه'), cs('4', 'جنحه ضرب'), cs('5', 'فض أختام')]);
-    expect(g.map((x) => [x.id, x.sure, x.items.length])).toEqual([['inherit', true, 2], ['sign', false, 1], ['seal', false, 1]]);
+  it('groups the candidates, the sure group first and the smallest numbers first', () => {
+    const g = workCandidates([cs('1', 'x', { no: '63' }), cs('2', 'x', { no: '', court: '' }), cs('3', 'x', { no: '10' }), cs('4', 'x', { no: '4432' })]);
+    expect(g.map((x) => [x.id, x.sure, x.items.map((i) => i.c.id)])).toEqual([['blank', true, ['2']], ['small', false, ['3', '1']]]);
   });
 });
 
