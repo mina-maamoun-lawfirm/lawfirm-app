@@ -1,6 +1,7 @@
 import { h } from 'preact';
 import { FontQuick } from '../FontSize.jsx';
 import { OpenCaseCtx } from '../caseLink.jsx';
+import { DoorSurface } from '../IconSurface.jsx';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useApp, Money, Icon, Tile, Combo, Field, Modal, run, toast, Empty, SureButton, useLocal, DateInput } from '../kit.jsx';
 import { fmtDate, parseAmount, today, timeAgo, toArDigits, money, ymLabel } from '../format.js';
@@ -53,6 +54,7 @@ export function LawyerApp() {
   const [tab, setTab] = useState('home');
   const [doorLast, setDoorLast] = useState({}); // the page he was last on inside each door
   const [openCase, setOpenCase] = useState(null), [taskFor, setTaskFor] = useState(null);
+  const [landing, setLanding] = useState(null); // name of the door whose icon surface is showing (instead of a page)
   const [edit, setEdit] = useState(null);
   const [upd, setUpd] = useState(null);
   const prev = useRef(null);
@@ -140,6 +142,7 @@ export function LawyerApp() {
   const go = (t, f) => {
     if (t === 'reqs') setReqFilter(f || 'all');
     if (t !== 'new') setDoorLast((m) => ({ ...m, [DOOR_OF[t]]: t }));
+    setLanding(null);
     setTab(t);
     try { document.querySelector('.main')?.scrollTo(0, 0); scrollTo(0, 0); } catch { /* ignore */ }
   };
@@ -163,12 +166,22 @@ export function LawyerApp() {
   const sumBadge = (keys) => { let n = 0; for (const k of keys) { const b = PAGES[k][2]; if (b === '!') return '!'; n += b || 0; } return n; };
   const DOORS = DOOR_LIST.map(([name, icon, keys]) => ({ name, icon, items: keys.filter((k) => desk || k !== 'new').map((k) => [k, ...PAGES[k]]), badge: sumBadge(keys) }));
   const cur = DOOR_OF[tab] ? tab : 'home';
-  const door = DOORS.find((d) => d.name === DOOR_OF[cur]);
-  const openDoor = (d) => go(doorLast[d.name] || d.items[0][0]);
+  const pageDoor = DOORS.find((d) => d.name === DOOR_OF[cur]);
+  const door = (landing && DOORS.find((d) => d.name === landing)) || pageDoor;
+  // like the office app: a door with several pages opens an icon surface to pick from; «اليوم» goes straight home
+  const openDoor = (d) => {
+    if (d.name === 'اليوم') return go('home');
+    if (d.items.length < 2) return go(d.items[0][0]);
+    setLanding(d.name);
+    try { document.querySelector('.main')?.scrollTo(0, 0); scrollTo(0, 0); } catch { /* ignore */ }
+  };
+  const RED = new Set(['tasks', 'reqs']);
+  const surface = landing && <DoorSurface door={door} open={go} red={RED} at={3} />;
+  const homeDoors = DOORS.map((d) => ({ ...d, items: d.items.filter((x) => x[0] !== 'home') })).filter((d) => d.items.length);
   const badgeOf = (b) => (typeof b === 'string' ? b : toArDigits(b));
   const newForm = <NewExpense extraEnts={extraEnts} reqs={reqs} rows={rows} preset={preset} />;
   const pages = {
-    home: <DayHome rows={rows} reqs={reqs} checks={checks} fixes={fixes} leaves={leaves} outs={outs} go={go} onQuick={quick} onEdit={setEdit} onOpenCase={setOpenCase} onExp={sessExp}
+    home: <DayHome doors={homeDoors} red={RED} rows={rows} reqs={reqs} checks={checks} fixes={fixes} leaves={leaves} outs={outs} go={go} onQuick={quick} onEdit={setEdit} onOpenCase={setOpenCase} onExp={sessExp}
       mine={mine} allSessions={sessions} cases={cases} edits={edits} tasks={tasks} missN={missN} archLate={archLate} todayCourts={todayCourts} works={worksRows} papers={bfWatch} />,
     new: newForm,
     reqs: <MyRequests key={reqFilter} initial={reqFilter} reqs={reqs} onEdit={setEdit} />,
@@ -199,7 +212,8 @@ export function LawyerApp() {
   const caseModal = (<>{openCase && <CaseFile id={openCase} cases={cases} sessions={sessions} edits={edits} extraEnts={extraEnts} archive={archive} boxes={boxes} poas={poas} onClose={() => setOpenCase(null)} onExpense={fileExpense} onTask={fileTask} />}
     {taskFor && <TaskForm x={null} preset={{ caseId: taskFor }} cases={cases} onClose={() => setTaskFor(null)} />}</>);
   const updBar = upd && <div class="alert amber"><Icon name="download" />فيه نسخة جديدة ({upd.version}). <button class="lnk" onClick={() => openExternal(upd.url)}>نزّلها</button></div>;
-  const subRow = door.items.length > 1 && <div class="sub">{door.items.map(([k, label, icon, b]) => <button key={k} aria-current={cur === k} onClick={() => go(k)}><Icon name={icon} size={16} />{label}{b ? <span class="badge">{badgeOf(b)}</span> : null}</button>)}</div>;
+  // on a page: a way back to its door's icons
+  const subRow = !landing && cur !== 'home' && pageDoor.items.length > 1 && <div class="sub back"><button class="bk" onClick={() => openDoor(pageDoor)}><Icon name="arrow-right" size={16} />{pageDoor.name}</button><span class="crumb">{PAGES[cur][0]}</span></div>;
 
   if (desk) {
     return (<OpenCaseCtx.Provider value={setOpenCase}>
@@ -219,8 +233,8 @@ export function LawyerApp() {
         </header>
         {subRow}
         <main class="main">
-          {cur !== 'home' && <div class="topbar"><h1>{PAGES[cur][0]}</h1><div class="sp" /><span class="tag" style={{ fontSize: 14 }}>عهدتك <b class="num">{rows ? money(bal) : '…'}</b></span></div>}
-          <div class={'page page-in' + (['new', 'cust', 'acct'].includes(cur) ? ' narrow' : '')} key={cur} style={cur === 'home' ? { paddingTop: 22 } : undefined}>{updBar}{lateBar}{pages[cur]}</div>
+          {cur !== 'home' && !landing && <div class="topbar"><h1>{PAGES[cur][0]}</h1><div class="sp" /><span class="tag" style={{ fontSize: 14 }}>عهدتك <b class="num">{rows ? money(bal) : '…'}</b></span></div>}
+          <div class={'page page-in' + (['new', 'cust', 'acct'].includes(cur) ? ' narrow' : '')} key={landing || cur} style={cur === 'home' ? { paddingTop: 22 } : undefined}>{updBar}{lateBar}{surface || pages[cur]}</div>
         </main>
         {editModal}{caseModal}{searchModals}
       </div>
@@ -228,11 +242,11 @@ export function LawyerApp() {
   }
   // phone: الرئيسية / القضايا / + / فلوسي / أنا
   const TABS = [['home', 'الرئيسية', 'house'], ['sess', 'القضايا', 'scale', missN], ['new', '', 'plus'], ['reqs', 'فلوسي', 'wallet', rejected.length], ['att', 'أنا', 'user-round']];
-  const on = (k) => (k === 'new' ? cur === 'new' : cur !== 'new' && DOOR_OF[cur] === DOOR_OF[k]);
+  const on = (k) => (k === 'new' ? cur === 'new' && !landing : landing ? landing === DOOR_OF[k] : cur !== 'new' && DOOR_OF[cur] === DOOR_OF[k]);
   return (<OpenCaseCtx.Provider value={setOpenCase}>
     <div class="mob">
       <div class="msb" style={{ display: 'flex', gap: 8, alignItems: 'center' }}><div style={{ flex: 1, minWidth: 0 }}><SearchTrigger onOpen={() => setPal(true)} /></div><FontQuick /></div>
-      {cur === 'home' ? null : (
+      {cur === 'home' || landing ? null : (
         <header style={{ paddingBottom: 14 }}>
           <div class="row" style={{ justifyContent: 'space-between' }}>
             <b style={{ fontSize: 17 }}>{PAGES[cur][0]}</b>
@@ -241,10 +255,10 @@ export function LawyerApp() {
         </header>
       )}
       {subRow}
-      <div class={'body page-in' + (cur === 'home' ? ' home' : '')} key={cur}>{updBar}{lateBar}{pages[cur]}</div>
+      <div class={'body page-in' + (cur === 'home' && !landing ? ' home' : '')} key={landing || cur}>{updBar}{lateBar}{surface || pages[cur]}</div>
       <nav class="tabbar"><div>{TABS.map(([k, l, ic, b]) => k === 'new'
         ? <button key={k} class="plus" aria-label="مصروف جديد" aria-current={on(k)} onClick={() => go('new')}><span><Icon name="plus" /></span></button>
-        : <button key={k} aria-current={on(k)} onClick={() => go(doorLast[DOOR_OF[k]] || k)}><Icon name={ic} />{l}{b ? <span class="badge">{badgeOf(b)}</span> : null}</button>)}</div></nav>
+        : <button key={k} aria-current={on(k)} onClick={() => openDoor(DOORS.find((d) => d.name === DOOR_OF[k]))}><Icon name={ic} />{l}{b ? <span class="badge">{badgeOf(b)}</span> : null}</button>)}</div></nav>
       {editModal}{caseModal}{searchModals}
     </div>
   </OpenCaseCtx.Provider>);

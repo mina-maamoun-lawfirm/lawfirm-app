@@ -1,6 +1,7 @@
 // The lawyer's home: «يومي». Same look as the office's home (hero, metric band, attention list),
 // but about his work first: today's sessions, the next session, what needs him, then money.
 import { h } from 'preact';
+import { IconGrid } from '../IconSurface.jsx';
 import { CaseLink } from '../caseLink.jsx';
 import { useMemo, useState } from 'preact/hooks';
 import { useApp, Icon } from '../kit.jsx';
@@ -47,7 +48,7 @@ function NextSession({ s, c, all, onOpen, onExp, onDecide }) {
   );
 }
 
-export function DayHome({ rows, reqs, checks, fixes, leaves, outs, go, onQuick, onEdit, onOpenCase, onExp, mine, allSessions, cases, edits, tasks, missN, archLate, todayCourts, works = [], papers = { rows: [], count: 0 } }) {
+export function DayHome({ doors = [], red, rows, reqs, checks, fixes, leaves, outs, go, onQuick, onEdit, onOpenCase, onExp, mine, allSessions, cases, edits, tasks, missN, archLate, todayCourts, works = [], papers = { rows: [], count: 0 } }) {
   const { me, db, user, settings, can, idx } = useApp();
   const [dec, setDec] = useState(null);
   const t = today();
@@ -87,6 +88,8 @@ export function DayHome({ rows, reqs, checks, fixes, leaves, outs, go, onQuick, 
         <button class="btn glass" onClick={() => go('arch')}><Icon name="archive" />الحفظ</button>
       </div>
     </div>
+
+    <IconGrid groups={doors} open={go} red={red} at={3} />
 
     <TodayLate mine={mine} cIdx={cIdx} onOpen={onOpenCase} onDecide={setDec} onExp={onExp} go={go} />
     <AttentionStrip tasks={tasks} works={works} papers={papers} cIdx={cIdx} go={go} onOpenCase={onOpenCase} />
