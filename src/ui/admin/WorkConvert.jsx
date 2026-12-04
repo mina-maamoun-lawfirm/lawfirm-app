@@ -1,4 +1,5 @@
 import { h } from 'preact';
+import { sessionsOf } from '../../core/cases.js';
 import { useMemo, useState } from 'preact/hooks';
 import { useAdmin } from './AdminApp.jsx';
 import { Modal, run, toast, Empty, Icon, SureButton } from '../kit.jsx';
@@ -35,7 +36,7 @@ function WorkConvert({ onClose }) {
   const typeOf = (i) => types[i.c.id] || i.type;
   // what the office needs to tell a work from a lawsuit: who, against whom, where, which number, and what happened in it
   const details = (c) => {
-    const ss = sessions.filter((x) => x.caseId === c.id).sort((a, b) => (a.d < b.d ? -1 : 1));
+    const ss = [...sessionsOf(sessions, c.id)].sort((a, b) => (a.d < b.d ? -1 : 1));
     const last = ss.filter((x) => x.status === 'done').pop(); const up = ss.find((x) => x.status !== 'done');
     const yr = c.year && c.year !== '1900' && c.year !== '0' ? c.year : '';
     return [
@@ -54,12 +55,13 @@ function WorkConvert({ onClose }) {
     if (t.bad.length) return toast('فيه رقم محتاج تصليح');
     const num = Object.fromEntries(t.ok.map((x) => [x.id, x]));
     const docs = []; const saves = [];
-    for (const i of picked) { const r = convertToWork(i.c, sessions, typeOf(i), num[i.c.id]); docs.push(r.doc); saves.push(r); }
+    // the whole history of each case moves with it (the app keeps only recent sessions in memory)
+    for (const i of picked) { const all = await db.getCaseSessions(i.c.id).catch(() => sessions); const r = convertToWork(i.c, all, typeOf(i), num[i.c.id]); docs.push(r.doc); saves.push(r); }
     const ok = await run(async () => {
       // the new types and the courts-as-bodies go into the lists first, so the works open normally
       const add = can('settings') ? listsAfter(L, docs) : null;
       if (add) await db.saveSettings({ legal: { ...(settings.legal || {}), ...add } });
-      for (const r of saves) { await db.saveCase(r.doc); for (const s of r.sessions) await db.saveSession(s); }
+      for (const r of saves) { await db.saveCase(r.doc); for (const s of r.sessions) await db.saveSession(s, { quiet: true }); await db.refreshCaseSummary(r.doc.id); }
     }, `اتحوّلت ${toArDigits(docs.length)} قضية لأعمال إدارية`);
     if (ok) onClose();
   };

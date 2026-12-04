@@ -1,6 +1,7 @@
 import { h } from 'preact';
 import { FontQuick } from '../FontSize.jsx';
 import { OpenCaseCtx } from '../caseLink.jsx';
+import { useSessionsFeed } from '../sessionsFeed.js';
 import { DoorSurface } from '../IconSurface.jsx';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useApp, Money, Icon, Tile, Combo, Field, Modal, run, toast, Empty, SureButton, useLocal, DateInput } from '../kit.jsx';
@@ -65,11 +66,14 @@ export function LawyerApp() {
       db.watchChecks(setChecks, () => {}, { h: me.h }), db.watchFixes(setFixes, () => {}, { h: me.h }),
       db.watchLeaves(setLeaves, () => {}, { h: me.h }), db.watchPayslips(setSlips, () => {}, { h: me.h }),
       db.watchOuts(setOuts, () => {}, { h: me.h }), db.watchTasks(setTasks, () => {}, { h: me.h }),
-      watchAllCases(), db.watchSessions(setSessions, () => {}), db.watchNewClients(setMyClients, () => {}, { h: me.h }), db.watchCaseEdits(setEdits, () => {}, { h: me.h }),
+      watchAllCases(), db.watchNewClients(setMyClients, () => {}, { h: me.h }), db.watchCaseEdits(setEdits, () => {}, { h: me.h }),
       db.watchArchive(setArchive, () => {}), db.watchBoxes(setBoxes, () => {}), db.watchPoas(setPoas, () => {}),
       db.watchPhones(setPhones, () => {}), db.watchBailiffs((m) => { setBailiffs(m); setBfErr(''); }, (e) => setBfErr(e?.code || 'error'))];
     return () => offs.forEach((f) => f());
   }, [me.h, user.uid]);
+  // sessions: recent + upcoming + undecided (once the office has the case summaries), plus the whole history of the open case file
+  const feed = useSessionsFeed(db, { on: !!app.settings?._ok, windowed: app.settings?.sessWindow === 1, full: [openCase] });
+  useEffect(() => { if (feed) setSessions(feed); }, [feed]);
   useEffect(() => { const k = (e) => { if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'k') { e.preventDefault(); setPal(true); } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
   useEffect(() => { try { document.querySelector('.sub [aria-current=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch { /* ignore */ } }, [tab]); // keep the open page's tab in view on the phone
   useEffect(() => { findUpdate().then((u) => setUpd(u && !u.web && u.apk ? { version: u.version, url: u.apk } : null)).catch(() => {}); }, []);

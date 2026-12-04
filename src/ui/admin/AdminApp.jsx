@@ -1,4 +1,5 @@
 import { OpenCaseCtx } from '../caseLink.jsx';
+import { useSessionsFeed } from '../sessionsFeed.js';
 import { h, Fragment } from 'preact';
 import { FontQuick } from '../FontSize.jsx';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -81,7 +82,7 @@ export function AdminApp() {
     if (can('ledger_view')) offs.push(db.watchBills(setBills, () => {}));
     if (can('ledger_view')) offs.push(db.watchAllStmtMarks(setStMarks, () => {}), db.watchClosings(setClosings, () => {}));
     if (can('payroll')) offs.push(db.watchLeaves(setLeaves, () => {}));
-    if (can('cases')) offs.push(db.watchCases(got('cases', setCases), () => {}), db.watchSessions(got('sessions', setSessions), () => {}), db.watchCaseEdits(setEdits, () => {}));
+    if (can('cases')) offs.push(db.watchCases(got('cases', setCases), () => {}), db.watchCaseEdits(setEdits, () => {}));
     if (can('clients') || can('approve')) offs.push(db.watchNewClients(setNewClients, () => {}));
     if (can('cases')) offs.push(db.watchArchive(setArchive, () => {}), db.watchBoxes(setBoxes, () => {}));
     if (can('cases') || can('clients')) offs.push(db.watchPoas(setPoas, () => {}));
@@ -92,6 +93,19 @@ export function AdminApp() {
     if (seeLedger) offs.push(db.watchPhones(setPhones, () => {}));
     return () => offs.forEach((f) => f && f());
   }, [db, seeLedger, isOwner, me]);
+
+  // sessions: recent + upcoming + undecided, plus the whole history of the open case file and of the cases clients follow
+  const windowed = settings.sessWindow === 1;
+  const portalCaseIds = useMemo(() => { const ccs = new Set(portalUsers.filter((u) => u.on !== false).map((u) => u.cc)); return cases.filter((c) => c.portal === true && ccs.has(c.cc)).map((c) => c.id); }, [portalUsers, cases]);
+  const feed = useSessionsFeed(db, { on: can('cases') && !!settings._ok, windowed, full: [caseFileId, ...portalCaseIds] });
+  useEffect(() => { if (feed) got('sessions', setSessions)(feed); }, [feed]);
+  // once: give every case its summary from all sessions, then stop reading old sessions (only the owner does it)
+  const backfill = useRef(false);
+  useEffect(() => {
+    if (windowed || backfill.current || !isOwner || !can('cases') || !ld.cases || !settings._ok) return;
+    backfill.current = true;
+    db.backfillSummaries().then((n) => console.info('case summaries', n)).catch((e) => { backfill.current = false; console.warn('summaries', e); });
+  }, [windowed, isOwner, ld.cases, settings._ok]);
 
   // notify on new pending requests
   useEffect(() => {

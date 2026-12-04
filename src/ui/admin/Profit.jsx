@@ -1,7 +1,7 @@
 import { h } from 'preact';
-import { useMemo } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
-import { Money, Icon, Empty, useLocal } from '../kit.jsx';
+import { Money, Icon, Empty, useLocal, MoreBtn } from '../kit.jsx';
 import { toArDigits } from '../format.js';
 import { profitability } from '../../core/recurring.js';
 import { sheetFromAoA, saveWorkbook } from './common.jsx';
@@ -9,6 +9,7 @@ import { sheetFromAoA, saveWorkbook } from './common.jsx';
 const pct = (x) => toArDigits((Math.round(x * 1000) / 10).toString()) + '٪';
 
 export function Profit() {
+  const [lim, setLim] = useState(150);
   const { rows, fees, lists } = useAdmin();
   const years = useMemo(() => [...new Set(rows.map((r) => r.d.slice(0, 4)))].sort().reverse(), [rows]);
   const [yr, setYr] = useLocal('profitYear', years[0] || 'all');
@@ -41,7 +42,7 @@ export function Profit() {
         {!list.length ? <Empty>مفيش حركات أو أتعاب في الفترة دي</Empty> : (
           <div class="tbl-wrap"><table class="tbl">
             <thead><tr><th>الموكل</th><th class="n">الأتعاب المحصلة</th><th class="n">المصروفات عليه</th><th class="n">دفعه للمصاريف</th><th class="n">مش مغطاة</th><th class="n">الربح المباشر</th>{withOh && <><th class="n">نصيبه من مصاريف المكتب</th><th class="n">الصافي</th></>}</tr></thead>
-            <tbody>{list.map((x) => (
+            <tbody>{list.slice(0, lim).map((x) => (
               <tr key={x.cc}>
                 <td><span class={'dot'} style={{ background: `var(--${tone(x)}, ${tone(x) === 'red' ? '#dc2626' : tone(x) === 'amber' ? '#d97706' : '#059669'})`, marginInlineEnd: 6 }} />{x.name} <small class="mute">{x.type === 'company' ? 'شركة' : 'شخص'}</small></td>
                 <td class="n"><Money v={x.fees} cls="inc" /></td><td class="n"><Money v={x.exp} /></td><td class="n"><Money v={x.dep} /></td>
@@ -50,7 +51,7 @@ export function Profit() {
                 {withOh && <><td class="n"><Money v={x.overhead} /> <small class="mute">({pct(x.share)})</small></td><td class="n"><b><Money v={x.net} sign /></b></td></>}
               </tr>))}
             </tbody>
-          </table></div>
+          </table><MoreBtn total={list.length} shown={lim} onMore={() => setLim(lim + 200)} /></div>
         )}
         <div class="mute" style={{ fontSize: 13, lineHeight: 1.8 }}>
           <b>الحساب:</b> الربح المباشر = الأتعاب اللي اتحصلت فعلًا من الموكل − المصاريف اللي اتصرفت عليه ومادفعهاش (اللي فاضل منه بعد ما نخصم اللي دفعه للمصاريف). لو الموكل دافع للمصاريف أكتر من اللي اتصرف، الزيادة فلوسه هو ومش بتتحسب ربح.

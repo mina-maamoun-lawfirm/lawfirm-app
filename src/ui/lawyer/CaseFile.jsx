@@ -4,7 +4,7 @@ import { h } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 import { useApp, Icon, Modal, Field, run, toast, DateInput, SureButton } from '../kit.jsx';
 import { fmtDate, today, toArDigits } from '../format.js';
-import { caseTitle, CASE_STATUS, caseStatus } from '../../core/cases.js';
+import { caseTitle, CASE_STATUS, caseStatus, sessionsOf } from '../../core/cases.js';
 import { inoLabel } from '../../core/works.js';
 import { legalLists, currentCircuit, canonCourt } from '../../core/legal.js';
 import { CaseForm, WorkForm } from '../CaseForm.jsx';
@@ -29,7 +29,7 @@ export function CaseFile({ id, cases, sessions, edits = [], extraEnts = [], arch
   const [dec, setDec] = useState(null), [arch, setArch] = useState(null);
   const L = useMemo(() => legalLists(settings, cases), [settings, cases]);
   if (!c) return null;
-  const ss = sessions.filter((s) => s.caseId === c.id).sort((a, b) => (a.d < b.d ? 1 : -1));
+  const ss = [...sessionsOf(sessions, c.id)].sort((a, b) => (a.d < b.d ? 1 : -1));
   const tl = caseTimeline(c, sessions);
   const status = caseStatus(c, ss);
   const mine = edits.filter((e) => e.caseId === c.id).sort((a, b) => b.ts - a.ts);

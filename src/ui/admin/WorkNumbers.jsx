@@ -3,7 +3,7 @@ import { useMemo, useState } from 'preact/hooks';
 import { useAdmin } from './AdminApp.jsx';
 import { Modal, run, toast, Empty, Icon } from '../kit.jsx';
 import { toArDigits } from '../format.js';
-import { caseStatus } from '../../core/cases.js';
+import { caseStatus, sessionsOf } from '../../core/cases.js';
 import { digitsOnly, suggestYear, checkTyped } from '../../core/works.js';
 import { loose } from '../../core/lists.js';
 
@@ -62,7 +62,7 @@ function WorkNumbers({ onClose }) {
               <div class="mute" style={{ fontSize: 13 }}>{[idx.ent[c.cc]?.name, c.court].filter(Boolean).join(' · ')}</div>
               {bad[c.id] && <div style={{ fontSize: 13, color: 'var(--bad, #b42318)' }}>{bad[c.id]}</div>}
             </div>
-            <span class="tag fixed">{caseStatus(c, sessions.filter((s) => s.caseId === c.id)) === 'closed' ? 'خلص' : 'شغال'}</span>
+            <span class="tag fixed">{caseStatus(c, sessionsOf(sessions, c.id)) === 'closed' ? 'خلص' : 'شغال'}</span>
             <NoBoxes value={val(c)} why={bad[c.id]} onChange={(x) => { setV((o) => ({ ...o, [c.id]: x })); setBad((o) => { const n = { ...o }; delete n[c.id]; return n; }); }} />
           </div>
         ))}</div>}

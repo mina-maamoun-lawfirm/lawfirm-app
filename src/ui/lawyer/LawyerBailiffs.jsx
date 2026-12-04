@@ -16,6 +16,7 @@ export function LawyerBailiffs({ papers = {}, err = '', cases = [] }) {
   const [q, setQ] = useState(''), [show, setShow] = useLocal('lbfShow', 'out');
   const [open, setOpen] = useState(null); // {id} to edit, {kind} for a new one
   const t = today();
+  const [lim, setLim] = useState(60);
   const bfo = useMemo(() => bailiffOpts(settings), [settings]);
   const all = useMemo(() => Object.entries(papers).map(([id, p]) => ({ ...p, id })), [papers]);
   const out = all.filter((p) => !p.got).length;
@@ -36,7 +37,7 @@ export function LawyerBailiffs({ papers = {}, err = '', cases = [] }) {
         <button aria-pressed={show === 'all'} onClick={() => setShow('all')}>الكل</button>
       </div>
     </div>
-    {rows.length > 0 && <div class="card">{rows.map((p) => { const lv = paperLevel(p, t, bfo); return (
+    {rows.length > 0 && <div class="card">{rows.slice(0, lim).map((p) => { const lv = paperLevel(p, t, bfo); return (
       <div key={p.id} class={'act bfc' + (lv.level ? ' hl-' + lv.level : '')} onClick={() => p.h === me.h && setOpen({ id: p.id })} style={{ cursor: p.h === me.h ? 'pointer' : 'default', alignItems: 'flex-start', flexWrap: 'wrap' }}>
         <span style={{ minWidth: 0, flex: '1 1 220px' }}>
           <span class={'tag ' + (p.kind === 'warn' ? 'amber' : '')}>{KINDS[p.kind]}</span>{' '}<span class="tag">{p.h === me.h ? 'إنت' : idx.hol[p.h]?.name?.split(' ')[0] || '—'}</span>{' '}<b>{idx.ent[p.cc]?.name || '—'}</b>{p.opp ? (p.kind === 'warn' ? ` إنذار إلى ${p.opp}` : ` ضد ${p.opp}`) : ''}<br />
@@ -50,7 +51,8 @@ export function LawyerBailiffs({ papers = {}, err = '', cases = [] }) {
           </select>
           <label class="row" style={{ gap: 6, flexWrap: 'nowrap', fontSize: 13, whiteSpace: 'nowrap' }}><span>تم الاستلام</span><input type="checkbox" checked={!!p.got} onChange={(e) => patch(p, { got: e.target.checked, gotAt: e.target.checked ? t : '' })} style={{ width: 24, height: 24, minHeight: 0, flex: 'none' }} /></label>
         </span>}
-      </div>); })}</div>}
+      </div>); })}
+      {rows.length > lim && <button class="btn" style={{ marginTop: 8 }} onClick={() => setLim(lim + 80)}>اعرض أكتر ({toArDigits(rows.length - lim)} لسه)</button>}</div>}
     {!rows.length && <Empty>{all.length ? (show === 'out' ? 'مفيش ورق عند المحضرين دلوقتي' : 'مفيش حاجة بالشكل ده') : 'لسه مفيش ورق متسجّل في المكتب. دوس «ورقة جديدة» لما تسلّم إعلان أو إنذار لقلم المحضرين.'}</Empty>}
     {open && <PaperForm {...open} onClose={() => setOpen(null)} bailiffs={papers} lists={lists} settings={settings} cases={cases} db={db} extra={mine} />}
   </>);

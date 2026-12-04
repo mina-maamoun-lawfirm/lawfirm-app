@@ -56,9 +56,10 @@ export function MySessions({ sessions, cases, onExp, all = [], me, extraEnts = [
   const cIdx = useMemo(() => Object.fromEntries(cases.map((c) => [c.id, c])), [cases]);
   const t = today();
   const mineS = useMemo(() => sessions.filter((s) => s.h === me.h), [sessions, me.h]);
-  const upAll = sessions.filter((s) => s.d > t && s.status !== 'done').sort((a, b) => (a.d + (a.court || '') < b.d + (b.court || '') ? -1 : 1));
+  const upAll = useMemo(() => sessions.filter((s) => s.d > t && s.status !== 'done').sort((a, b) => (a.d + (a.court || '') < b.d + (b.court || '') ? -1 : 1)), [sessions, t]);
   const up = upAll.filter((s) => s.d <= addDays(t, upDays));
-  const past = sessions.filter((s) => s.status === 'done').sort((a, b) => (a.d < b.d ? 1 : -1)).slice(0, 30);
+  // the 30 latest decisions without sorting thousands of sessions
+  const past = useMemo(() => { const top = []; for (const s of sessions) { if (s.status !== 'done') continue; if (top.length < 30) { top.push(s); if (top.length === 30) top.sort((a, b) => (a.d < b.d ? 1 : -1)); } else if (s.d > top[29].d) { top[29] = s; top.sort((a, b) => (a.d < b.d ? 1 : -1)); } } return top.length < 30 ? top.sort((a, b) => (a.d < b.d ? 1 : -1)) : top; }, [sessions]);
   const byDay = {}; for (const s of up) (byDay[s.d] ||= []).push(s);
   const k = loose(q);
   // every case of the office; the lawyers on each one are shown, and his own say «إنت»
@@ -94,7 +95,7 @@ export function MySessions({ sessions, cases, onExp, all = [], me, extraEnts = [
         {!shown.length && <div class="mute" style={{ padding: 8 }}>مفيش نتيجة</div>}
         <FileList items={myCases.map((r) => fileInfo(r.c, all, L, t))} mode={view} onOpen={(c) => setOpenCase(c.id)}
           badgeOf={({ c }) => (pendOf[c.id] ? <small class="tag amber">اقتراح مستني</small> : null)}
-          extraOf={({ c, st: cs }) => { const fa = archive.find((f) => f.caseId === c.id); return fa ? <small class="mute">{fa.pending ? 'طلب الحفظ مستني' : `محفوظ: ${fa.box}`}</small> : !c.pending && !c.work && (cs === 'closed' || cs === 'judged') && (c.lawyers || []).includes(me.h) ? <button class="btn sm" onClick={() => setArch(fileFromCase(c, all))}><Icon name="archive" size={15} />اطلب حفظ الملف</button> : null; }} />
+          extraOf={({ c, st: cs }) => { const fa = archive.find((f) => f.caseId === c.id); return fa ? <small class="mute">{fa.pending ? 'طلب الحفظ مستني' : `محفوظ: ${fa.box}`}</small> : !c.pending && !c.work && (cs === 'closed' || cs === 'judged') && (c.lawyers || []).includes(me.h) ? <button class="btn sm" onClick={async () => { const ss = await db.getCaseSessions(c.id).catch(() => all); setArch(fileFromCase(c, ss)); }}><Icon name="archive" size={15} />اطلب حفظ الملف</button> : null; }} />
         {shown.length > limit && <button class="btn" style={{ marginTop: 8 }} onClick={() => setLimit(limit + 60)}>اعرض أكتر ({toArDigits(shown.length - limit)} لسه)</button>}
       </div>
     </>}

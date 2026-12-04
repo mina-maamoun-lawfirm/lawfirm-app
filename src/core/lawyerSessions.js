@@ -1,6 +1,6 @@
 // The lawyer's sessions screens, as plain functions: the calendar, tomorrow's roll, the cases by status,
 // a case's timeline and a work's steps with their dates and papers. Nothing here touches the database or the UI.
-import { addDays, caseStatus, CASE_STATUS, daysBetween } from './cases.js';
+import { addDays, caseStatus, CASE_STATUS, daysBetween, sessionsOf, withSummary } from './cases.js';
 import { workTypeOf, workProgress } from './legal.js';
 import { workFinished } from './lawyerWork.js';
 
@@ -71,7 +71,7 @@ export const STATUS_LABEL = { ...CASE_STATUS, work: 'أعمال إدارية', p
 /** Everything that happened on a case, newest first: its sessions (with what came out of them) and the notes written on the file. */
 export function caseTimeline(c, sessions) {
   const ev = [
-    ...sessions.filter((s) => s.caseId === c.id).map((s) => ({ kind: 'session', d: s.d, s, at: 0 })),
+    ...sessionsOf(sessions, c.id).map((s) => ({ kind: 'session', d: s.d, s, at: 0 })),
     ...(c.log || []).map((n, i) => ({ kind: 'note', d: n.d, n, at: 1, i })),
   ];
   return ev.sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : a.at - b.at));
@@ -80,9 +80,9 @@ export function caseTimeline(c, sessions) {
 /** A work's steps: done or not, when and by whom, how (a follow-up result or a tick), and the papers each step needs. */
 export function stepRows(c, sessions, L) {
   const t = workTypeOf(L, c.workType);
-  const mine = sessions.filter((s) => s.caseId === c.id && s.status === 'done').sort((a, b) => (a.d < b.d ? -1 : 1));
+  const mine = sessionsOf(sessions, c.id).filter((s) => s.status === 'done').sort((a, b) => (a.d < b.d ? -1 : 1));
   return (t.steps || []).map((step) => {
-    const s = mine.find((x) => x.decision === step);
+    const s = mine.find((x) => x.decision === step) || (c.sx?.steps?.[step] ? { ...c.sx.steps[step], att: c.sx.steps[step].h } : null);
     const tick = (c.stepsDone || []).includes(step) ? (c.stepLog || {})[step] || {} : null;
     const done = !!s || !!tick;
     return {
@@ -122,10 +122,10 @@ export function parseSteps(lines) {
 
 /** What a list of files shows for one case or work: its status, the next session / follow-up (and how late), the last result and the steps. */
 export function fileInfo(c, sessions, L, today) {
-  const ss = sessions.filter((s) => s.caseId === c.id);
+  const ss = sessionsOf(sessions, c.id);
   const up = ss.filter((s) => s.status !== 'done').sort((a, b) => (a.d < b.d ? -1 : 1));
   const next = up.find((s) => s.d >= today) || up[0] || null;
-  const last = ss.filter((s) => s.status === 'done').sort((a, b) => (a.d < b.d ? 1 : -1))[0] || null;
+  const last = withSummary(c, ss).filter((s) => s.status === 'done').sort((a, b) => (a.d < b.d ? 1 : -1))[0] || null;
   const lateDays = next && next.d < today ? daysBetween(next.d, today) : 0;
   if (c.work) {
     const p = workProgress(c, ss, L);

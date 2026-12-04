@@ -38,6 +38,7 @@ export function deadlineFor(typeId, from, settings) {
 /** Status of a case from its sessions (latest decided session wins). */
 export function caseStatus(caseDoc, sessions) {
   if (caseDoc?.closed) return 'closed';
+  sessions = withSummary(caseDoc, sessions);
   const done = sessions.filter((s) => s.status === 'done').sort((a, b) => (a.d < b.d ? 1 : -1));
   const up = sessions.filter((s) => s.status !== 'done').sort((a, b) => (a.d < b.d ? -1 : 1));
   const last = done[0];
@@ -67,3 +68,44 @@ export const missingDecisions = (sessions, today) => sessions.filter((s) => s.st
 
 export const WORK_DONE = 'انتهى العمل';
 export const caseTitle = (c) => (!c ? '' : c.work ? `${c.workType || 'عمل إداري'}${c.subject ? ' — ' + c.subject : ''}` : `${c.no || '؟'}${c.year ? ' لسنة ' + c.year : ''}${c.kind ? ' ' + c.kind : ''}`);
+
+// ---------- sessions grouped by case, built once per sessions array (an office has thousands of each:
+// filtering all sessions again for every case made big screens take seconds)
+const _byCase = new WeakMap();
+const NONE = Object.freeze([]);
+/** Map caseId → its sessions (in the order given). Rebuilt only when a new sessions array comes in. */
+export function sessionsByCase(sessions) {
+  let m = _byCase.get(sessions);
+  if (!m) { m = new Map(); for (const s of sessions) { let a = m.get(s.caseId); if (!a) m.set(s.caseId, (a = [])); a.push(s); } _byCase.set(sessions, m); }
+  return m;
+}
+/** The sessions of one case. Shared — copy before sorting in place. */
+export const sessionsOf = (sessions, caseId) => sessionsByCase(sessions).get(caseId) || NONE;
+
+// ---------- what a case keeps about its old sessions
+// The apps load only recent sessions (the last SESS_WINDOW days), every upcoming one and every one still waiting for its decision,
+// so they don't read years of sessions each time they open. What a case needs from its older sessions — the last decision
+// (its status) and, for a work, the steps done by follow-ups — is kept on the case as `sx`, refreshed whenever a decision is saved.
+export const SESS_WINDOW = 120;
+export const sessionsSince = (today) => addDays(today, -SESS_WINDOW);
+
+/** The summary of a case from all its sessions: {last: the latest decided session, steps: decision → {d, h} (works), n: decided count}. */
+export function caseSummary(sessions) {
+  const done = sessions.filter((s) => s.status === 'done' && s.d).sort((a, b) => (a.d < b.d ? 1 : -1));
+  const l = done[0];
+  const steps = {};
+  for (const s of [...done].reverse()) if (s.decision) steps[s.decision] = { d: s.d, h: s.att || s.h || '' };
+  return {
+    n: done.length,
+    last: l ? JSON.parse(JSON.stringify({ id: l.id || '', d: l.d, decision: l.decision || '', judgment: l.judgment ? { outcome: l.judgment.outcome || '' } : undefined, circuit: l.circuit || '', court: l.court || '' })) : null,
+    steps,
+  };
+}
+
+/** The case's sessions plus, when the latest decision is older than what was loaded, that decision (from the summary). */
+export function withSummary(c, sessions) {
+  const l = c?.sx?.last;
+  if (!l || !l.d) return sessions;
+  for (const s of sessions) if (s.status === 'done' && (s.id === l.id || s.d >= l.d)) return sessions;
+  return [...sessions, { ...l, caseId: c.id, status: 'done', h: '', fromSummary: true }];
+}

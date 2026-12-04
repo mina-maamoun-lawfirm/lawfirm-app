@@ -15,6 +15,7 @@
 //   portal/{cc}             what that client may see (cases, dues, fees); written by the office app only
 //   pbooks/{book}…          the owner's personal / home books
 import { TREASURY } from '../core/calc.js';
+import { caseSummary } from '../core/cases.js';
 
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const clean = (o) => { const r = {}; for (const k in o) { const v = o[k]; if (v !== undefined && v !== null && v !== '' && !(typeof v === 'number' && !Number.isFinite(v))) r[k] = v; } return r; };
@@ -66,7 +67,7 @@ export function createDb(F, fs) {
       tx.set(ref, JSON.parse(JSON.stringify({ ...next, rev: (cur.rev || 0) + 1 })));
     }),
     watchSettings: (cb, err) => F.onSnapshot(d('config', 'settings'), (s) => cb(data(s) || {}), err),
-    saveSettings: (s) => F.setDoc(d('config', 'settings'), s, { merge: true }),
+    saveSettings: (s) => { const { _ok, ...rest } = s || {}; return F.setDoc(d('config', 'settings'), rest, { merge: true }); },
     watchPhones: (cb, err) => F.onSnapshot(d('config', 'phones'), (s) => cb(data(s)?.map || {}), err),
     savePhones: (map) => F.setDoc(d('config', 'phones'), { map }),
 
@@ -259,8 +260,9 @@ export function createDb(F, fs) {
         const need = 1 + it.sessions.length;
         if (n && n + need > 450) { await b.commit(); b = F.writeBatch(fs); n = 0; }
         const caseId = newId(); const ts = Date.now();
-        b.set(d('cases', caseId), JSON.parse(JSON.stringify({ ...it.doc, ts, by: actor.uid })));
-        for (const s of it.sessions) b.set(d('sessions', newId()), JSON.parse(JSON.stringify({ ...s, caseId, ts, by: actor.uid, ...(s.status === 'done' ? { doneBy: actor.uid } : {}) }))); // no doneAt on purpose: it would flood the client-messages badge with old decisions
+        const ss = it.sessions.map((s) => ({ ...s, id: newId() }));
+        b.set(d('cases', caseId), JSON.parse(JSON.stringify({ ...it.doc, ts, by: actor.uid, sx: caseSummary(ss) })));
+        for (const { id, ...s } of ss) b.set(d('sessions', id), JSON.parse(JSON.stringify({ ...s, caseId, ts, by: actor.uid, ...(s.status === 'done' ? { doneBy: actor.uid } : {}) }))); // no doneAt on purpose: it would flood the client-messages badge with old decisions
         n += need;
         if (++done % 25 === 0) onStep(`${done} من ${items.length} قضية…`);
       }
@@ -270,8 +272,56 @@ export function createDb(F, fs) {
     saveCase: (v) => { const { id, ...rest } = v; const ref = d('cases', id || newId()); return F.setDoc(ref, JSON.parse(JSON.stringify(rest))).then(() => ref.id); },
     deleteCase: async (id) => { const s = await F.getDocs(F.query(c('sessions'), F.where('caseId', '==', id))); for (const x of s.docs) await F.deleteDoc(d('sessions', x.id)); await F.deleteDoc(d('cases', id)); },
     watchSessions: (cb, err, { h } = {}) => F.onSnapshot(h ? F.query(c('sessions'), F.where('h', '==', h)) : c('sessions'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
-    saveSession: (v) => { const { id, ...rest } = v; return F.setDoc(d('sessions', id || newId()), JSON.parse(JSON.stringify(rest))); },
-    deleteSession: (id) => F.deleteDoc(d('sessions', id)),
+    /** The sessions the apps work with day to day, without reading years of history: every session from `since` on
+     *  (recent ones and all upcoming) plus every one still waiting for its decision, however old. cb gets them merged. */
+    watchLiveSessions: (cb, err, since) => {
+      const parts = [new Map(), new Map()], got = [false, false];
+      const emit = () => { if (got[0] && got[1]) { const m = new Map(parts[0]); for (const [k, v] of parts[1]) m.set(k, v); cb([...m.values()]); } };
+      const on = (i) => (snap) => { parts[i] = new Map(snap.docs.map((x) => [x.id, { id: x.id, ...x.data() }])); got[i] = true; emit(); };
+      const a = F.onSnapshot(F.query(c('sessions'), F.where('d', '>=', since)), on(0), err);
+      const b = F.onSnapshot(F.query(c('sessions'), F.where('status', '==', 'upcoming')), on(1), err);
+      return () => { a(); b(); };
+    },
+    /** All the sessions of some cases (a case file that's open, the cases clients follow in their app). cb gets them merged. */
+    watchCaseSessions: (ids, cb, err) => {
+      const list = [...new Set(ids)].filter(Boolean);
+      if (!list.length) { cb([]); return () => {}; }
+      const chunks = []; for (let i = 0; i < list.length; i += 30) chunks.push(list.slice(i, i + 30));
+      const parts = chunks.map(() => null);
+      const offs = chunks.map((ch, i) => F.onSnapshot(F.query(c('sessions'), F.where('caseId', 'in', ch)), (snap) => {
+        parts[i] = snap.docs.map((x) => ({ id: x.id, ...x.data() }));
+        if (parts.every(Boolean)) cb(parts.flat());
+      }, err));
+      return () => offs.forEach((f) => f());
+    },
+    getCaseSessions: async (caseId) => (await F.getDocs(F.query(c('sessions'), F.where('caseId', '==', caseId)))).docs.map((x) => ({ id: x.id, ...x.data() })),
+    /** Rewrites what a case keeps about its sessions (its last decision, the steps done) from all of them. Never throws. */
+    refreshCaseSummary: async (caseId) => {
+      if (!caseId) return;
+      try {
+        const ss = (await F.getDocs(F.query(c('sessions'), F.where('caseId', '==', caseId)))).docs.map((x) => ({ id: x.id, ...x.data() }));
+        const cs = await F.getDoc(d('cases', caseId));
+        if (cs.exists()) await F.updateDoc(d('cases', caseId), { sx: caseSummary(ss) });
+      } catch (e) { console.warn('case summary', e); }
+    },
+    /** Once per office: the summary of every case from all sessions, then the apps stop reading old sessions. */
+    backfillSummaries: async (onStep = () => {}) => {
+      const all = (await F.getDocs(c('sessions'))).docs.map((x) => ({ id: x.id, ...x.data() }));
+      const by = new Map(); for (const s of all) { if (!by.has(s.caseId)) by.set(s.caseId, []); by.get(s.caseId).push(s); }
+      const cases = (await F.getDocs(c('cases'))).docs;
+      let b = F.writeBatch(fs), n = 0, done = 0;
+      for (const x of cases) {
+        b.update(d('cases', x.id), { sx: caseSummary(by.get(x.id) || []) });
+        if (++n >= 400) { await b.commit(); b = F.writeBatch(fs); n = 0; }
+        if (++done % 200 === 0) onStep(done, cases.length);
+      }
+      if (n) await b.commit();
+      await F.setDoc(d('config', 'settings'), { sessWindow: 1 }, { merge: true });
+      return cases.length;
+    },
+    /** quiet: the caller refreshes the case summary itself once (saving many sessions of one case). */
+    saveSession: async (v, { quiet } = {}) => { const { id, ...rest } = v; await F.setDoc(d('sessions', id || newId()), JSON.parse(JSON.stringify(rest))); if (rest.status === 'done' && !quiet) await api.refreshCaseSummary(rest.caseId); },
+    deleteSession: async (id, caseId) => { await F.deleteDoc(d('sessions', id)); if (caseId) await api.refreshCaseSummary(caseId); },
     /** Records what happened at a session and, if given, creates the next one (assigned to the same lawyer). */
     recordDecision: async (s, { decision, note, next, deadline, judgment, circuit, summary, need, att }, by) => {
       let nextId = s.nextId || '';
@@ -282,6 +332,7 @@ export function createDb(F, fs) {
         try { await F.updateDoc(d('sessions', nextId), { need }); } catch { /* the next session was removed: nothing to attach it to */ }
       }
       await F.updateDoc(d('sessions', s.id), JSON.parse(JSON.stringify({ decision, note: note || '', next: next || '', status: 'done', doneAt: Date.now(), doneBy: by, nextId, deadline: deadline || null, judgment: judgment || null, summary: summary || '', att: att || '' })));
+      await api.refreshCaseSummary(s.caseId);
     },
     // ---------- proposals from lawyers (case data, a new session, a decision): they wait for the office's approval
     watchCaseEdits: (cb, err, { h } = {}) => F.onSnapshot(h ? F.query(c('caseedits'), F.where('h', '==', h)) : c('caseedits'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),

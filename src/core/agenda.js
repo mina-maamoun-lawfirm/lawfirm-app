@@ -1,6 +1,6 @@
 // Agenda helpers: the strip of days with their session counts, the running cases that have no coming session,
 // and a day's roll as rows (Excel) and as text (WhatsApp).
-import { addDays, caseStatus, caseTitle } from './cases.js';
+import { addDays, caseStatus, caseTitle, withSummary } from './cases.js';
 
 /** `days` consecutive days from `from`, each with how many sessions fall on it (after `keep`) and whether one of them passed without a decision. */
 export function dayStrip(sessions, from, days = 8, keep = () => true, today = '') {
@@ -27,7 +27,7 @@ export function casesWithoutNext(cases, sessions, today) {
   const out = [];
   for (const c of cases) {
     if (c.work || c.closed || c.pending) continue;
-    const ss = by[c.id] || [];
+    const ss = withSummary(c, by[c.id] || []);
     if (ss.some((s) => s.status !== 'done')) continue;
     if (ss.some((s) => s.deadline?.due && !s.deadline.done)) continue;
     const status = caseStatus(c, ss);

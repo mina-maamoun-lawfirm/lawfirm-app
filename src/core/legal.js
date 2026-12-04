@@ -2,7 +2,7 @@
 // case kinds, degrees and session decisions. Kept in settings.legal; until the office saves them once,
 // they start from the defaults plus every court/circuit already written on cases.
 import { loose } from './lists.js';
-import { CASE_KINDS, DEGREES, DECISIONS, WORK_DONE } from './cases.js';
+import { CASE_KINDS, DEGREES, DECISIONS, WORK_DONE, sessionsOf, withSummary } from './cases.js';
 
 export const TRANSFER = 'إحالة لدائرة أخرى';
 /** Decisions the app acts on (next date / judgment / deadline); always offered even if removed from the list. */
@@ -17,18 +17,24 @@ const tidy = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 const uid = (p) => p + Math.random().toString(36).slice(2, 8);
 
 /** Courts and circuits found on existing cases (no duplicates, spelling differences merged). */
+const _courts = new WeakMap();
 export function courtsFromCases(cases = []) {
-  const out = [];
+  // the same cases array gives the same list (and the same ids) — every screen asks for it
+  const hit = _courts.get(cases); if (hit) return hit;
+  const out = [], byName = new Map();
   for (const c of cases) {
     if (c.work) continue;
     const name = tidy(c.court); if (!name) continue;
-    let ct = out.find((x) => loose(x.name) === loose(name));
-    if (!ct) { ct = { id: uid('c'), name, circuits: [] }; out.push(ct); }
+    const k = loose(name);
+    let ct = byName.get(k);
+    if (!ct) { ct = { id: uid('c'), name, circuits: [], _c: new Set() }; byName.set(k, ct); out.push(ct); }
     const cir = tidy(c.circuit);
-    if (cir && !ct.circuits.some((x) => loose(x.name) === loose(cir))) ct.circuits.push({ id: uid('d'), name: cir, desc: '' });
+    if (cir && !ct._c.has(loose(cir))) { ct._c.add(loose(cir)); ct.circuits.push({ id: uid('d'), name: cir, desc: '' }); }
   }
+  for (const ct of out) delete ct._c;
   out.sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   for (const c of out) c.circuits.sort((a, b) => a.name.localeCompare(b.name, 'ar', { numeric: true }));
+  if (cases && typeof cases === 'object') _courts.set(cases, out);
   return out;
 }
 
@@ -61,7 +67,8 @@ export const workTypeOf = (L, name) => L.workTypes.find((t) => t.name === name) 
 /** Steps done: ticked by the office on the work, or recorded as a follow-up result. */
 export function workProgress(c, sessions, L) {
   const steps = workTypeOf(L, c.workType).steps || [];
-  const done = new Set([...(c.stepsDone || []), ...sessions.filter((s) => s.caseId === c.id && s.status === 'done').map((s) => s.decision)]);
+  // steps ticked, steps done by a follow-up that's loaded, and those the case remembers from older follow-ups
+  const done = new Set([...(c.stepsDone || []), ...Object.keys(c.sx?.steps || {}), ...sessionsOf(sessions, c.id).filter((s) => s.status === 'done').map((s) => s.decision)]);
   return { steps, done: steps.filter((x) => done.has(x)), next: steps.find((x) => !done.has(x)) || '', finished: done.has(WORK_DONE) };
 }
 /** Choices when recording a follow-up: the steps not done yet, then a plain follow-up, then «work finished». */
@@ -103,6 +110,7 @@ export const circuitLabel = (court, name) => { const c = findCircuit(court, name
 
 /** Circuit a case is in now: the one on its next session (a transfer moves it), else the last session's, else the case's. */
 export function currentCircuit(caseDoc, sessions = []) {
+  sessions = withSummary(caseDoc, sessions);
   const up = sessions.filter((s) => s.status !== 'done').sort((a, b) => (a.d < b.d ? -1 : 1))[0];
   if (up) return up.circuit || caseDoc?.circuit || '';
   const last = sessions.slice().sort((a, b) => (a.d < b.d ? 1 : -1))[0];

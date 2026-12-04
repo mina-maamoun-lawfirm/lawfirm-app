@@ -32,6 +32,7 @@ export function BailiffsBody() {
   const bfo = useMemo(() => bailiffOpts(settings), [settings]);
   const all = useMemo(() => Object.entries(bailiffs).map(([id, p]) => ({ ...p, id })), [bailiffs]);
   const out = all.filter((p) => !p.got).length;
+  const [lim, setLim] = useState(100);
   const rows = useMemo(() => {
     const k = loose(q);
     return sortPapers(all.filter((p) => (!kind || p.kind === kind) && (show === 'all' || (show === 'out' ? !p.got : !!p.got))
@@ -54,7 +55,7 @@ export function BailiffsBody() {
             <button aria-pressed={show === 'all'} onClick={() => setShow('all')}>الكل</button>
           </div>
         </div>
-        {rows.length > 0 && narrow() && <div class="card">{rows.map((p) => { const lv = paperLevel(p, t, bfo); return (
+        {rows.length > 0 && narrow() && <div class="card">{rows.slice(0, lim).map((p) => { const lv = paperLevel(p, t, bfo); return (
           <div key={p.id} class={'act bfc' + (lv.level ? ' hl-' + lv.level : '')} onClick={() => setOpen({ id: p.id })} style={{ cursor: 'pointer', alignItems: 'flex-start' }}>
             <span style={{ minWidth: 0 }}>
               <span class={'tag ' + (p.kind === 'warn' ? 'amber' : '')}>{KINDS[p.kind]}</span>{' '}{p.h && idx.hol[p.h] && <><span class="tag green">{idx.hol[p.h].name}</span>{' '}</>}<b>{idx.ent[p.cc]?.name || '—'}</b>{p.opp ? (p.kind === 'warn' ? ` إنذار إلى ${p.opp}` : ` ضد ${p.opp}`) : ''}<br />
@@ -71,7 +72,7 @@ export function BailiffsBody() {
         {rows.length > 0 && !narrow() && <div class="tbl-wrap">
           <table class="tbl">
             <thead><tr><th>النوع</th><th>المحكمة / القلم</th><th>رقم الإعلان</th><th>الموكل</th><th>الخصم / المنذر إليه</th><th>التسليم</th><th>الجلسة</th><th>الحالة</th><th class="n">تم الاستلام</th></tr></thead>
-            <tbody>{rows.map((p) => { const lv = paperLevel(p, t, bfo); return (
+            <tbody>{rows.slice(0, lim).map((p) => { const lv = paperLevel(p, t, bfo); return (
               <tr key={p.id} class={'click' + (lv.level ? ' hl-' + lv.level : '')} onClick={() => setOpen({ id: p.id })}>
                 <td><span class={'tag ' + (p.kind === 'warn' ? 'amber' : '')}>{KINDS[p.kind]}</span>{p.h && idx.hol[p.h] && <small class="mute" style={{ display: 'block' }}>{idx.hol[p.h].name}</small>}</td>
                 <td>{p.court}{p.office && <small class="mute" style={{ display: 'block' }}>{p.office}</small>}</td>
@@ -90,6 +91,7 @@ export function BailiffsBody() {
             </tbody>
           </table>
         </div>}
+        {rows.length > lim && <button class="btn" style={{ marginTop: 8 }} onClick={() => setLim(lim + 150)}>اعرض أكتر ({toArDigits(rows.length - lim)} لسه)</button>}
         {!rows.length && <Empty>{all.length ? (show === 'out' ? 'مفيش ورق عند المحضرين دلوقتي' : 'مفيش حاجة بالشكل ده') : 'لسه مفيش حاجة متسجلة. دوس «تسجيل جديد» لما تسلّم إعلان أو إنذار لقلم المحضرين.'}</Empty>}
       </div>
       {open && <PaperEditor {...open} onClose={() => setOpen(null)} />}

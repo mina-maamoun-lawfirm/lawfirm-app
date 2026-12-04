@@ -1,5 +1,5 @@
 // Case cards, "what is needed from the owner" and the lawyers' workload (pure).
-import { caseStatus, openDeadlines, daysBetween, addDays } from './cases.js';
+import { caseStatus, openDeadlines, daysBetween, addDays, withSummary } from './cases.js';
 import { casesWithoutNext } from './agenda.js';
 
 const LIVE = (s) => s.status !== 'done';
@@ -18,6 +18,7 @@ export const URGENT_DAYS = 7, AMBER_DAYS = 15;
  * tone: red / amber / soon (a session within a week) / calm / done (closed).
  */
 export function caseCard(c, ss = [], today, { noNext = false } = {}) {
+  ss = withSummary(c, ss);
   const status = caseStatus(c, ss);
   const next = ss.filter((s) => LIVE(s) && s.d >= today).sort(byDate)[0] || null;
   const missing = ss.filter((s) => LIVE(s) && !s.pd && s.d < today).sort(byDate);
@@ -39,7 +40,16 @@ export function caseCard(c, ss = [], today, { noNext = false } = {}) {
 
 const RANK = { red: 0, amber: 1, soon: 2, calm: 3, done: 4 };
 /** Every real case (not an administrative work) as a card, most urgent first, then by the next session's date. */
+// several screens ask for the cards of the same data in the same moment: build them once
+const _cards = new WeakMap();
 export function caseCards(cases, sessions, today) {
+  const hit = _cards.get(cases);
+  if (hit && hit.sessions === sessions && hit.today === today) return hit.out;
+  const out = buildCards(cases, sessions, today);
+  _cards.set(cases, { sessions, today, out });
+  return out;
+}
+function buildCards(cases, sessions, today) {
   const by = {}; for (const s of sessions) (by[s.caseId] ||= []).push(s);
   const nn = new Set(casesWithoutNext(cases, sessions, today).map((x) => x.c.id));
   return cases.filter((c) => !c.work)

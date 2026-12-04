@@ -53,7 +53,8 @@ function Root() {
     const offs = [
       svc.db.watchUser(user.uid, (u) => setMe(u || null), () => setMe(null)),
       svc.db.watchLists((l) => setLists(l), () => {}),
-      svc.db.watchSettings((s) => setSettings(s || {}), () => {}),
+      // _ok: the settings arrived (screens that must not guess before then — which sessions to read — wait for it)
+      svc.db.watchSettings((s) => setSettings({ ...(s || {}), _ok: true }), () => setSettings((x) => ({ ...x, _ok: true }))),
     ];
     return () => offs.forEach((f) => f && f());
   }, [svc, user]);

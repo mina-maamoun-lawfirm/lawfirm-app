@@ -138,6 +138,14 @@ export const isCompany = (e) => !!e && (e.type === 'company' || companyLike(e.na
 
 // ---------------------------------------------------------------- missing client data
 /** What's missing for a client. active: the client's cases/works that are still running. */
+// POAs grouped by client, built once per poas array (checking thousands of clients against thousands of POAs one by one was slow)
+const _poaByCc = new WeakMap();
+export function poasByClient(poas) {
+  let m = _poaByCc.get(poas);
+  if (!m) { m = new Map(); for (const p of poas) for (const cc of p.ccs || []) { let a = m.get(cc); if (!a) m.set(cc, (a = [])); a.push(p); } _poaByCc.set(poas, m); }
+  return m;
+}
+
 export function clientIssues(e, { phone = '', poas = [], active = [] } = {}) {
   if (!e || e.type === 'office') return [];
   const out = [];
@@ -145,7 +153,7 @@ export function clientIssues(e, { phone = '', poas = [], active = [] } = {}) {
     if (String(e.name || '').trim().split(/\s+/).length < 4) out.push('الاسم أقل من رباعي');
     if (!String(phone).trim()) out.push('مفيش تليفون');
   }
-  const mine = poas.filter((p) => !p.pending && (p.ccs || []).includes(e.id));
+  const mine = (poasByClient(poas).get(e.id) || []).filter((p) => !p.pending);
   if (active.length && !mine.some((p) => p.status === 'ساري')) out.push('عنده قضايا شغالة ومفيش توكيل ساري');
   for (const c of active) {
     const p = mine.find((x) => x.id === c.poaId || (c.poa && String(x.seq) === String(c.poa)));

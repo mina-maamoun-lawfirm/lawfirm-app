@@ -145,3 +145,9 @@ export function DateInput({ value = '', onInput, onChange, min, max, style, disa
     </span>
   );
 }
+
+/** «اعرض أكتر (n لسه)» under a list that shows only its first part. */
+export function MoreBtn({ total, shown, onMore }) {
+  if (total <= shown) return null;
+  return <button class="btn" style={{ marginTop: 8 }} onClick={onMore}>اعرض أكتر ({String(total - shown).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d])} لسه)</button>;
+}

@@ -4,10 +4,10 @@ import { FileList, ViewToggle, useFileView } from '../FileViews.jsx';
 import { fileInfo } from '../../core/lawyerSessions.js';
 import { useContext, useEffect, useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
-import { Icon, Empty, run, toast, useLocal, SureButton, DateInput } from '../kit.jsx';
+import { Icon, Empty, run, toast, useLocal, SureButton, DateInput, MoreBtn } from '../kit.jsx';
 import { fmtDate, today, toArDigits } from '../format.js';
 import { TREASURY } from '../../core/calc.js';
-import { CASE_STATUS, caseTitle, daysBetween, openDeadlines } from '../../core/cases.js';
+import { CASE_STATUS, caseTitle, daysBetween, openDeadlines, sessionsOf } from '../../core/cases.js';
 import { caseCard, caseCards, CARD_FILTERS, lawyerLoad, sessionCounts, URGENT_DAYS } from '../../core/casecards.js';
 import { casesWithoutNext, sessionHolder } from '../../core/agenda.js';
 import { legalLists, currentCircuit, toRecord, findCourt } from '../../core/legal.js';
@@ -184,6 +184,8 @@ export function FollowBody() {
   const t = today();
   const cards = useCards();
   const [coOpen, setCoOpen] = useState(null);
+  // long lists show their first part (a big office has thousands of rows here)
+  const [nnL, setNnL] = useState(30), [coL, setCoL] = useState(30), [bfL, setBfL] = useState(30);
   const coRows = coWatch?.rows || [];
   const bfRows = bfWatch?.rows || [];
   const noLawyer = cards.filter((x) => x.needs.some((n) => n.k === 'nolawyer'));
@@ -202,21 +204,21 @@ export function FollowBody() {
     {noLawyer.length > 0 && <Sec icon="user-x" title="قضايا من غير محامي" n={noLawyer.length}><div class="card"><Unassigned list={noLawyer} /></div></Sec>}
     {nn.length > 0 && <Sec icon="calendar-x" title="قضايا شغالة من غير جلسة جاية" n={nn.length}>
       <div class="mute" style={{ fontSize: 13 }}>افتح القضية وضيف الجلسة الجاية (أو اقفلها لو خلصت). الأقدم آخر جلسة فيهم في الأول.</div>
-      <div class="card">{nn.map(({ c, last, status }) => <div key={c.id} class="act"><span style={{ minWidth: 0 }}><b>{caseTitle(c)}</b> <span class={'tag ' + (ST_TAG[status] || '')}>{CASE_STATUS[status]}</span><br /><small class="mute">{idx.ent[c.cc]?.name || '—'}{c.court ? ` · ${c.court}` : ''}{last ? ` · آخر جلسة ${fmtDate(last.d)}` : ''}</small></span>
-        <span class="row fixed" style={{ gap: 6 }}><button class="btn sm" onClick={() => openCase(c)}>افتح القضية</button></span></div>)}</div>
+      <div class="card">{nn.slice(0, nnL).map(({ c, last, status }) => <div key={c.id} class="act"><span style={{ minWidth: 0 }}><b>{caseTitle(c)}</b> <span class={'tag ' + (ST_TAG[status] || '')}>{CASE_STATUS[status]}</span><br /><small class="mute">{idx.ent[c.cc]?.name || '—'}{c.court ? ` · ${c.court}` : ''}{last ? ` · آخر جلسة ${fmtDate(last.d)}` : ''}</small></span>
+        <span class="row fixed" style={{ gap: 6 }}><button class="btn sm" onClick={() => openCase(c)}>افتح القضية</button></span></div>)}<MoreBtn total={nn.length} shown={nnL} onMore={() => setNnL(nnL + 100)} /></div>
     </Sec>}
     {msgs > 0 && <Sec icon="message-circle" title="رسايل للموكلين" n={msgs}><ClientMessages /></Sec>}
     {coRows.length > 0 && <Sec icon="building-2" title="مواعيد الشركات ونواقصها" n={coRows.length} red={coWatch.count > 0}>
-      <div class="card">{coRows.map(({ ent, dues, issues }) => <button key={ent.id} class="act" style={{ width: '100%', background: 'none', border: 0, textAlign: 'start', font: 'inherit', cursor: 'pointer', flexWrap: 'wrap' }} onClick={() => setCoOpen(ent.id)}>
+      <div class="card">{coRows.slice(0, coL).map(({ ent, dues, issues }) => <button key={ent.id} class="act" style={{ width: '100%', background: 'none', border: 0, textAlign: 'start', font: 'inherit', cursor: 'pointer', flexWrap: 'wrap' }} onClick={() => setCoOpen(ent.id)}>
         <span style={{ minWidth: 0, flex: 1 }}><b>{ent.name}</b><br />
           {dues.slice(0, 3).map((d) => <span key={d.key} class={'tag ' + (d.level === 'amber' ? 'amber' : 'red')} style={{ marginInlineEnd: 4 }}>{toArDigits(`${d.label} · ${dueText(d)}`)}</span>)}
           {issues.slice(0, 2).map((i) => <span key={i.k + (i.poa?.id || '')} class={'tag ' + i.level} style={{ marginInlineEnd: 4 }}>{toArDigits(i.text)}</span>)}
-        </span><Icon name="chevron-left" size={16} /></button>)}</div>
+        </span><Icon name="chevron-left" size={16} /></button>)}<MoreBtn total={coRows.length} shown={coL} onMore={() => setCoL(coL + 100)} /></div>
     </Sec>}
     {bfRows.length > 0 && <Sec icon="mailbox" title="ورق محضرين لسه ما رجعش" n={bfRows.length} red={bfRows.some((r) => r.level !== 'amber')}>
-      <div class="card">{bfRows.map((r) => { const { id, p, level } = r; return <div key={id} class="act"><span style={{ minWidth: 0 }}><b>{idx.ent[p.cc]?.name || '—'}</b>{p.opp ? (p.kind === 'warn' ? ` إنذار إلى ${p.opp}` : ` ضد ${p.opp}`) : ''}<br />
+      <div class="card">{bfRows.slice(0, bfL).map((r) => { const { id, p, level } = r; return <div key={id} class="act"><span style={{ minWidth: 0 }}><b>{idx.ent[p.cc]?.name || '—'}</b>{p.opp ? (p.kind === 'warn' ? ` إنذار إلى ${p.opp}` : ` ضد ${p.opp}`) : ''}<br />
         <small class="mute">{p.court}{p.office ? ` · ${p.office}` : ''}{p.no ? ` · إعلان رقم ${p.no}` : ''}{` · سلّمته ${fmtDate(p.handed)}`}</small></span>
-        <span class={'tag ' + (level === 'amber' ? 'amber' : 'red')}>{paperTag(r, num)}</span></div>; })}</div>
+        <span class={'tag ' + (level === 'amber' ? 'amber' : 'red')}>{paperTag(r, num)}</span></div>; })}<MoreBtn total={bfRows.length} shown={bfL} onMore={() => setBfL(bfL + 100)} /></div>
     </Sec>}
     {coOpen && <CompanyFile id={coOpen} onClose={() => setCoOpen(null)} />}
     <CourtNamesFix />
@@ -296,7 +298,7 @@ function NeedRow({ n, c, ss }) {
 function CaseHero({ c }) {
   const { sessions = [], idx } = useAdmin();
   const t = today();
-  const ss = useMemo(() => sessions.filter((s) => s.caseId === c.id), [sessions, c.id]);
+  const ss = useMemo(() => sessionsOf(sessions, c.id), [sessions, c.id]);
   const nonext = useMemo(() => casesWithoutNext([c], sessions, t).length > 0, [c, sessions, t]);
   const x = useMemo(() => caseCard(c, ss, t, { noNext: nonext }), [c, ss, t, nonext]);
   const { next, last, needs, tone } = x;

@@ -1,6 +1,6 @@
 // The office's administrative works (all of them — his own are on the home screen): open, late, waiting for the office, done. A tap opens the file.
 import { h } from 'preact';
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useApp, Icon, Empty, useLocal } from '../kit.jsx';
 import { today, toArDigits } from '../format.js';
 import { loose } from '../../core/lists.js';
@@ -15,6 +15,9 @@ export function LawyerWorks({ cases, sessions, extraEnts = [], poas = [], onOpen
   const { idx, settings } = useApp();
   const [f, setF] = useLocal('lworksFilter', 'open'), [q, setQ] = useState(''), [newWork, setNewWork] = useState(false);
   const [view, setView] = useFileView();
+  // a big office has hundreds of works: show them a page at a time
+  const [limit, setLimit] = useState(40);
+  useEffect(() => setLimit(40), [f, q]);
   const t = today();
   const L = useMemo(() => legalLists(settings, cases), [settings, cases]);
   const rows = useMemo(() => worksWatch(cases, sessions, null, t), [cases, sessions, t]);
@@ -33,7 +36,8 @@ export function LawyerWorks({ cases, sessions, extraEnts = [], poas = [], onOpen
       </div>
     </div>
     {!list.length ? <Empty>{rows.length ? 'مفيش أعمال بالشكل ده' : 'مفيش أعمال إدارية في المكتب لسه. تقدر تسجّل عمل جديد.'}</Empty>
-      : <div class={view === 'grid' ? '' : 'card'}><FileList items={list.map((r) => fileInfo(r.c, sessions, L, t))} mode={view} onOpen={(c) => onOpenCase(c.id)} /></div>}
+      : <div class={view === 'grid' ? '' : 'card'}><FileList items={list.slice(0, limit).map((r) => fileInfo(r.c, sessions, L, t))} mode={view} onOpen={(c) => onOpenCase(c.id)} />
+        {list.length > limit && <button class="btn" style={{ marginTop: 8 }} onClick={() => setLimit(limit + 60)}>اعرض أكتر ({toArDigits(list.length - limit)} لسه)</button>}</div>}
     {newWork && <NewCaseModal work all={sessions} extraEnts={extraEnts} poas={poas} onClose={() => setNewWork(false)} />}
   </>);
 }

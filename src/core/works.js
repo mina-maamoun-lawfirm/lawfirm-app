@@ -1,6 +1,7 @@
 // Internal serial number of an administrative work (عمل إداري): 1, 2, 3… that starts again every year,
 // written like 37/2026. The office writes it on the physical folder so the files can be put away in order.
 // Stored on the work as ino (the number) and iyr (the year it belongs to).
+import { sessionsOf } from './cases.js';
 
 /** «٣٧/٢٠٢٦» as plain digits — the screen turns them into Arabic digits. */
 export const inoLabel = (c) => (c && +c.ino > 0 ? `${+c.ino}/${c.iyr || ''}`.replace(/\/$/, '') : '');
@@ -54,7 +55,7 @@ export const digitsOnly = (s) => enDigits(s).replace(/\D/g, '');
 /** A year to offer next to a typed number: the work's own, else the year it was filed (if it is a plain year), else its first session's. */
 export function suggestYear(c, sessions = []) {
   const ok = (y) => (/^(19[5-9]|20\d)\d$/.test(String(y || '')) ? String(y) : '');
-  const first = sessions.filter((s) => s.caseId === c.id && s.d).map((s) => s.d).sort()[0];
+  const first = sessionsOf(sessions, c.id).filter((s) => s.d).map((s) => s.d).sort()[0];
   return ok(c.iyr) || ok(c.year) || ok(first ? first.slice(0, 4) : '');
 }
 

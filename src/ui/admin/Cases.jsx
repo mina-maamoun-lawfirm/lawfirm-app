@@ -5,7 +5,7 @@ import { Money, Modal, Field, Combo, run, toast, Empty, Icon, SureButton, useLoc
 import { fmtDate, today, toArDigits, timeAgo } from '../format.js';
 import { loose } from '../../core/lists.js';
 import { TREASURY } from '../../core/calc.js';
-import { CASE_KINDS, DEGREES, CASE_STATUS, caseStatus, openDeadlines, missingDecisions, caseTitle, addDays, daysBetween, deadlineTypes, DEFAULT_DEADLINES } from '../../core/cases.js';
+import { CASE_KINDS, DEGREES, CASE_STATUS, caseStatus, openDeadlines, missingDecisions, caseTitle, addDays, daysBetween, deadlineTypes, DEFAULT_DEADLINES, sessionsOf } from '../../core/cases.js';
 import { DecisionModal } from '../Decision.jsx';
 import { CaseForm, emptyCase, WorkForm, emptyWork } from '../CaseForm.jsx';
 import { legalLists, canonCourt, findCourt, findCircuit, withCourt, currentCircuit, toRecord, workProgress, fixCourtName } from '../../core/legal.js';
@@ -101,7 +101,7 @@ export function EndedMine() {
   const [hide, setHide] = useLocal('endedMineHide', false);
   const holders = lists.holders.filter((x) => x.id !== TREASURY && !x.off);
   const [h, setH] = useState(() => holders.find((x) => /مينا مأمون/.test(x.name))?.id || '');
-  const ended = useMemo(() => cases.filter((c) => !c.pending && caseStatus(c, sessions.filter((s) => s.caseId === c.id)) === 'closed'), [cases, sessions]);
+  const ended = useMemo(() => cases.filter((c) => !c.pending && caseStatus(c, sessionsOf(sessions, c.id)) === 'closed'), [cases, sessions]);
   const todo = h ? ended.filter((c) => !(c.lawyers || []).includes(h)) : ended;
   if (hide || !can('cases') || !ended.length || (h && !todo.length)) return null;
   const go = () => run(async () => { for (let i = 0; i < todo.length; i += 20) await Promise.all(todo.slice(i, i + 20).map((c) => db.saveCase({ ...c, lawyers: [...(c.lawyers || []), h] }))); }, `اتضاف اسمك على ${toArDigits(todo.length)} قضية منتهية`);
@@ -214,6 +214,7 @@ export function WorkList() {
   const [q, setQ] = useState(''), [st, setSt] = useLocal('workSt', 'active'), [type, setType] = useState(''), [by, setBy] = useLocal('workBy', 'next');
   const [open, setOpen] = useState(null);
   const [view, setView] = useFileView('worksView');
+  const [lim, setLim] = useState(60);
   const t = today();
   const L = useMemo(() => legalLists(settings, cases), [settings, cases]);
   const k = loose(q);
@@ -232,9 +233,9 @@ export function WorkList() {
     </div>
     <ArchiveWorksAlert />
     <WorkNumbersAlert />
-    {!rows.length ? <Empty>مفيش أعمال إدارية</Empty> : view === 'grid' ? <FileList items={rows.map(({ c }) => fileInfo(c, byCase[c.id] || [], L, t))} mode="grid" onOpen={openCase} /> : <div class="tbl-wrap"><table class="tbl">
+    {!rows.length ? <Empty>مفيش أعمال إدارية</Empty> : view === 'grid' ? <FileList items={rows.slice(0, lim).map(({ c }) => fileInfo(c, byCase[c.id] || [], L, t))} mode="grid" onOpen={openCase} /> : <div class="tbl-wrap"><table class="tbl">
       <thead><tr><th>رقم الملف</th><th>العمل</th><th>الموكل / الجهة</th><th>الخطوات</th><th>المتابعة الجاية</th><th>الحالة</th></tr></thead>
-      <tbody>{rows.map(({ c, status, next, p }) => <tr key={c.id} class="click" onClick={() => openCase(c)}>
+      <tbody>{rows.slice(0, lim).map(({ c, status, next, p }) => <tr key={c.id} class="click" onClick={() => openCase(c)}>
         <td class="num"><b>{toArDigits(inoLabel(c)) || '—'}</b></td>
         <td><b>{c.workType}</b>{c.subject ? <><br /><small class="mute">{c.subject}</small></> : ''}</td>
         <td>{idx.ent[c.cc]?.name}<br /><small class="mute">{c.court}</small></td>
@@ -243,6 +244,7 @@ export function WorkList() {
         <td>{c.pending ? <span class="tag amber">مستني اعتماد</span> : status === 'closed' ? <span class="tag">خلص</span> : <span class="tag green">شغال</span>}</td>
       </tr>)}</tbody>
     </table></div>}
+    {rows.length > lim && <button class="btn" style={{ marginTop: 8 }} onClick={() => setLim(lim + 100)}>اعرض أكتر ({toArDigits(rows.length - lim)} لسه)</button>}
     {open && <CaseModal c={open === 'new' ? null : open} newWork={open === 'new'} onClose={() => setOpen(null)} />}
   </>);
 }
@@ -327,7 +329,7 @@ function CaseBody({ c: c0, onClose, newWork, header }) {
           {!ss.length && <div class="mute">مفيش جلسات</div>}
           <div class="tlist">{ss.map((s) => <div key={s.id} class={'act tli ' + (s.status === 'done' ? 'done' : s.d < today() ? 'late' : 'next')}>
             <span style={{ minWidth: 0 }}><b class="num">{fmtDate(s.d)}</b>{' ← '}{s.status === 'done' ? <>{s.decision}{s.judgment ? <span class={'tag ' + (s.judgment.outcome === 'لصالحنا' ? 'green' : s.judgment.outcome === 'ضدنا' ? 'red' : 'amber')} style={{ marginInlineStart: 6 }}>{s.judgment.outcome}</span> : ''}{s.next ? <>{' ← '}<span class="num">{fmtDate(s.next)}</span></> : ''}{s.deadline?.due && !s.deadline.done ? <small class="mute"> · آخر ميعاد {s.deadline.name}: {fmtDate(s.deadline.due)}</small> : ''}{s.note ? <small class="mute" style={{ display: 'block' }}>{s.note}</small> : ''}</> : s.d < today() ? <span class="bad">عدّت ومفيش قرار</span> : <span class="mute">جاية · {idx.hol[s.h]?.name?.split(' ')[0]}</span>}<SessionInfo s={s} /></span>
-            <span class="row fixed" style={{ gap: 6 }}><button class="btn sm" onClick={() => setDec(s)}>{s.status === 'done' ? 'تعديل' : 'القرار'}</button>{can('cases') && <SureButton cls="btn sm bad" onClick={() => run(() => db.deleteSession(s.id), 'اتمسحت')}>مسح</SureButton>}</span>
+            <span class="row fixed" style={{ gap: 6 }}><button class="btn sm" onClick={() => setDec(s)}>{s.status === 'done' ? 'تعديل' : 'القرار'}</button>{can('cases') && <SureButton cls="btn sm bad" onClick={() => run(() => db.deleteSession(s.id, s.caseId), 'اتمسحت')}>مسح</SureButton>}</span>
           </div>)}</div>
         </section>
         {can('cases') && <div class="acts" style={{ justifyContent: 'flex-start' }}>
@@ -335,7 +337,7 @@ function CaseBody({ c: c0, onClose, newWork, header }) {
           {!c.work && c.degree !== 'نقض' && <button class="btn" onClick={newDegree}><Icon name="git-branch-plus" />{c.degree === 'أول درجة' ? 'رفع استئناف' : 'طعن بالنقض'}</button>}
           <button class="btn" onClick={() => run(() => db.saveCase(c.closed ? (({ closedAt, ...r }) => ({ ...r, closed: false }))(c) : { ...c, closed: true, closedAt: Date.now() }), c.closed ? 'اتفتحت تاني' : 'اتقفل — تقدر تحفظ الملف دلوقتي')}>{c.closed ? (c.work ? 'افتح العمل تاني' : 'افتح القضية تاني') : (c.work ? 'اقفل العمل (خلص)' : 'اقفل القضية (انتهت)')}</button>
           {!archive.some((f) => f.caseId === c.id) && !maybeArch.length && <button class={'btn' + (c.closed ? ' pri' : '')} onClick={() => setArch(fileFromCase(c, sessions))}><Icon name="archive" />حفظ الملف</button>}
-          {c.work && c.wasCase && <SureButton cls="btn" onClick={() => run(async () => { const r = revertToCase(c, ss); await db.saveCase(r.doc); for (const x of r.sessions) await db.saveSession(x); }, 'رجعت قضية').then(onClose)}>رجّعها قضية</SureButton>}
+          {c.work && c.wasCase && <SureButton cls="btn" onClick={() => run(async () => { const r = revertToCase(c, ss); await db.saveCase(r.doc); for (const x of r.sessions) await db.saveSession(x, { quiet: true }); await db.refreshCaseSummary(c.id); }, 'رجعت قضية').then(onClose)}>رجّعها قضية</SureButton>}
           <SureButton onClick={() => run(() => db.deleteCase(c.id), 'اتمسحت').then(onClose)}>{c.work ? 'مسح العمل' : 'مسح القضية'}</SureButton>
         </div>}
       </div>}

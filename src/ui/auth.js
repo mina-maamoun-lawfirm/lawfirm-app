@@ -83,6 +83,8 @@ export async function createFirestore(demo) {
   if (demo) {
     const { createFakeFirestore } = await import('../data/fakeFirestore.js');
     const f = createFakeFirestore();
+    // load tests hand a big data set in before the app starts (too big to keep in localStorage)
+    if (window.__demoSeed) { for (const k in window.__demoSeed) f.fs.store.set(k, window.__demoSeed[k]); return f; }
     // persist demo data across reloads
     try { const s = JSON.parse(localStorage.getItem('demo.store') || '{}'); for (const k in s) f.fs.store.set(k, s[k]); } catch { /* ignore */ }
     setInterval(() => { try { localStorage.setItem('demo.store', JSON.stringify(Object.fromEntries(f.fs.store))); } catch { /* quota */ } }, 2000);

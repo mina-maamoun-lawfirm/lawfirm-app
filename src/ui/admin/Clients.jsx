@@ -3,7 +3,7 @@ import { useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
 import { Modal, Field, Icon, Empty, run, toast, Combo, SureButton } from '../kit.jsx';
 import { ArchiveTable, ArchiveModal, PoaTable, PoaModal, archSettings } from '../ArchiveParts.jsx';
-import { boxStats, clientIssues, suggestSame, officeLike, isCompany } from '../../core/archive.js';
+import { boxStats, clientIssues, suggestSame, officeLike, isCompany, poasByClient } from '../../core/archive.js';
 import { caseStatus, caseTitle } from '../../core/cases.js';
 import { money2, toArDigits, today } from '../format.js';
 import { loose, ENT_TYPES } from '../../core/lists.js';
@@ -65,6 +65,8 @@ export function Clients() {
   const { lists, phones, can, cases = [], poas = [], archive = [] } = A;
   const [q, setQ] = useState('');
   const [type, setType] = useState('');
+  // thousands of clients: show them a page at a time (search reaches all of them)
+  const [lim, setLim] = useState(150);
   const [miss, setMiss] = useLocalMiss();
   const [open, setOpen] = useState(() => { try { const id = sessionStorage.getItem('lf.openClient'); sessionStorage.removeItem('lf.openClient'); return id || null; } catch { return null; } });
   const issues = useClientIssues();
@@ -99,7 +101,7 @@ export function Clients() {
         <div class="tbl-wrap">
           <table class="tbl">
             <thead><tr><th>الموكل / الشركة</th><th>التليفون</th><th class="n">قضايا شغالة</th><th class="n">توكيلات</th><th class="n">ملفات حفظ</th></tr></thead>
-            <tbody>{list.map((e) => { const n = counts[e.id] || {}; const dash = <span class="mute">—</span>; return (
+            <tbody>{list.slice(0, lim).map((e) => { const n = counts[e.id] || {}; const dash = <span class="mute">—</span>; return (
               <tr key={e.id} class="click" onClick={() => setOpen(e.id)}>
                 <td><span class="cell-main"><span class="tag">{ENT_TYPES[e.type]}</span>{e.name}{issues.byId[e.id] && <span title={issues.byId[e.id].join(' · ')} style={{ color: '#d97706', marginInlineStart: 6 }}><Icon name="triangle-alert" size={15} /></span>}</span>{miss && issues.byId[e.id] && <small class="mute" style={{ display: 'block' }}>{issues.byId[e.id].join(' · ')}</small>}</td>
                 <td class="num">{phones[e.id] || dash}</td>
@@ -108,6 +110,7 @@ export function Clients() {
             </tbody>
           </table>
         </div>
+        {list.length > lim && <button class="btn" style={{ marginTop: 8 }} onClick={() => setLim(lim + 200)}>اعرض أكتر ({toArDigits(list.length - lim)} لسه)</button>}
         {!list.length && <Empty>مفيش موكلين بالشكل ده</Empty>}
       </div>
       {open && <ClientModal id={open} onClose={() => setOpen(null)} />}
@@ -203,7 +206,7 @@ function ReviewLinks() {
         <small class="mute">راجع الأسماء تحت الأول</small>
       </div>
       {sorted.map((e) => { const sg = sugg[e.id]; return <div key={e.id} class={'act' + (sg ? ' hint-row' : '')} style={{ flexWrap: 'wrap', gap: 6 }}>
-        <span style={{ minWidth: 220 }}><b>{e.name}</b> <small class="mute">· {toArDigits(poas.filter((p) => (p.ccs || []).includes(e.id)).length)} توكيل · {toArDigits(archive.filter((f) => f.cc === e.id).length)} ملف</small>
+        <span style={{ minWidth: 220 }}><b>{e.name}</b> <small class="mute">· {toArDigits((poasByClient(poas).get(e.id) || []).length)} توكيل · {toArDigits(archive.filter((f) => f.cc === e.id).length)} ملف</small>
           {sg && <div style={{ fontSize: 13 }}>ممكن يكون: <b>{sg.name}</b> <small class="mute">{sg.review ? '(جه من الاستيراد برضه)' : '(موكل في الحسابات)'}</small></div>}</span>
         <span class="row" style={{ gap: 6 }}>
           {sg && <button class="btn sm pri" onClick={() => merge(e, sg.id)}>دمج</button>}

@@ -1,12 +1,11 @@
 // A lawyer's administrative works (what is open, what is late) and his monthly work report.
 // Pure: gets the lists, returns numbers and lists; the screens only draw them.
-import { WORK_DONE, daysBetween, missingDecisions } from './cases.js';
+import { WORK_DONE, daysBetween, missingDecisions, sessionsOf, withSummary } from './cases.js';
 import { attendanceMonth, expenseInfoOf, DEFAULT_WORKDAYS } from './payroll.js';
 import { addMonths } from './recurring.js';
 
 const inMonth = (d, ym) => typeof d === 'string' && d.startsWith(ym);
 const tsMonth = (ts) => (ts ? new Date(ts).toLocaleDateString('en-CA').slice(0, 7) : '');
-const sessionsOf = (sessions, id) => sessions.filter((s) => s.caseId === id);
 
 /** His works are the ones he is assigned to; a work he filed that the office has not approved yet is listed too (flagged `pending`). */
 /** Works of one lawyer, or every work of the office when no lawyer is given. */
@@ -15,6 +14,7 @@ export const myWorks = (cases, h) => cases.filter((c) => c.work && (!h || (c.law
 /** A work is finished when it was closed, or its last result is «انتهى العمل» with nothing after it. */
 export function workFinished(c, ss) {
   if (c.closed) return true;
+  ss = withSummary(c, ss);
   const done = ss.filter((s) => s.status === 'done').sort((a, b) => (a.d < b.d ? 1 : -1));
   const up = ss.filter((s) => s.status !== 'done');
   return !!done[0] && done[0].decision === WORK_DONE && !up.length;
