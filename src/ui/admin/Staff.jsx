@@ -126,7 +126,7 @@ function AttendanceGrid({ ym, staff, checks, fixes, leaves, outs = [] }) {
           <td class="num">{toArDigits(a.present)}</td><td class="num bad">{toArDigits(a.absent)}</td><td class="num">{toArDigits(a.leave)}</td><td class="num">{a.missing ? <b class="bad">{toArDigits(a.missing)}</b> : '٠'}</td><td class="num">{a.flagged ? <b style={{ color: FLAG_COLOR }}>{toArDigits(a.flagged)}</b> : '٠'}</td>
         </tr>); })}</tbody>
     </table></div>
-    <div class="mute" style={{ fontSize: 13 }}>دوس على أي يوم علشان تشوف التفاصيل والموقع، أو تعدّل الحالة. «مش مسجل» يعني يوم شغل من غير حضور ولا إجازة: لازم تحدده (غياب ولا نسي يسجل) — الغياب بيتخصم بس لما تأكده. علامة ⚑ معناها مصروف اتسجل في يوم راحة أو إجازة رسمية أو إجازة (اليوم ده مش بيتحسب لحد ما تفتحه وتدوس «حاضر»)، أو اتسجل متأخر عن تاريخه (بيتحسب بس محتاج نظرة منك). بعد ما تحدد حالة اليوم العلامة بتشيل.</div>
+    <div class="mute" style={{ fontSize: 13 }}>دوس على أي يوم علشان تشوف التفاصيل والموقع، أو تعدّل الحالة. «مش مسجل» يعني يوم شغل عدّى من غير حضور ولا مصروف ولا إجازة: اللي مرتبه شهري بيتخصم منه غياب، واللي بالأيام مش بيتحسبله — لو كان جه ونسي يسجل دوس على اليوم واختار «حاضر». علامة ⚑ معناها مصروف اتسجل في يوم راحة أو إجازة رسمية أو إجازة (اليوم ده مش بيتحسب لحد ما تفتحه وتدوس «حاضر»)، أو اتسجل متأخر عن تاريخه (بيتحسب بس محتاج نظرة منك). بعد ما تحدد حالة اليوم العلامة بتشيل.</div>
     {cell && <DayModal {...cell} out={outs.find((o) => o.h === cell.m.h && o.d === cell.x.d)} ym={ym} onClose={() => setCell(null)} />}
   </>);
 }
@@ -208,14 +208,16 @@ function Payroll({ ym, staff, checks, fixes, leaves, advances, payrolls }) {
   const ctx = useDayCtx();
   const doc = payrolls[ym] || { status: 'draft', lines: {} };
   const paid = doc.status === 'paid';
-  const [edit, setEdit] = useState(null), [emp, setEmp] = useState(null);
+  const [edit, setEdit] = useState(null), [emp, setEmp] = useState(null), [how, setHow] = useState(null);
   const acc = payAccount(lists, settings);
   // people nobody set up yet (no salary / day rate saved): they can't appear in the payroll until they are
   const unset = lists.holders.filter((x) => x.id !== TREASURY && !x.off && !staff[x.id]);
   const lines = members.map((m) => {
     // days he came: by check-in or by an expense recorded under his name that day (both count as attendance)
     const a = monthOf(m, ym, { checks, fixes, leaves, ...ctx });
-    const att = { all: a.present, check: a.present - a.exp, exp: a.exp, leave: a.leave, holiday: a.holiday, missing: a.missing };
+    const perDayM = m.st.payBy === 'day';
+    // a day-rate lawyer who didn't come on one of his days just isn't paid for it: nothing to confirm
+    const att = { all: a.present, check: a.present - a.exp, exp: a.exp, leave: a.leave, holiday: a.holiday, missing: perDayM ? 0 : a.missing, notCame: perDayM ? a.missing : 0, days: a.days };
     if (paid && doc.lines[m.h]?.final) return { m, ...doc.lines[m.h].final, att, extra: doc.lines[m.h] };
     const ex = doc.lines[m.h] || {};
     const perDay = m.st.payBy === 'day', share = m.st.holidayShare ?? 1;
@@ -226,9 +228,10 @@ function Payroll({ ym, staff, checks, fixes, leaves, advances, payrolls }) {
       if (due > 0) { adv[v.id] = due; advTotal += due; }
       advLeft += Math.max(0, (+v.amt || 0) - before - due);
     }
-    const pl = payLine({ salary: m.st.salary, allowance: m.st.allowance, absent: a.absent, bonus: ex.bonus || [], deduct: ex.deduct || [], advance: advTotal, perDay, days: perDay ? paidDays(a, share) : 0 });
+    // monthly pay: a past work day with nothing recorded (no check-in, expense, leave or holiday) is an absence too
+    const pl = payLine({ salary: m.st.salary, allowance: m.st.allowance, absent: perDay ? 0 : a.absent + a.missing, bonus: ex.bonus || [], deduct: ex.deduct || [], advance: advTotal, perDay, days: perDay ? paidDays(a, share) : 0 });
     const det = perDay ? { worked: a.present, exp: a.exp, leave: a.leave, holiday: a.holiday, share } : null;
-    return { m, ...pl, det, att, bonus: ex.bonus || [], deduct: ex.deduct || [], adv, advLeft, missing: a.missing, flagged: a.flagged, extra: ex };
+    return { m, ...pl, det, att, bonus: ex.bonus || [], deduct: ex.deduct || [], adv, advLeft, missing: perDay ? 0 : a.missing, flagged: a.flagged, extra: ex };
   });
   const total = lines.reduce((s, x) => s + x.net, 0);
   const missing = lines.reduce((s, x) => s + (x.missing || 0), 0), flagged = lines.reduce((s, x) => s + (x.flagged || 0), 0);
@@ -257,7 +260,7 @@ function Payroll({ ym, staff, checks, fixes, leaves, advances, payrolls }) {
     </div>
     {!paid && <QuietDays ym={ym} members={members} checks={checks} fixes={fixes} leaves={leaves} />}
     {!paid && flagged > 0 && <div class="alert amber"><Icon name="flag" />{`فيه ${toArDigits(flagged)} يوم عليه علامة ⚑: مصروف اتسجل في يوم راحة أو إجازة رسمية أو إجازة (مش متحسب شغل لحد ما توافق)، أو متأخر عن تاريخه (متحسب). راجعهم من «الحضور» قبل الصرف.`}</div>}
-    {!paid && missing > 0 && <div class="alert amber"><Icon name="circle-question-mark" />فيه {toArDigits(missing)} يوم شغل مش متسجل فيهم حضور ولا غياب. راجعهم من «الحضور» قبل الصرف، لأن الغياب بيتخصم بس لما تأكده، واللي مرتبه بالأيام ما بياخدش أجر اليوم ده لحد ما تحدده.</div>}
+    {!paid && missing > 0 && <div class="alert amber"><Icon name="circle-question-mark" />فيه {toArDigits(missing)} يوم شغل عدّوا من غير حضور ولا مصروف ولا إجازة لأصحاب المرتب الشهري، وبيتخصموا غياب. لو حد منهم كان موجود ونسي يسجل، افتح «إزاي اتحسب» أو «الحضور» وعلّمه «حاضر» قبل الصرف.</div>}
     {!paid && unset.length > 0 && <div class="alert amber" style={{ flexWrap: 'wrap', alignItems: 'flex-start' }}><Icon name="user-round-plus" />
       <span style={{ flex: '1 1 260px' }}><b>{unset.length === 1 ? 'فيه محامي لسه ماتحددلوش مرتب' : `فيه ${toArDigits(unset.length)} لسه ماتحددلهمش مرتب`}</b>، فمش ظاهرين في المرتبات ومش محسوب لهم مستحق. دوس على الاسم وحدد المرتب الشهري أو أجر اليوم (ولو حد مش بياخد مرتب، شيل علامة «في المرتبات» واحفظ).</span>
       <span class="tags" style={{ flex: '1 1 100%' }}>{unset.map((x) => <button key={x.id} class="btn sm" onClick={() => setEmp(x)}><Icon name="plus" size={15} />{x.name}</button>)}</span></div>}
@@ -270,13 +273,14 @@ function Payroll({ ym, staff, checks, fixes, leaves, advances, payrolls }) {
             <td class="n"><b class="num" style={{ fontSize: 17 }}>{toArDigits(x.att.all)}</b> <small class="mute">يوم</small>
               <br /><small class="mute">{toArDigits(x.att.check)} بحضور + {toArDigits(x.att.exp)} بمصروف</small>
               {(x.att.leave > 0 || x.att.holiday > 0) && <><br /><small class="mute">{[x.att.leave ? `${toArDigits(x.att.leave)} إجازة` : '', x.att.holiday ? `${toArDigits(x.att.holiday)} رسمية` : ''].filter(Boolean).join(' · ')}</small></>}
-              {x.att.missing > 0 && !paid && <><br /><small class="bad">{toArDigits(x.att.missing)} مش متسجل</small></>}</td>
+              {x.att.missing > 0 && !paid && <><br /><small class="bad">{toArDigits(x.att.missing)} مش متسجل — بيتخصموا غياب</small></>}
+              {x.att.notCame > 0 && <><br /><small class="mute">{toArDigits(x.att.notCame)} يوم من أيامه ماجاش (مش متحسبين)</small></>}</td>
             <td class="n"><Money v={x.salary} />{x.perDay && <><br /><small class="mute">{`${toArDigits(x.days)} يوم × ${money(x.rate ?? x.dayRate)}`}</small>{x.det && <><br /><DayDet det={x.det} /></>}</>}</td><td class="n"><Money v={x.allowance} /></td>
             <td class="n"><Money v={x.bonusTotal} cls="inc" /></td>
             <td class="n">{x.absent ? <><Money v={x.absentAmt} cls="exp" /><br /><small class="mute">{toArDigits(x.absent)} يوم × {money(x.dayRate)}</small></> : '—'}</td>
             <td class="n"><Money v={x.deductTotal} cls="exp" /></td><td class="n"><Money v={x.advance} cls="exp" /></td>
             <td class="n"><b><Money v={x.net} /></b></td>
-            <td>{!paid ? <button class="btn sm" onClick={() => setEdit(x)}>مكافأة / خصم</button> : <button class="btn sm" onClick={() => printSlip(x, ym, settings)}><Icon name="file-text" size={16} />القسيمة</button>}</td>
+            <td><span class="row" style={{ gap: 6, flexWrap: 'nowrap' }}><button class="btn sm pri" onClick={() => setHow(x)}><Icon name="calculator" size={15} />إزاي اتحسب</button>{!paid ? <button class="btn sm" onClick={() => setEdit(x)}>مكافأة / خصم</button> : <button class="btn sm" onClick={() => printSlip(x, ym, settings)}><Icon name="file-text" size={16} />القسيمة</button>}</span></td>
           </tr>))}</tbody>
       </table></div>
     )}
@@ -284,10 +288,68 @@ function Payroll({ ym, staff, checks, fixes, leaves, advances, payrolls }) {
       {!paid && members.length > 0 && <SureButton cls="btn pri" armed={`دوس تاني: هيتسجل صرف ${money(total)} من الخزنة`} onClick={pay}><Icon name="banknote" />اعتمد واصرف المرتبات</SureButton>}
       {paid && <span class="tag green">تم الصرف {fmtDate(new Date(doc.paidAt).toISOString().slice(0, 10))} — واتبعت القسايم للمحامين في البرنامج</span>}
     </div>
-    <div class="mute" style={{ fontSize: 13 }}>يوم الغياب = الأساسي ÷ ٣٠. واللي مرتبه بالأيام بياخد أجر اليوم × (أيام اشتغلها بحضور أو بمصروف + إجازاته + نصيبه من الإجازات الرسمية اللي وقعت على أيام شغله). «اعتمد واصرف» بيسجل حركة صرف مرتب لكل موظف من الخزنة على بند {idx.ana[acc.ana]?.name || '؟'}، وبيبعت قسيمة لكل محامي تظهرله في البرنامج. لو حصل غلط بعد الصرف، امسح حركات المرتبات من «الحركات» وعدّل.</div>
+    <div class="mute" style={{ fontSize: 13 }}>المرتب الشهري: الأساسي ناقص (الأساسي ÷ ٣٠) عن كل يوم شغل عدّى من غير حضور ولا مصروف ولا إجازة. واللي مرتبه بالأيام بياخد أجر اليوم × (أيام اشتغلها بحضور أو بمصروف + إجازاته + نصيبه من الإجازات الرسمية اللي وقعت على أيام شغله). «اعتمد واصرف» بيسجل حركة صرف مرتب لكل موظف من الخزنة على بند {idx.ana[acc.ana]?.name || '؟'}، وبيبعت قسيمة لكل محامي تظهرله في البرنامج. لو حصل غلط بعد الصرف، امسح حركات المرتبات من «الحركات» وعدّل.</div>
     {edit && <LineModal x={edit} onClose={() => setEdit(null)} save={(p) => saveLine(edit.m.h, p)} advances={advances.filter((a) => a.h === edit.m.h)} />}
     {emp && <EmpModal x={emp} s={{}} onClose={() => setEmp(null)} />}
+    {how && <HowModal x={lines.find((l) => l.m.h === how.m.h) || how} ym={ym} paid={paid} onClose={() => setHow(null)} />}
   </>);
+}
+
+/** «إزاي اتحسب»: one lawyer's month, every day in its group with its date, then the sum step by step.
+ *  From here the owner settles the days in one go: unrecorded days → absent, expenses on days off → approved as work. */
+function HowModal({ x, ym, paid, onClose }) {
+  const { db, user } = useAdmin();
+  const days = x.att.days || [];
+  const of = (...st) => days.filter((d) => st.includes(d.st));
+  const held = days.filter((d) => d.held);
+  const dl = (list) => list.map((d) => `${DAY_SHORT[weekday(d.d)]} ${toArDigits(+d.d.slice(8))}`).join('، ');
+  const share = x.det?.share ?? 1;
+  const fix = (list, st, msg) => run(async () => { for (const d of list) await db.setFix({ h: x.m.h, uid: x.m.uid, ym, d: d.d, val: { st, note: '' }, by: user.uid }); }, msg).then((ok) => ok && onClose());
+  const Line = ({ label, list, extra, tone }) => (list.length ? <div class="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'nowrap' }}>
+    <span style={{ minWidth: 0 }}><b style={tone ? { color: tone } : undefined}>{label}: {toArDigits(list.length)}</b><br /><small class="mute">{dl(list)}</small></span>{extra}</div> : null);
+  const step = (l, v, sign = '') => <div class="row" style={{ justifyContent: 'space-between' }}><span>{l}</span><b class="num">{sign}{money(v)}</b></div>;
+  return (
+    <Modal title={`${x.m.name} — مرتب ${ymLabel(ym)}`} onClose={onClose}>
+      <div class="form">
+        <div class="alert">{x.perDay
+          ? <span><b>بالأيام:</b> بياخد أجر اليوم ({money(x.rate ?? x.dayRate)}) عن كل يوم جه فيه (بحضور أو بمصروف)، وعن إجازاته المتوافق عليها، وعن الإجازات الرسمية اللي وقعت على أيام شغله بنسبة {toArDigits(Math.round(share * 100))}٪. اليوم اللي ماجاش فيه مش متحسب ومش محتاج تعمل فيه حاجة.</span>
+          : <span><b>مرتب شهري:</b> المرتب ({money(x.salary)}) ناقص كل يوم غياب (المرتب ÷ ٣٠ = {money(x.dayRate)} لليوم). يوم الغياب هو يوم من أيام شغله عدّى ومافيهوش حضور ولا مصروف ولا إجازة — ولو كان جه ونسي يسجل، علّمه «حاضر».</span>}</div>
+        <section class="card" style={{ display: 'grid', gap: 10 }}>
+          <h3><Icon name="calendar-days" />أيام الشهر</h3>
+          <Line label="جه بتسجيل حضور" list={of('present', 'court', 'mission')} tone="#059669" />
+          <Line label="جه وسجّل مصروف (من غير تسجيل حضور)" list={of('exp')} tone="#059669" />
+          <Line label="إجازة متوافق عليها" list={of('leave')} />
+          <Line label="إجازة رسمية على يوم من أيام شغله" list={of('hol')} />
+          <Line label="غياب مؤكد" list={of('absent')} tone="#dc2626" />
+          {!paid && <Line label={x.perDay ? 'من أيام شغله وماجاش (مش متحسبين)' : 'مش متسجل فيهم حاجة (بيتخصموا غياب)'} list={days.filter((d) => d.st === 'missing' && d.d < today())} tone={x.perDay ? undefined : '#dc2626'}
+            extra={!x.perDay && <SureButton cls="btn sm ok fixed" armed="دوس تاني: يتحسبوا حضور" onClick={() => fix(days.filter((d) => d.st === 'missing' && d.d < today()), 'present', 'اتحسبوا حضور')}>كان موجود (نسي يسجل)</SureButton>} />}
+          {!paid && <Line label="مصروف في يوم راحة أو إجازة (مستني موافقتك علشان يتحسب)" list={held} tone={FLAG_COLOR}
+            extra={<button class="btn sm ok fixed" onClick={() => fix(held, 'present', 'اتحسبوا أيام شغل')}>وافق عليهم</button>} />}
+          <small class="mute">تقدر تغيّر أي يوم لوحده من تبويب «الحضور» (دوس على اليوم).</small>
+        </section>
+        <section class="card" style={{ display: 'grid', gap: 6 }}>
+          <h3><Icon name="calculator" />الحساب</h3>
+          {x.perDay ? <>
+            <div class="mute" style={{ fontSize: 13 }}>
+              {toArDigits(x.det?.worked ?? 0)} يوم جه{x.det?.leave ? ` + ${toArDigits(x.det.leave)} إجازة` : ''}{x.det?.holiday ? ` + ${toArDigits(x.det.holiday)} رسمية × ${toArDigits(Math.round(share * 100))}٪` : ''} = <b>{toArDigits(x.days)} يوم</b> × {money(x.rate ?? x.dayRate)}
+            </div>
+            {step('أجر الأيام', x.salary)}
+          </> : <>
+            {step('المرتب الأساسي', x.salary)}
+            {x.absent > 0 && step(`غياب ${toArDigits(x.absent)} يوم × ${money(x.dayRate)}`, x.absentAmt, '− ')}
+            {x.absent > 0 && <small class="mute">الغياب = {toArDigits(x.absent - (x.att.missing || 0))} مؤكد + {toArDigits(x.att.missing || 0)} يوم مش متسجل فيه حاجة</small>}
+          </>}
+          {x.allowance > 0 && step('بدلات', x.allowance, '+ ')}
+          {(x.bonus || []).map((b, i) => <div key={'b' + i}>{step(`مكافأة: ${b.why}`, b.amt, '+ ')}</div>)}
+          {(x.deduct || []).map((b, i) => <div key={'d' + i}>{step(`خصم: ${b.why}`, b.amt, '− ')}</div>)}
+          {x.advance > 0 && step('قسط سلفة', x.advance, '− ')}
+          <hr style={{ border: 0, borderTop: '1px solid var(--line)', margin: '4px 0' }} />
+          <div class="row" style={{ justifyContent: 'space-between', fontSize: 17 }}><b>الصافي</b><b class="num"><Money v={x.net} /></b></div>
+        </section>
+      </div>
+      <div class="acts"><button class="btn" onClick={onClose}>قفل</button></div>
+    </Modal>
+  );
 }
 
 function LineModal({ x, onClose, save, advances }) {
@@ -403,7 +465,7 @@ function EmpModal({ x, s, onClose }) {
         <label class="row" style={{ gap: 8 }}><input type="checkbox" checked={f.on} onChange={(e) => setF({ ...f, on: e.target.checked })} style={{ width: 20, minHeight: 20, flex: 'none' }} /><span>في المرتبات والحضور</span></label>
         <div class="f2">
           <Field label="طريقة الحساب"><div class="seg"><button type="button" aria-pressed={f.payBy !== 'day'} onClick={() => setF({ ...f, payBy: 'month' })}>مرتب شهري</button><button type="button" aria-pressed={f.payBy === 'day'} onClick={() => setF({ ...f, payBy: 'day' })}>بالأيام</button></div></Field>
-          <Field label={f.payBy === 'day' ? 'أجر اليوم' : 'المرتب الأساسي'} hint={f.payBy === 'day' ? 'بياخد أجر اليوم × أيام شغله (بحضور أو بمصروف) + إجازاته + نصيبه من الإجازات الرسمية' : 'الغياب المؤكد بيتخصم: الأساسي ÷ ٣٠ لكل يوم'}><input class="amt-in" value={f.salary} onInput={(e) => setF({ ...f, salary: e.target.value })} inputmode="decimal" /></Field>
+          <Field label={f.payBy === 'day' ? 'أجر اليوم' : 'المرتب الأساسي'} hint={f.payBy === 'day' ? 'بياخد أجر اليوم × أيام شغله (بحضور أو بمصروف) + إجازاته + نصيبه من الإجازات الرسمية' : 'أي يوم من أيام شغله عدّى من غير حضور ولا مصروف ولا إجازة بيتخصم غياب: الأساسي ÷ ٣٠ لكل يوم'}><input class="amt-in" value={f.salary} onInput={(e) => setF({ ...f, salary: e.target.value })} inputmode="decimal" /></Field>
           {f.payBy === 'day' && <Field label="نصيبه من الإجازة الرسمية (٪)" hint="لو الإجازة الرسمية وقعت على يوم من أيام شغله. ١٠٠ = يوم كامل عليك، ٥٠ = نص يوم عليك ونصه عليه"><input value={f.share} onInput={(e) => setF({ ...f, share: e.target.value })} inputmode="numeric" /></Field>}
           <Field label="بدلات ثابتة شهريًا" hint="مثلًا بدل انتقال"><input value={f.allowance} onInput={(e) => setF({ ...f, allowance: e.target.value })} inputmode="decimal" /></Field>
           <Field label="رصيد الإجازات السنوي (يوم)"><input value={f.leaveDays} onInput={(e) => setF({ ...f, leaveDays: e.target.value })} inputmode="numeric" /></Field>
