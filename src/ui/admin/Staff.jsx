@@ -229,9 +229,9 @@ function Payroll({ ym, staff, checks, fixes, leaves, advances, payrolls }) {
       advLeft += Math.max(0, (+v.amt || 0) - before - due);
     }
     // monthly pay: a past work day with nothing recorded (no check-in, expense, leave or holiday) is an absence too
-    const pl = payLine({ salary: m.st.salary, allowance: m.st.allowance, absent: perDay ? 0 : a.absent + a.missing, bonus: ex.bonus || [], deduct: ex.deduct || [], advance: advTotal, perDay, days: perDay ? paidDays(a, share) : 0 });
+    const pl = payLine({ salary: m.st.salary, allowance: m.st.allowance, absent: perDay ? 0 : a.absent + a.missing, bonus: ex.bonus || [], deduct: ex.deduct || [], advance: advTotal, perDay, days: perDay ? paidDays(a, share) : 0, preStart: a.preStart });
     const det = perDay ? { worked: a.present, exp: a.exp, leave: a.leave, holiday: a.holiday, share } : null;
-    return { m, ...pl, det, att, bonus: ex.bonus || [], deduct: ex.deduct || [], adv, advLeft, missing: perDay ? 0 : a.missing, flagged: a.flagged, extra: ex };
+    return { m, ...pl, startDay: a.startDay, det, att, bonus: ex.bonus || [], deduct: ex.deduct || [], adv, advLeft, missing: perDay ? 0 : a.missing, flagged: a.flagged, extra: ex };
   });
   const total = lines.reduce((s, x) => s + x.net, 0);
   const missing = lines.reduce((s, x) => s + (x.missing || 0), 0), flagged = lines.reduce((s, x) => s + (x.flagged || 0), 0);
@@ -244,7 +244,7 @@ function Payroll({ ym, staff, checks, fixes, leaves, advances, payrolls }) {
       await db.applyRows({ add: rows });
       const out = { ...doc, status: 'paid', paidAt: Date.now(), paidBy: user.uid, rows: rows.map((r) => r.id), lines: {} };
       for (const x of lines) {
-        const final = { perDay: x.perDay || false, days: x.days || 0, rate: x.dayRate, det: x.det || null, salary: x.salary, allowance: x.allowance, bonus: x.bonus, deduct: x.deduct, absent: x.absent, absentAmt: x.absentAmt, dayRate: x.dayRate, advance: x.advance, advLeft: x.advLeft, gross: x.gross, net: x.net, bonusTotal: x.bonusTotal, deductTotal: x.deductTotal };
+        const final = { perDay: x.perDay || false, days: x.days || 0, rate: x.dayRate, det: x.det || null, salary: x.salary, allowance: x.allowance, bonus: x.bonus, deduct: x.deduct, absent: x.absent, absentAmt: x.absentAmt, preStart: x.preStart || 0, preAmt: x.preAmt || 0, startDay: x.startDay || '', dayRate: x.dayRate, advance: x.advance, advLeft: x.advLeft, gross: x.gross, net: x.net, bonusTotal: x.bonusTotal, deductTotal: x.deductTotal };
         out.lines[x.m.h] = { ...(doc.lines[x.m.h] || {}), adv: x.adv, final };
         if (x.m.uid) await db.savePayslip(`${x.m.h}_${ym}`, { uid: x.m.uid, h: x.m.h, name: x.m.name, ym, ...final, at: Date.now() });
       }
@@ -277,7 +277,7 @@ function Payroll({ ym, staff, checks, fixes, leaves, advances, payrolls }) {
               {x.att.notCame > 0 && <><br /><small class="mute">{toArDigits(x.att.notCame)} يوم من أيامه ماجاش (مش متحسبين)</small></>}</td>
             <td class="n"><Money v={x.salary} />{x.perDay && <><br /><small class="mute">{`${toArDigits(x.days)} يوم × ${money(x.rate ?? x.dayRate)}`}</small>{x.det && <><br /><DayDet det={x.det} /></>}</>}</td><td class="n"><Money v={x.allowance} /></td>
             <td class="n"><Money v={x.bonusTotal} cls="inc" /></td>
-            <td class="n">{x.absent ? <><Money v={x.absentAmt} cls="exp" /><br /><small class="mute">{toArDigits(x.absent)} يوم × {money(x.dayRate)}</small></> : '—'}</td>
+            <td class="n">{x.absent ? <><Money v={x.absentAmt} cls="exp" /><br /><small class="mute">{toArDigits(x.absent)} يوم × {money(x.dayRate)}</small></> : !x.preAmt ? '—' : ''}{x.preAmt > 0 && <>{x.absent ? <br /> : null}<Money v={x.preAmt} cls="exp" /><br /><small class="mute">{toArDigits(x.preStart)} يوم قبل ما يبدأ{x.startDay ? ` (بدأ ${fmtDate(x.startDay)})` : ''}</small></>}</td>
             <td class="n"><Money v={x.deductTotal} cls="exp" /></td><td class="n"><Money v={x.advance} cls="exp" /></td>
             <td class="n"><b><Money v={x.net} /></b></td>
             <td><span class="row" style={{ gap: 6, flexWrap: 'nowrap' }}><button class="btn sm pri" onClick={() => setHow(x)}><Icon name="calculator" size={15} />إزاي اتحسب</button>{!paid ? <button class="btn sm" onClick={() => setEdit(x)}>مكافأة / خصم</button> : <button class="btn sm" onClick={() => printSlip(x, ym, settings)}><Icon name="file-text" size={16} />القسيمة</button>}</span></td>
@@ -288,7 +288,7 @@ function Payroll({ ym, staff, checks, fixes, leaves, advances, payrolls }) {
       {!paid && members.length > 0 && <SureButton cls="btn pri" armed={`دوس تاني: هيتسجل صرف ${money(total)} من الخزنة`} onClick={pay}><Icon name="banknote" />اعتمد واصرف المرتبات</SureButton>}
       {paid && <span class="tag green">تم الصرف {fmtDate(new Date(doc.paidAt).toISOString().slice(0, 10))} — واتبعت القسايم للمحامين في البرنامج</span>}
     </div>
-    <div class="mute" style={{ fontSize: 13 }}>المرتب الشهري: الأساسي ناقص (الأساسي ÷ ٣٠) عن كل يوم شغل عدّى من غير حضور ولا مصروف ولا إجازة. واللي مرتبه بالأيام بياخد أجر اليوم × (أيام اشتغلها بحضور أو بمصروف + إجازاته + نصيبه من الإجازات الرسمية اللي وقعت على أيام شغله). «اعتمد واصرف» بيسجل حركة صرف مرتب لكل موظف من الخزنة على بند {idx.ana[acc.ana]?.name || '؟'}، وبيبعت قسيمة لكل محامي تظهرله في البرنامج. لو حصل غلط بعد الصرف، امسح حركات المرتبات من «الحركات» وعدّل.</div>
+    <div class="mute" style={{ fontSize: 13 }}>المرتب الشهري: الأساسي ناقص (الأساسي ÷ ٣٠) عن كل يوم شغل عدّى من غير حضور ولا مصروف ولا إجازة. وفي أول شهر ليه بياخد من يوم ما بدأ بس (حسب «تاريخ البداية» في بيانات الموظفين). واللي مرتبه بالأيام بياخد أجر اليوم × (أيام اشتغلها بحضور أو بمصروف + إجازاته + نصيبه من الإجازات الرسمية اللي وقعت على أيام شغله). «اعتمد واصرف» بيسجل حركة صرف مرتب لكل موظف من الخزنة على بند {idx.ana[acc.ana]?.name || '؟'}، وبيبعت قسيمة لكل محامي تظهرله في البرنامج. لو حصل غلط بعد الصرف، امسح حركات المرتبات من «الحركات» وعدّل.</div>
     {edit && <LineModal x={edit} onClose={() => setEdit(null)} save={(p) => saveLine(edit.m.h, p)} advances={advances.filter((a) => a.h === edit.m.h)} />}
     {emp && <EmpModal x={emp} s={{}} onClose={() => setEmp(null)} />}
     {how && <HowModal x={lines.find((l) => l.m.h === how.m.h) || how} ym={ym} paid={paid} onClose={() => setHow(null)} />}
@@ -337,6 +337,7 @@ function HowModal({ x, ym, paid, onClose }) {
           </> : <>
             {step('المرتب الأساسي', x.salary)}
             {x.absent > 0 && step(`غياب ${toArDigits(x.absent)} يوم × ${money(x.dayRate)}`, x.absentAmt, '− ')}
+            {x.preAmt > 0 && step(`أول شهر ليه: ${toArDigits(x.preStart)} يوم قبل ما يبدأ${x.startDay ? ` (بدأ ${fmtDate(x.startDay)})` : ''} — مرتب وبدلات ÷ ٣٠`, x.preAmt, '− ')}
             {x.absent > 0 && <small class="mute">الغياب = {toArDigits(x.absent - (x.att.missing || 0))} مؤكد + {toArDigits(x.att.missing || 0)} يوم مش متسجل فيه حاجة</small>}
           </>}
           {x.allowance > 0 && step('بدلات', x.allowance, '+ ')}
@@ -377,7 +378,7 @@ function printSlip(x, ym, settings) {
   const row = (l, v, neg) => (+v ? `<tr><td>${esc(l)}</td><td style="text-align:left">${neg ? '− ' : ''}${money(v)}</td></tr>` : '');
   const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><style>body{font-family:Tahoma,Arial;padding:28px;color:#111}h1{font-size:20px;margin:0}table{width:100%;border-collapse:collapse;margin-top:16px}td{border-bottom:1px solid #ddd;padding:8px}tfoot td{font-weight:bold;border-top:2px solid #111}</style></head><body>
     <h1>${esc(o.name || '')}</h1><div>${esc(o.address || '')}</div><h2 style="font-size:17px;margin-top:18px">قسيمة مرتب — ${esc(x.m.name)} — ${esc(ymLabel(ym))}</h2>
-    <table>${row(x.perDay ? `أجر ${x.days || 0} يوم × ${x.rate ?? x.dayRate}${x.det ? ` (${x.det.worked} يوم شغل${x.det.leave ? ` + ${x.det.leave} إجازة` : ''}${x.det.holiday ? ` + ${x.det.holiday} إجازة رسمية × ${Math.round((x.det.share ?? 1) * 100)}٪` : ''})` : ''}` : 'المرتب الأساسي', x.salary)}${row('البدلات', x.allowance)}${(x.bonus || []).map((b) => row('مكافأة: ' + b.why, b.amt)).join('')}${row(`غياب ${x.absent || 0} يوم`, x.absentAmt, true)}${(x.deduct || []).map((b) => row('خصم: ' + b.why, b.amt, true)).join('')}${row('قسط سلفة', x.advance, true)}
+    <table>${row(x.perDay ? `أجر ${x.days || 0} يوم × ${x.rate ?? x.dayRate}${x.det ? ` (${x.det.worked} يوم شغل${x.det.leave ? ` + ${x.det.leave} إجازة` : ''}${x.det.holiday ? ` + ${x.det.holiday} إجازة رسمية × ${Math.round((x.det.share ?? 1) * 100)}٪` : ''})` : ''}` : 'المرتب الأساسي', x.salary)}${row('البدلات', x.allowance)}${(x.bonus || []).map((b) => row('مكافأة: ' + b.why, b.amt)).join('')}${row(`غياب ${x.absent || 0} يوم`, x.absentAmt, true)}${row(`أيام قبل بداية العمل (${x.preStart || 0} يوم)`, x.preAmt, true)}${(x.deduct || []).map((b) => row('خصم: ' + b.why, b.amt, true)).join('')}${row('قسط سلفة', x.advance, true)}
     <tfoot><tr><td>الصافي</td><td style="text-align:left">${money(x.net)}</td></tr></tfoot></table>
     <p style="margin-top:40px">توقيع المستلم: ..............................</p></body></html>`;
   return htmlToPdf(html, `قسيمة مرتب ${x.m.name} ${ym}.pdf`, { sub: `مرتبات ${ymLabel(ym)}` });
@@ -469,7 +470,7 @@ function EmpModal({ x, s, onClose }) {
           {f.payBy === 'day' && <Field label="نصيبه من الإجازة الرسمية (٪)" hint="لو الإجازة الرسمية وقعت على يوم من أيام شغله. ١٠٠ = يوم كامل عليك، ٥٠ = نص يوم عليك ونصه عليه"><input value={f.share} onInput={(e) => setF({ ...f, share: e.target.value })} inputmode="numeric" /></Field>}
           <Field label="بدلات ثابتة شهريًا" hint="مثلًا بدل انتقال"><input value={f.allowance} onInput={(e) => setF({ ...f, allowance: e.target.value })} inputmode="decimal" /></Field>
           <Field label="رصيد الإجازات السنوي (يوم)"><input value={f.leaveDays} onInput={(e) => setF({ ...f, leaveDays: e.target.value })} inputmode="numeric" /></Field>
-          <Field label="بدأ الشغل من" hint="الأيام اللي قبله مش بتتحسب"><DateInput value={f.start} onInput={(e) => setF({ ...f, start: e.target.value })} /></Field>
+          <Field label="بدأ الشغل من" hint="في أول شهر بياخد من التاريخ ده بس"><DateInput value={f.start} onInput={(e) => setF({ ...f, start: e.target.value })} /></Field>
         </div>
         <Field label="أيام الشغل"><div class="row" style={{ gap: 6 }}>{[6, 0, 1, 2, 3, 4, 5].map((d) => <button type="button" key={d} class={'btn sm fixed' + (f.workDays.includes(d) ? ' pri' : '')} onClick={() => tog(d)}>{DAY_NAMES[d]}</button>)}</div></Field>
         {!acct && <div class="alert amber">مالوش حساب محامي على البرنامج، فمش هيقدر يسجل حضور ولا يشوف قسايمه. تقدر تعمله حساب من الإعدادات ← المستخدمين.</div>}

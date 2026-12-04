@@ -133,3 +133,17 @@ test('expenses recorded under his name in the ledger count too (months imported 
   expect(info['2026-11-02']).toBe(0); expect(info['2026-11-04']).toBe(16); // the request's lateness is kept, not hidden by its own ledger row
   expect(expenseInfoOf(null, 'h2', null)).toEqual([]);
 });
+
+test('first month: paid only from the start date (30-day month basis)', () => {
+  // started Mon 23 Nov, Sat–Thu, came 3 days → 4 work days missing after start, 22 calendar days before start
+  const a = attendanceMonth({ ym: '2026-11', today: '2026-12-04', start: '2026-11-23', checks: ['2026-11-23', '2026-11-24', '2026-11-25'].map((d) => ({ d, at: 1, place: 'office' })) });
+  expect(a).toMatchObject({ present: 3, missing: 4, preStart: 22, startDay: '2026-11-23' });
+  const p = payLine({ salary: 6000, allowance: 300, absent: a.absent + a.missing, preStart: a.preStart });
+  expect(p).toMatchObject({ absentAmt: 800, preAmt: 4620, net: 880 }); // 6000 + 300 − 4×200 − 22×(200+10)
+  // a 31-day month started on the 2nd: 30 days left → nothing deducted; no start date → nothing either
+  expect(attendanceMonth({ ym: '2026-12', today: '2026-12-01', start: '2026-12-02' }).preStart).toBe(0);
+  expect(attendanceMonth({ ym: '2026-11', today: '2026-12-01' }).preStart).toBe(0);
+  // started after this month → the whole month is before the start
+  expect(attendanceMonth({ ym: '2026-10', today: '2026-12-01', start: '2026-11-23' }).preStart).toBe(30);
+  expect(payLine({ salary: 6000, perDay: true, days: 3, preStart: 22 }).preAmt).toBe(0);
+});

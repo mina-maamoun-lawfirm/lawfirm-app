@@ -165,6 +165,7 @@ export function SlipBody({ s }) {
       {s.perDay && s.det && <DayDet det={s.det} />}
       {(s.bonus || []).map((b, i) => <R key={'b' + i} l={`مكافأة: ${b.why || ''}`} v={b.amt} />)}
       <R l={`غياب ${toArDigits(s.absent || 0)} يوم`} v={s.absentAmt} neg />
+      <R l={`أيام قبل بداية العمل ${toArDigits(s.preStart || 0)} يوم`} v={s.preAmt} neg />
       {(s.deduct || []).map((b, i) => <R key={'d' + i} l={`خصم: ${b.why || ''}`} v={b.amt} neg />)}
       <R l="قسط سلفة" v={s.advance} neg />
       <div class="row" style={{ justifyContent: 'space-between', borderTop: '1px solid var(--line)', paddingTop: 4 }}><b>الصافي</b><b><Money v={s.net} /></b></div>

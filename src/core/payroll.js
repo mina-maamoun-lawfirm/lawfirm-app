@@ -84,7 +84,10 @@ export function attendanceMonth({ ym, checks = [], fixes = {}, leaves = [], work
     return { d, st, check: ck || null, fix: fx || null, work, flags: flagsOf[d], held: held[d], lateBy: expInfo.get(d)?.late || 0 };
   });
   const count = (s) => days.filter((x) => x.st === s).length;
-  return { days, present: count('present') + count('court') + count('mission') + count('exp'), exp: count('exp'), holiday: count('hol'), leave: count('leave'), absent: count('absent'), missing: days.filter((x) => x.st === 'missing' && x.d < today).length, flagged: days.filter((x) => x.flags.length).length, held: days.filter((x) => x.held).length };
+  // first month: he is paid only from his start date (calendar days on a 30-day month), so the days before it are deducted
+  const before = start ? days.filter((x) => x.d < start).length : 0;
+  const preStart = before ? 30 - Math.min(days.length - before, 30) : 0;
+  return { days, preStart, startDay: before && before < days.length ? start : '', present: count('present') + count('court') + count('mission') + count('exp'), exp: count('exp'), holiday: count('hol'), leave: count('leave'), absent: count('absent'), missing: days.filter((x) => x.st === 'missing' && x.d < today).length, flagged: days.filter((x) => x.flags.length).length, held: days.filter((x) => x.held).length };
 }
 
 /** Days a day-rate employee is paid for: days worked + leave days + his share of the official holidays that fell on his work days. */
@@ -149,14 +152,17 @@ export function advanceDue(adv, ym, deductedBefore = 0) {
  * Day-rate pay (perDay): `salary` is the rate of one day and he is paid for `days` days, nothing is deducted for absence.
  * `salary` in the result is what the base pay came to.
  */
-export function payLine({ salary = 0, allowance = 0, absent = 0, bonus = [], deduct = [], advance = 0, perDay = false, days = 0 }) {
+export function payLine({ salary = 0, allowance = 0, absent = 0, bonus = [], deduct = [], advance = 0, perDay = false, days = 0, preStart = 0 }) {
   const b = r2(bonus.reduce((a, x) => a + (+x.amt || 0), 0)), dd = r2(deduct.reduce((a, x) => a + (+x.amt || 0), 0));
   const rate = perDay ? r2(+salary || 0) : r2((+salary || 0) / 30);
   const base = perDay ? r2(rate * (+days || 0)) : (+salary || 0);
   const absentAmt = perDay ? 0 : r2(rate * (+absent || 0));
   const gross = r2(base + (+allowance || 0) + b);
-  const net = r2(gross - absentAmt - dd - (+advance || 0));
-  return { salary: base, allowance: +allowance || 0, bonusTotal: b, deductTotal: dd, dayRate: rate, absent: perDay ? 0 : (+absent || 0), absentAmt, advance: +advance || 0, gross, net, perDay: !!perDay, days: perDay ? (+days || 0) : 0 };
+  // days of the month before he started (monthly pay only): salary and allowance both, at ÷ 30 a day
+  const pre = perDay ? 0 : Math.min(30, Math.max(0, +preStart || 0));
+  const preAmt = pre ? r2(rate * pre + (+allowance || 0) / 30 * pre) : 0;
+  const net = r2(gross - absentAmt - preAmt - dd - (+advance || 0));
+  return { preStart: pre, preAmt, salary: base, allowance: +allowance || 0, bonusTotal: b, deductTotal: dd, dayRate: rate, absent: perDay ? 0 : (+absent || 0), absentAmt, advance: +advance || 0, gross, net, perDay: !!perDay, days: perDay ? (+days || 0) : 0 };
 }
 
 /**
