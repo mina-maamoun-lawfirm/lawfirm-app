@@ -13,7 +13,7 @@ import { casesWithoutNext, sessionHolder } from '../../core/agenda.js';
 import { legalLists, currentCircuit, toRecord, findCourt } from '../../core/legal.js';
 import { loose } from '../../core/lists.js';
 import { SessionsDone } from '../SessionsDone.jsx';
-import { DecisionModal, NewDecision } from '../Decision.jsx';
+import { DecisionModal, NewDecision, judgmentDay } from '../Decision.jsx';
 import { CaseEdits } from './CaseEdits.jsx';
 import { CompanyFile, dueText } from './Companies.jsx';
 import { ROLES } from '../../core/companies.js';
@@ -205,7 +205,7 @@ export function FollowBody() {
     {nn.length > 0 && <Sec icon="calendar-x" title="قضايا شغالة من غير جلسة جاية" n={nn.length}>
       <div class="mute" style={{ fontSize: 13 }}>افتح القضية وضيف الجلسة الجاية (أو اقفلها لو خلصت). الأقدم آخر جلسة فيهم في الأول.</div>
       <div class="card">{nn.slice(0, nnL).map(({ c, last, status }) => <div key={c.id} class="act"><span style={{ minWidth: 0 }}><b>{caseTitle(c)}</b> <span class={'tag ' + (ST_TAG[status] || '')}>{CASE_STATUS[status]}</span><br /><small class="mute">{idx.ent[c.cc]?.name || '—'}{c.court ? ` · ${c.court}` : ''}{last ? ` · آخر جلسة ${fmtDate(last.d)}` : ''}</small></span>
-        <span class="row fixed" style={{ gap: 6 }}>{can('cases') && <NewDecision c={c} db={db} by={user.uid} settings={settings} canCases label={status === 'reserved' ? 'سجّل الحكم' : 'سجّل قرار'} />}<button class="btn sm" onClick={() => openCase(c)}>افتح القضية</button></span></div>)}<MoreBtn total={nn.length} shown={nnL} onMore={() => setNnL(nnL + 100)} /></div>
+        <span class="row fixed" style={{ gap: 6 }}>{can('cases') && <NewDecision c={c} db={db} by={user.uid} settings={settings} canCases label={status === 'reserved' ? 'سجّل الحكم' : 'سجّل قرار'} noDate={status === 'reserved'} initial={status === 'reserved' ? judgmentDay(sessionsOf(sessions, c.id)) : undefined} />}<button class="btn sm" onClick={() => openCase(c)}>افتح القضية</button></span></div>)}<MoreBtn total={nn.length} shown={nnL} onMore={() => setNnL(nnL + 100)} /></div>
     </Sec>}
     {msgs > 0 && <Sec icon="message-circle" title="رسايل للموكلين" n={msgs}><ClientMessages /></Sec>}
     {coRows.length > 0 && <Sec icon="building-2" title="مواعيد الشركات ونواقصها" n={coRows.length} red={coWatch.count > 0}>
@@ -287,7 +287,7 @@ function NeedRow({ n, c, ss }) {
         {n.k === 'deadline' && <><button class="btn sm ok" onClick={() => mark('done')}>تم الطعن</button><button class="btn sm" onClick={() => mark('skip')}>مش هنطعن</button></>}
         {n.k === 'pending' && <button class="btn sm ok" disabled={!idx.ent[c.cc]} onClick={() => run(() => db.saveCase(approveCase(c, cases, today().slice(0, 4))), 'تم اعتماد القضية')}>اعتماد</button>}
         {n.k === 'nolawyer' && <><select value={v} onChange={(e) => setV(e.target.value)} style={{ minHeight: 34, width: 'auto' }}><option value="">المحامي…</option>{lawyers.map((l) => <option value={l.id}>{l.name}</option>)}</select><button class="btn sm" onClick={() => (v ? run(async () => { await db.saveCase({ ...c, lawyers: [v] }); for (const s of ss.filter((y) => y.status !== 'done')) { const sh = sessionHolder(s, [v]); if (sh !== s.h) await db.saveSession({ ...s, h: sh }); } }, 'اتعيّن المحامي') : toast('اختار المحامي'))}>عيّن</button></>}
-        {n.k === 'nonext' && <><NewDecision c={c} db={db} by={user.uid} settings={settings} canCases label={caseStatus(c, ss) === 'reserved' ? 'سجّل الحكم' : 'سجّل قرار'} /><DateInput value={v} min={t} onInput={(e) => setV(e.target.value)} style={{ width: 160 }} /><button class="btn sm" onClick={addSession}>+ جلسة</button><SureButton cls="btn sm" onClick={() => run(() => db.saveCase({ ...c, closed: true }), 'اتقفلت القضية')}>اقفلها</SureButton></>}
+        {n.k === 'nonext' && <><NewDecision c={c} db={db} by={user.uid} settings={settings} canCases label={caseStatus(c, ss) === 'reserved' ? 'سجّل الحكم' : 'سجّل قرار'} noDate={caseStatus(c, ss) === 'reserved'} initial={caseStatus(c, ss) === 'reserved' ? judgmentDay(ss) : undefined} /><DateInput value={v} min={t} onInput={(e) => setV(e.target.value)} style={{ width: 160 }} /><button class="btn sm" onClick={addSession}>+ جلسة</button><SureButton cls="btn sm" onClick={() => run(() => db.saveCase({ ...c, closed: true }), 'اتقفلت القضية')}>اقفلها</SureButton></>}
       </span>}
       {dec && <DecisionModal s={n.session} caseDoc={c} db={db} by={user.uid} settings={settings} canCases={can('cases')} onClose={() => setDec(false)} />}
     </div>

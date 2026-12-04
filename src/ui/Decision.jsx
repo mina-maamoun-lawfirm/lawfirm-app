@@ -51,7 +51,7 @@ export function CircuitPick({ s, settings, value, onChange }) {
 export function DecisionModal({ s, caseDoc, db, by, settings, onClose, canCases }) {
   const { me } = useApp();
   const L = legalLists(settings);
-  const [dec, setDec] = useState(s.decision || '');
+  const [dec, setDec] = useState(s.decision || s.preset || '');
   const [note, setNote] = useState(s.note || '');
   const [next, setNext] = useState(s.next || '');
   const [outcome, setOutcome] = useState(s.judgment?.outcome || '');
@@ -95,18 +95,21 @@ export function DecisionModal({ s, caseDoc, db, by, settings, onClose, canCases 
 
 /** «سجّل قرار جلسة» in one step: the date of the session (today by default), then the decision form for it.
  *  For a case with no session written for that day (a judgment pronounced on a reserved case, a session nobody added). */
-export function NewDecision({ c, db, by, settings, canCases, label, cls = 'btn sm pri', initial }) {
+export function NewDecision({ c, db, by, settings, canCases, label, cls = 'btn sm pri', initial, noDate }) {
   const [step, setStep] = useState(0), [d, setD] = useState(''), [s, setS] = useState(null);
   const t = new Date(); const pad = (n) => String(n).padStart(2, '0');
   const todayStr = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
-  const open = () => { setD(initial && initial <= todayStr ? initial : todayStr); setStep(1); };
-  const go = async () => {
-    if (!d) return;
+  // noDate: a case reserved for judgment — the judgment is just written down, no date is asked
+  // (it goes on the day set for the judgment when that was written, otherwise today)
+  const open = () => { const x = initial && initial <= todayStr ? initial : todayStr; if (noDate) go(x); else { setD(x); setStep(1); } };
+  const go = async (dd = d) => {
+    if (!dd) return;
+    const d = dd;
     // a session the decision is written on: same court/circuit/lawyer as the case
     const id = newSessionId();
     const ses = { id, caseId: c.id, d, h: (c.lawyers || [])[0] || '', court: c.court || '', circuit: c.circuit || '', cc: c.cc || '', title: c.no ? `${c.no}${c.year ? ' لسنة ' + c.year : ''}` : (c.subject || ''), status: 'upcoming', ts: Date.now(), by };
     await db.saveSession(ses);
-    setS(ses); setStep(2);
+    setS(noDate ? { ...ses, preset: 'حكم' } : ses); setStep(2);
   };
   // closed without saving a decision: the session made for it goes away (no empty session left «missing a decision»)
   const close = async () => {
@@ -118,10 +121,13 @@ export function NewDecision({ c, db, by, settings, canCases, label, cls = 'btn s
     {step === 1 && <Modal title={label || 'سجّل قرار جلسة'} onClose={() => setStep(0)}>
       <div class="form">
         <Field label="تاريخ الجلسة" hint="اليوم اللي اتنظرت فيه الجلسة (أو اتنطق فيه الحكم). بعد كده هتختار القرار."><DateInput value={d} max={todayStr} onInput={(e) => setD(e.target.value)} style={{ maxWidth: 220 }} /></Field>
-        <div class="acts"><button class="btn pri" onClick={go} disabled={!d}>التالي: القرار</button><button class="btn" onClick={() => setStep(0)}>إلغاء</button></div>
+        <div class="acts"><button class="btn pri" onClick={() => go()} disabled={!d}>التالي: القرار</button><button class="btn" onClick={() => setStep(0)}>إلغاء</button></div>
       </div>
     </Modal>}
     {step === 2 && s && <DecisionModal s={s} caseDoc={c} db={db} by={by} settings={settings} canCases={canCases} onClose={close} />}
   </>;
 }
 const newSessionId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+/** The day a reserved case was set for judgment (the «next» date written with «حجز للحكم»), if any. */
+export const judgmentDay = (ss) => [...ss].filter((s) => s.status === 'done' && s.next).sort((a, b) => (a.d < b.d ? 1 : -1))[0]?.next || '';
