@@ -1,6 +1,7 @@
 import { OpenCaseCtx } from '../caseLink.jsx';
 import { useSessionsFeed } from '../sessionsFeed.js';
 import { h, Fragment } from 'preact';
+import { QuotaBar } from '../QuotaBar.jsx';
 import { FontQuick } from '../FontSize.jsx';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { DoorSurface } from './HomeGrid.jsx';
@@ -37,7 +38,7 @@ import { Archive, Poas } from './Archive.jsx';
 import { overdueOut } from '../../core/archive.js';
 import { archSettings } from '../ArchiveParts.jsx';
 import { Statements } from './Statements.jsx';
-import { openDeadlines, missingDecisions, caseTitle } from '../../core/cases.js';
+import { openDeadlines, missingDecisions, caseTitle, addDays } from '../../core/cases.js';
 import { markPending } from '../../core/edits.js';
 import { overLimit, lastStatement, unsnoozed } from '../../core/monthly.js';
 import { Settings } from './Settings.jsx';
@@ -77,7 +78,8 @@ export function AdminApp() {
   useEffect(() => {
     const offs = [];
     if (seeLedger) offs.push(db.watchLedger(setRows, (e) => toast('مش قادر أقرا الحركات: ' + e.message)));
-    if (can('approve') || can('custody')) offs.push(db.watchRequests(setRequests, () => {}));
+    // requests: every one still waiting + the last 4 months (older ones are already movements in the ledger)
+    if (can('approve') || can('custody')) offs.push(db.watchRecentRequests(setRequests, () => {}, Date.now() - 120 * 864e5));
     if (can('fees')) offs.push(db.watchFees(got('fees', setFees), () => {}));
     if (can('ledger_view')) offs.push(db.watchBills(setBills, () => {}));
     if (can('ledger_view')) offs.push(db.watchAllStmtMarks(setStMarks, () => {}), db.watchClosings(setClosings, () => {}));
@@ -88,7 +90,8 @@ export function AdminApp() {
     if (can('cases') || can('clients')) offs.push(db.watchPoas(setPoas, () => {}));
     if (can('clients') || can('cases') || can('settings') || can('reports')) offs.push(db.watchCompanies((m) => { setCompanies(m); setCompaniesErr(''); setLd((x) => (x.co ? x : { ...x, co: 1 })); }, (e) => setCompaniesErr(e?.code || 'error')));
     if (can('cases') || can('clients')) offs.push(db.watchPortalUsers(got('pu', setPortalUsers), () => {}));
-    if (can('cases')) offs.push(db.watchBailiffs((m) => { setBailiffs(m); setBailiffsErr(''); }, (e) => setBailiffsErr(e?.code || 'error')));
+    // papers still with the bailiffs + those handed in the last 2 months
+    if (can('cases')) offs.push(db.watchRecentBailiffs((m) => { setBailiffs(m); setBailiffsErr(''); }, (e) => setBailiffsErr(e?.code || 'error'), addDays(today(), -60)));
     if (can('users')) offs.push(db.watchUsers(setUsers, () => {}));
     if (seeLedger) offs.push(db.watchPhones(setPhones, () => {}));
     return () => offs.forEach((f) => f && f());
@@ -229,7 +232,7 @@ export function AdminApp() {
     ['الشؤون القانونية', [
       ['sess', 'الجلسات', 'calendar-days', can('cases'), missingDecisions(sessions, today()).length],
       ['cases', 'القضايا', 'scale', can('cases')],
-      ['follow', 'محتاج متابعة', 'triangle-alert', can('cases'), pendCases + openDeadlines(sessions, today()).filter((x) => x.left <= 7).length + cardsAll.filter((x) => x.needs.some((n) => n.k === 'nolawyer' || n.k === 'nonext')).length + msgs],
+      ['follow', 'المطلوب مني', 'triangle-alert', can('cases'), pendCases + openDeadlines(sessions, today()).filter((x) => x.left <= 7).length + cardsAll.filter((x) => x.needs.some((n) => n.k === 'nolawyer' || n.k === 'nonext')).length + msgs],
       ['lawyers', 'توزيع القضايا', 'users', can('cases')],
       ['works', 'الأعمال الإدارية', 'folder-open', can('cases')],
       ['bailiffs', 'المحضرين', 'mailbox', can('cases'), bfWatch.count],
@@ -279,7 +282,7 @@ export function AdminApp() {
   const P = { stmts: Statements, dash: Dashboard, req: Requests, ledger: Ledger, holders: Holders, clients: Clients, companies: Companies, portal: Portal, bailiffs: Bailiffs, fees: Fees, reports: Reports, profit: Profit, bills: Bills, monthly: Monthly, staff: Staff, tasks: Tasks, sess: SessionsPage, cases: CasesPage, follow: FollowPage, lawyers: LawyersPage, works: WorksPage, books: Books, settings: Settings, archive: Archive, poas: Poas }[cur];
   const logo = settings.office?.logo;
   const openById = (id) => ctx.openCase(id);
-  if (isAndroid || (!isElectron && matchMedia('(max-width: 700px)').matches)) return <AdminProvider value={ctx}><OpenCaseCtx.Provider value={openById}><AdminMobile pendCount={pend.length} /></OpenCaseCtx.Provider></AdminProvider>;
+  if (isAndroid || (!isElectron && matchMedia('(max-width: 700px)').matches)) return <AdminProvider value={ctx}><OpenCaseCtx.Provider value={openById}><div style={{ position: 'fixed', insetInline: 8, top: 'calc(8px + env(safe-area-inset-top))', zIndex: 70 }}><QuotaBar owner={isOwner} /></div><AdminMobile pendCount={pend.length} /></OpenCaseCtx.Provider></AdminProvider>;
 
   return (
     <div class="shell topnav">
@@ -298,7 +301,7 @@ export function AdminApp() {
       </header>
       {!landing && pageDoor.items.length > 1 && <div class="sub back"><button class="bk" onClick={() => openDoor(pageDoor)}><Icon name="arrow-right" size={16} />{pageDoor.name}</button><span class="crumb">{(NAV.find((x) => x[0] === cur) || [])[1]}</span></div>}
       <main class="main">
-        <AdminProvider value={ctx}><OpenCaseCtx.Provider value={openById}>{landing ? <DoorSurface door={door} open={go} /> : caseFileId ? <CaseFilePage /> : <P />}</OpenCaseCtx.Provider></AdminProvider>
+        <AdminProvider value={ctx}><OpenCaseCtx.Provider value={openById}><div style={{ padding: '0 24px' }}><QuotaBar owner={isOwner} /></div>{landing ? <DoorSurface door={door} open={go} /> : caseFileId ? <CaseFilePage /> : <P />}</OpenCaseCtx.Provider></AdminProvider>
       </main>
       {pal && <SearchPalette A={ctx} pages={NAV} go={go} onClose={() => setPal(false)} />}
     </div>

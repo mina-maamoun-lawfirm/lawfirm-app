@@ -17,6 +17,9 @@
 import { TREASURY } from '../core/calc.js';
 import { caseSummary } from '../core/cases.js';
 
+/** Tell the screens Firebase refused for quota (one event the bar listens to). */
+export const quotaOut = () => { try { window.dispatchEvent(new Event('lf-quota')); } catch { /* not in a browser */ } };
+
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const clean = (o) => { const r = {}; for (const k in o) { const v = o[k]; if (v !== undefined && v !== null && v !== '' && !(typeof v === 'number' && !Number.isFinite(v))) r[k] = v; } return r; };
 const mKey = (d) => d.slice(0, 7);
@@ -35,25 +38,37 @@ export function createDb(F, fs) {
   let actor = { uid: '', name: '' };
   const auditEntry = (tx, entry) => tx.set(d('audit', newId()), JSON.parse(JSON.stringify({ at: Date.now(), by: actor.uid, byName: actor.name, ...entry })));
 
+  // the day's free reads ran out (Spark plan): every listener reports it; the apps show one bar until the quota comes back
+  const snap = (q, next, err) => F.onSnapshot(q, next, (e) => { if (e?.code === 'resource-exhausted') quotaOut(); err?.(e); });
+
+  // several queries of one collection as one list (by id), delivered once all have answered
+  const merged = (queries, cb, err) => {
+    const parts = queries.map(() => null);
+    const offs = queries.map((q, i) => snap(q, (snap) => {
+      parts[i] = snap.docs.map((x) => ({ id: x.id, ...x.data() }));
+      if (parts.every(Boolean)) { const m = new Map(); for (const p of parts) for (const v of p) m.set(v.id, v); cb([...m.values()]); }
+    }, err));
+    return () => offs.forEach((f) => f());
+  };
   const api = {
     setActor: (a) => { actor = { uid: a?.uid || '', name: a?.name || '' }; },
     // ---------- owner / users
-    watchOwner: (cb, err) => F.onSnapshot(d('config', 'owner'), (s) => cb(data(s)), err),
+    watchOwner: (cb, err) => snap(d('config', 'owner'), (s) => cb(data(s)), err),
     claimOwner: (uid, name, email) => F.runTransaction(fs, async (tx) => {
       const ref = d('config', 'owner'); const s = await tx.get(ref);
       if (s.exists()) throw new Error('البرنامج له مدير بالفعل');
       tx.set(ref, { uid, at: Date.now() });
       tx.set(d('users', uid), { name, email, role: 'owner', perms: {}, active: true, h: '' });
     }),
-    watchUser: (uid, cb, err) => F.onSnapshot(d('users', uid), (s) => cb(data(s)), err),
-    watchUsers: (cb, err) => F.onSnapshot(c('users'), (s) => cb(s.docs.map((x) => ({ uid: x.id, ...x.data() }))), err),
+    watchUser: (uid, cb, err) => snap(d('users', uid), (s) => cb(data(s)), err),
+    watchUsers: (cb, err) => snap(c('users'), (s) => cb(s.docs.map((x) => ({ uid: x.id, ...x.data() }))), err),
     saveUser: (uid, u) => F.setDoc(d('users', uid), clean(u), { merge: true }),
     deleteUser: (uid) => F.deleteDoc(d('users', uid)),
-    watchLogin: (cb, err) => F.onSnapshot(d('public', 'login'), (s) => cb(data(s) || { lawyers: [] }), err),
+    watchLogin: (cb, err) => snap(d('public', 'login'), (s) => cb(data(s) || { lawyers: [] }), err),
     saveLogin: (part) => F.setDoc(d('public', 'login'), JSON.parse(JSON.stringify(part)), { merge: true }),
 
     // ---------- config
-    watchLists: (cb, err) => F.onSnapshot(d('config', 'lists'), (s) => cb(data(s)), err),
+    watchLists: (cb, err) => snap(d('config', 'lists'), (s) => cb(data(s)), err),
     /** Save the whole coding lists, refusing if someone else saved since `baseRev`. */
     saveLists: (lists, baseRev) => F.runTransaction(fs, async (tx) => {
       const ref = d('config', 'lists'); const s = await tx.get(ref); const cur = s.exists() ? s.data() : null;
@@ -66,18 +81,18 @@ export function createDb(F, fs) {
       const next = fn(JSON.parse(JSON.stringify(cur)));
       tx.set(ref, JSON.parse(JSON.stringify({ ...next, rev: (cur.rev || 0) + 1 })));
     }),
-    watchSettings: (cb, err) => F.onSnapshot(d('config', 'settings'), (s) => cb(data(s) || {}), err),
+    watchSettings: (cb, err) => snap(d('config', 'settings'), (s) => cb(data(s) || {}), err),
     saveSettings: (s) => { const { _ok, ...rest } = s || {}; return F.setDoc(d('config', 'settings'), rest, { merge: true }); },
-    watchPhones: (cb, err) => F.onSnapshot(d('config', 'phones'), (s) => cb(data(s)?.map || {}), err),
+    watchPhones: (cb, err) => snap(d('config', 'phones'), (s) => cb(data(s)?.map || {}), err),
     savePhones: (map) => F.setDoc(d('config', 'phones'), { map }),
 
     // ---------- ledger
-    watchLedger: (cb, err) => F.onSnapshot(c('ledger'), (s) => {
+    watchLedger: (cb, err) => snap(c('ledger'), (s) => {
       const rows = [];
       for (const x of s.docs) for (const r of x.data().rows || []) rows.push(r);
       cb(rows, s.metadata);
     }, err),
-    watchStatement: (h, cb, err) => F.onSnapshot(F.query(c('lstmt'), F.where('h', '==', h)), (s) => {
+    watchStatement: (h, cb, err) => snap(F.query(c('lstmt'), F.where('h', '==', h)), (s) => {
       const rows = [];
       for (const x of s.docs) for (const r of x.data().rows || []) rows.push(r);
       cb(rows, s.metadata);
@@ -126,8 +141,10 @@ export function createDb(F, fs) {
       if (h) conds.push(F.where('h', '==', h));
       if (status) conds.push(F.where('status', '==', status));
       if (conds.length) q = F.query(q, ...conds);
-      return F.onSnapshot(q, (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() })), s.metadata), err);
+      return snap(q, (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() })), s.metadata), err);
     },
+    /** The office's view of requests without reading years of them: every one still waiting, plus those sent since `sinceMs`. */
+    watchRecentRequests: (cb, err, sinceMs) => merged([F.query(c('requests'), F.where('status', '==', 'pending')), F.query(c('requests'), F.where('ts', '>=', sinceMs))], (list) => cb(list), err),
     saveRequest: (id, r) => F.setDoc(d('requests', id), clean({ ...r, ts: r.ts || Date.now(), upd: Date.now() })),
     deleteRequest: (id) => F.deleteDoc(d('requests', id)),
     /** Approve an expense request / pay a custody request: post the ledger row and mark the request, atomically. */
@@ -144,7 +161,7 @@ export function createDb(F, fs) {
     rejectRequest: (id, reason, by) => F.updateDoc(d('requests', id), { status: 'rejected', reason, doneBy: by, doneAt: Date.now() }),
 
     // ---------- fees
-    watchFees: (cb, err) => F.onSnapshot(c('fees'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    watchFees: (cb, err) => snap(c('fees'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
     saveFee: (f) => F.runTransaction(fs, async (tx) => {
       const { id, ...rest } = f; const ref = d('fees', id || newId());
       const old = id ? await tx.get(ref) : null;
@@ -157,57 +174,57 @@ export function createDb(F, fs) {
       if (old.exists()) auditEntry(tx, { kind: 'fee', action: 'delete', id, old: old.data() });
     }),
     restoreFee: (id, body) => F.setDoc(d('fees', id), JSON.parse(JSON.stringify(body))),
-    watchAudit: (cb, err) => F.onSnapshot(F.query(c('audit'), F.orderBy('at', 'desc'), F.limit(300)), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    watchAudit: (cb, err) => snap(F.query(c('audit'), F.orderBy('at', 'desc'), F.limit(300)), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
     markAuditRestored: async () => {}, // audit entries are immutable by rule
 
     // ---------- recurring office bills (الثابت الشهري)
-    watchBills: (cb, err) => F.onSnapshot(c('bills'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    watchBills: (cb, err) => snap(c('bills'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
     saveBill: (b) => { const { id, paid, ...rest } = b; return F.setDoc(d('bills', id || newId()), JSON.parse(JSON.stringify(id ? rest : { ...rest, paid: paid || {} })), { merge: true }); },
     deleteBill: (id) => F.deleteDoc(d('bills', id)),
     markBill: (bill, ym, val) => { const paid = { ...(bill.paid || {}) }; if (val === null) delete paid[ym]; else paid[ym] = val; return F.updateDoc(d('bills', bill.id), { paid }); },
 
     // ---------- monthly statements: which clients were sent the statement of a month (stmts/{YYYY-MM}, fields s_<cc>)
-    watchStmtMarks: (ym, cb, err) => F.onSnapshot(d('stmts', ym), (x) => { const v = x.exists() ? x.data() : {}; cb(Object.fromEntries(Object.entries(v).filter(([k, y]) => k.startsWith('s_') && y).map(([k, y]) => [k.slice(2), y]))); }, err),
+    watchStmtMarks: (ym, cb, err) => snap(d('stmts', ym), (x) => { const v = x.exists() ? x.data() : {}; cb(Object.fromEntries(Object.entries(v).filter(([k, y]) => k.startsWith('s_') && y).map(([k, y]) => [k.slice(2), y]))); }, err),
     // every month's «statement sent» marks at once: {ym: {cc: {at, by}}}
-    watchAllStmtMarks: (cb, err) => F.onSnapshot(c('stmts'), (s) => cb(Object.fromEntries(s.docs.map((x) => [x.id, Object.fromEntries(Object.entries(x.data()).filter(([k, y]) => k.startsWith('s_') && y).map(([k, y]) => [k.slice(2), y]))]))), err),
+    watchAllStmtMarks: (cb, err) => snap(c('stmts'), (s) => cb(Object.fromEntries(s.docs.map((x) => [x.id, Object.fromEntries(Object.entries(x.data()).filter(([k, y]) => k.startsWith('s_') && y).map(([k, y]) => [k.slice(2), y]))]))), err),
     markSent: (ym, cc, on, by) => F.setDoc(d('stmts', ym), { ['s_' + cc]: on ? { at: Date.now(), by } : null }, { merge: true }),
 
     // ---------- staff, attendance, leave, advances, payroll
-    watchStaff: (cb, err) => F.onSnapshot(c('staff'), (s) => cb(Object.fromEntries(s.docs.map((x) => [x.id, x.data()]))), err),
+    watchStaff: (cb, err) => snap(c('staff'), (s) => cb(Object.fromEntries(s.docs.map((x) => [x.id, x.data()]))), err),
     saveStaff: (h, v) => F.setDoc(d('staff', h), JSON.parse(JSON.stringify(v))),
     // a check-in can only be created (never edited by the lawyer); the time comes from the server
     checkIn: ({ uid, ...v }) => F.setDoc(d('att', `${uid}_${v.d}`), { ...JSON.parse(JSON.stringify({ uid, ...v })), at: F.serverTimestamp() }),
     watchChecks: (cb, err, { uid, h, ym } = {}) => {
       const q = h ? F.query(c('att'), F.where('h', '==', h)) : uid ? F.query(c('att'), F.where('uid', '==', uid)) : F.query(c('att'), F.where('d', '>=', `${ym}-01`), F.where('d', '<=', `${ym}-31`));
-      return F.onSnapshot(q, (s) => cb(s.docs.map((x) => { const v = x.data({ serverTimestamps: 'estimate' }); return { id: x.id, ...v, at: tsMs(v.at) }; })), err);
+      return snap(q, (s) => cb(s.docs.map((x) => { const v = x.data({ serverTimestamps: 'estimate' }); return { id: x.id, ...v, at: tsMs(v.at) }; })), err);
     },
     deleteCheck: (id) => F.deleteDoc(d('att', id)),
-    watchFixes: (cb, err, { uid, h, ym } = {}) => F.onSnapshot(F.query(c('attfix'), h ? F.where('h', '==', h) : uid ? F.where('uid', '==', uid) : F.where('ym', '==', ym)), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    watchFixes: (cb, err, { uid, h, ym } = {}) => snap(F.query(c('attfix'), h ? F.where('h', '==', h) : uid ? F.where('uid', '==', uid) : F.where('ym', '==', ym)), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
     setFix: ({ h, uid, ym, d: day, val, by }) => F.runTransaction(fs, async (tx) => {
       const ref = d('attfix', `${h}_${ym}`); const old = await tx.get(ref);
       const days = { ...((old.exists() && old.data().days) || {}) };
       if (val) days[day] = { ...val, by, at: Date.now() }; else delete days[day];
       tx.set(ref, { h, uid: uid || '', ym, days });
     }),
-    watchLeaves: (cb, err, { uid, h } = {}) => F.onSnapshot(h ? F.query(c('leaves'), F.where('h', '==', h)) : uid ? F.query(c('leaves'), F.where('uid', '==', uid)) : c('leaves'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    watchLeaves: (cb, err, { uid, h } = {}) => snap(h ? F.query(c('leaves'), F.where('h', '==', h)) : uid ? F.query(c('leaves'), F.where('uid', '==', uid)) : c('leaves'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
     requestLeave: (id, v) => F.setDoc(d('leaves', id), JSON.parse(JSON.stringify({ ...v, status: 'pending', ts: Date.now() }))),
     deleteLeave: (id) => F.deleteDoc(d('leaves', id)),
     decideLeave: (id, status, why, by) => F.updateDoc(d('leaves', id), { status, why: why || '', doneBy: by, doneAt: Date.now() }),
-    watchAdvances: (cb, err) => F.onSnapshot(c('advances'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    watchAdvances: (cb, err) => snap(c('advances'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
     saveAdvance: (a) => { const { id, ...rest } = a; return F.setDoc(d('advances', id || newId()), JSON.parse(JSON.stringify(rest))); },
     deleteAdvance: (id) => F.deleteDoc(d('advances', id)),
-    watchPayrolls: (cb, err) => F.onSnapshot(c('payroll'), (s) => cb(Object.fromEntries(s.docs.map((x) => [x.id, x.data()]))), err),
+    watchPayrolls: (cb, err) => snap(c('payroll'), (s) => cb(Object.fromEntries(s.docs.map((x) => [x.id, x.data()]))), err),
     savePayroll: (ym, v) => F.setDoc(d('payroll', ym), JSON.parse(JSON.stringify(v))),
     savePayslip: (id, v) => F.setDoc(d('payslips', id), JSON.parse(JSON.stringify(v))),
-    watchPayslips: (cb, err, { uid, h } = {}) => F.onSnapshot(h ? F.query(c('payslips'), F.where('h', '==', h)) : uid ? F.query(c('payslips'), F.where('uid', '==', uid)) : c('payslips'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    watchPayslips: (cb, err, { uid, h } = {}) => snap(h ? F.query(c('payslips'), F.where('h', '==', h)) : uid ? F.query(c('payslips'), F.where('uid', '==', uid)) : c('payslips'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
 
     // ---------- check-out, tasks, settlements
     checkOut: ({ uid, ...v }) => F.setDoc(d('attout', `${uid}_${v.d}`), { ...JSON.parse(JSON.stringify({ uid, ...v })), at: F.serverTimestamp() }),
     watchOuts: (cb, err, { uid, h, ym } = {}) => {
       const q = h ? F.query(c('attout'), F.where('h', '==', h)) : uid ? F.query(c('attout'), F.where('uid', '==', uid)) : F.query(c('attout'), F.where('d', '>=', `${ym}-01`), F.where('d', '<=', `${ym}-31`));
-      return F.onSnapshot(q, (s) => cb(s.docs.map((x) => { const v = x.data({ serverTimestamps: 'estimate' }); return { id: x.id, ...v, at: tsMs(v.at) }; })), err);
+      return snap(q, (s) => cb(s.docs.map((x) => { const v = x.data({ serverTimestamps: 'estimate' }); return { id: x.id, ...v, at: tsMs(v.at) }; })), err);
     },
-    watchTasks: (cb, err, { h } = {}) => F.onSnapshot(h ? F.query(c('tasks'), F.where('h', '==', h)) : c('tasks'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    watchTasks: (cb, err, { h } = {}) => snap(h ? F.query(c('tasks'), F.where('h', '==', h)) : c('tasks'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
     saveTask: (t) => { const { id, ...rest } = t; return F.setDoc(d('tasks', id || newId()), JSON.parse(JSON.stringify(rest))); },
     deleteTask: (id) => F.deleteDoc(d('tasks', id)),
     patchTask: (id, patch) => F.updateDoc(d('tasks', id), JSON.parse(JSON.stringify(patch))), // a repeating task moves on instead of closing
@@ -215,31 +232,33 @@ export function createDb(F, fs) {
     decideSettle: (id, ok, reason, by) => F.updateDoc(d('requests', id), { status: ok ? 'approved' : 'rejected', reason: reason || '', doneBy: by, doneAt: Date.now() }),
 
     // ---------- archive (الحفظ) and the power of attorney book
-    watchArchive: (cb, err) => F.onSnapshot(c('archive'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    watchArchive: (cb, err, { toH } = {}) => snap(toH ? F.query(c('archive'), F.where('toH', '==', toH)) : c('archive'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
     saveArchive: (v) => { const { id, ...rest } = v; const ref = d('archive', id || newId()); return F.setDoc(ref, JSON.parse(JSON.stringify(rest))).then(() => ref.id); },
     deleteArchive: (id) => F.deleteDoc(d('archive', id)),
-    watchBoxes: (cb, err) => F.onSnapshot(c('boxes'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    watchBoxes: (cb, err) => snap(c('boxes'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
     saveBox: (v) => { const { id, ...rest } = v; return F.setDoc(d('boxes', id || newId()), JSON.parse(JSON.stringify(rest))); },
     deleteBox: (id) => F.deleteDoc(d('boxes', id)),
-    watchPoas: (cb, err) => F.onSnapshot(c('poas'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    watchPoas: (cb, err) => snap(c('poas'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
     savePoa: (v) => { const { id, ...rest } = v; const ref = d('poas', id || newId()); return F.setDoc(ref, JSON.parse(JSON.stringify(rest))).then(() => ref.id); },
     deletePoa: (id) => F.deleteDoc(d('poas', id)),
     // ---------- companies: one document per company (id = the client-list entity id): people with roles and terms, registry / tax data, due dates
-    watchCompanies: (cb, err) => F.onSnapshot(c('companies'), (s) => cb(Object.fromEntries(s.docs.map((x) => [x.id, x.data()]))), err),
+    watchCompanies: (cb, err) => snap(c('companies'), (s) => cb(Object.fromEntries(s.docs.map((x) => [x.id, x.data()]))), err),
     saveCompany: (id, v) => F.setDoc(d('companies', id), JSON.parse(JSON.stringify({ ...v, upd: Date.now() }))),
     deleteCompany: (id) => F.deleteDoc(d('companies', id)),
     // ---------- bailiffs' paper: one document per paper handed to a bailiffs' office (a case's announcement or a warning)
     // ---------- client portal (office side writes; the client app only reads its own two documents)
-    watchPortalUsers: (cb, err) => F.onSnapshot(c('portalUsers'), (s) => cb(s.docs.map((x) => ({ uid: x.id, ...x.data() }))), err),
+    watchPortalUsers: (cb, err) => snap(c('portalUsers'), (s) => cb(s.docs.map((x) => ({ uid: x.id, ...x.data() }))), err),
     savePortalUser: (uid, v) => F.setDoc(d('portalUsers', uid), JSON.parse(JSON.stringify(v)), { merge: true }),
     deletePortalUser: (uid) => F.deleteDoc(d('portalUsers', uid)),
     /** a part of a client's copy ({cases…} or {fees…}); parts are written separately so an office user without fee access never overwrites the money part */
     savePortal: (cc, part) => F.setDoc(d('portal', cc), JSON.parse(JSON.stringify(part)), { merge: true }),
     deletePortal: (cc) => F.deleteDoc(d('portal', cc)),
-    watchPortalMine: (uid, cb, err) => F.onSnapshot(d('portalUsers', uid), (s) => cb(data(s)), err),
-    watchPortal: (cc, cb, err) => F.onSnapshot(d('portal', cc), (s) => cb(data(s)), err),
-    watchBailiffs: (cb, err, { h } = {}) => F.onSnapshot(h ? F.query(c('bailiffs'), F.where('h', '==', h)) : c('bailiffs'), (s) => cb(Object.fromEntries(s.docs.map((x) => [x.id, x.data()]))), err), // a lawyer reads only the papers he registered
-    saveBailiff: (id, v) => F.setDoc(d('bailiffs', id), JSON.parse(JSON.stringify({ ...v, upd: Date.now() }))),
+    watchPortalMine: (uid, cb, err) => snap(d('portalUsers', uid), (s) => cb(data(s)), err),
+    watchPortal: (cc, cb, err) => snap(d('portal', cc), (s) => cb(data(s)), err),
+    /** Papers still out, plus those handed since `since` (YYYY-MM-DD): older received papers are history nobody opens daily. */
+    watchRecentBailiffs: (cb, err, since) => merged([F.query(c('bailiffs'), F.where('got', '==', false)), F.query(c('bailiffs'), F.where('handed', '>=', since))], (list) => cb(Object.fromEntries(list.map(({ id, ...v }) => [id, v]))), err),
+    watchBailiffs: (cb, err, { h } = {}) => snap(h ? F.query(c('bailiffs'), F.where('h', '==', h)) : c('bailiffs'), (s) => cb(Object.fromEntries(s.docs.map((x) => [x.id, x.data()]))), err), // a lawyer reads only the papers he registered
+    saveBailiff: (id, v) => F.setDoc(d('bailiffs', id), JSON.parse(JSON.stringify({ ...v, got: !!v.got, upd: Date.now() }))),
     deleteBailiff: (id) => F.deleteDoc(d('bailiffs', id)),
     /** One-time move of the archive sheet and the POA book (replaces what was imported before). */
     importArchivePoa: async ({ files, boxes, poas }, onStep = () => {}) => {
@@ -268,18 +287,18 @@ export function createDb(F, fs) {
       }
       if (n) await b.commit();
     },
-    watchCases: (cb, err, { h } = {}) => F.onSnapshot(h ? F.query(c('cases'), F.where('lawyers', 'array-contains', h)) : c('cases'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    watchCases: (cb, err, { h } = {}) => snap(h ? F.query(c('cases'), F.where('lawyers', 'array-contains', h)) : c('cases'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
     saveCase: (v) => { const { id, ...rest } = v; const ref = d('cases', id || newId()); return F.setDoc(ref, JSON.parse(JSON.stringify(rest))).then(() => ref.id); },
     deleteCase: async (id) => { const s = await F.getDocs(F.query(c('sessions'), F.where('caseId', '==', id))); for (const x of s.docs) await F.deleteDoc(d('sessions', x.id)); await F.deleteDoc(d('cases', id)); },
-    watchSessions: (cb, err, { h } = {}) => F.onSnapshot(h ? F.query(c('sessions'), F.where('h', '==', h)) : c('sessions'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    watchSessions: (cb, err, { h } = {}) => snap(h ? F.query(c('sessions'), F.where('h', '==', h)) : c('sessions'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
     /** The sessions the apps work with day to day, without reading years of history: every session from `since` on
      *  (recent ones and all upcoming) plus every one still waiting for its decision, however old. cb gets them merged. */
     watchLiveSessions: (cb, err, since) => {
       const parts = [new Map(), new Map()], got = [false, false];
       const emit = () => { if (got[0] && got[1]) { const m = new Map(parts[0]); for (const [k, v] of parts[1]) m.set(k, v); cb([...m.values()]); } };
       const on = (i) => (snap) => { parts[i] = new Map(snap.docs.map((x) => [x.id, { id: x.id, ...x.data() }])); got[i] = true; emit(); };
-      const a = F.onSnapshot(F.query(c('sessions'), F.where('d', '>=', since)), on(0), err);
-      const b = F.onSnapshot(F.query(c('sessions'), F.where('status', '==', 'upcoming')), on(1), err);
+      const a = snap(F.query(c('sessions'), F.where('d', '>=', since)), on(0), err);
+      const b = snap(F.query(c('sessions'), F.where('status', '==', 'upcoming')), on(1), err);
       return () => { a(); b(); };
     },
     /** All the sessions of some cases (a case file that's open, the cases clients follow in their app). cb gets them merged. */
@@ -288,7 +307,7 @@ export function createDb(F, fs) {
       if (!list.length) { cb([]); return () => {}; }
       const chunks = []; for (let i = 0; i < list.length; i += 30) chunks.push(list.slice(i, i + 30));
       const parts = chunks.map(() => null);
-      const offs = chunks.map((ch, i) => F.onSnapshot(F.query(c('sessions'), F.where('caseId', 'in', ch)), (snap) => {
+      const offs = chunks.map((ch, i) => snap(F.query(c('sessions'), F.where('caseId', 'in', ch)), (snap) => {
         parts[i] = snap.docs.map((x) => ({ id: x.id, ...x.data() }));
         if (parts.every(Boolean)) cb(parts.flat());
       }, err));
@@ -335,21 +354,21 @@ export function createDb(F, fs) {
       await api.refreshCaseSummary(s.caseId);
     },
     // ---------- proposals from lawyers (case data, a new session, a decision): they wait for the office's approval
-    watchCaseEdits: (cb, err, { h } = {}) => F.onSnapshot(h ? F.query(c('caseedits'), F.where('h', '==', h)) : c('caseedits'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    watchCaseEdits: (cb, err, { h } = {}) => snap(h ? F.query(c('caseedits'), F.where('h', '==', h)) : c('caseedits'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
     proposeEdit: async (v) => { const id = newId(); await F.setDoc(d('caseedits', id), JSON.parse(JSON.stringify({ ...v, status: 'pending', ts: Date.now() }))); return id; },
     withdrawEdit: (id) => F.deleteDoc(d('caseedits', id)),
     decideEdit: (id, ok, by, why = '') => F.updateDoc(d('caseedits', id), JSON.parse(JSON.stringify({ status: ok ? 'approved' : 'rejected', decidedBy: by, decidedAt: Date.now(), ...(why ? { why } : {}) }))),
     markDeadline: (s, done) => F.updateDoc(d('sessions', s.id), { deadline: { ...s.deadline, done: done || null } }),
 
     // ---------- new clients from lawyers, statement closings
-    watchNewClients: (cb, err, { uid, h } = {}) => F.onSnapshot(h ? F.query(c('newclients'), F.where('h', '==', h)) : uid ? F.query(c('newclients'), F.where('uid', '==', uid)) : c('newclients'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    watchNewClients: (cb, err, { uid, h } = {}) => snap(h ? F.query(c('newclients'), F.where('h', '==', h)) : uid ? F.query(c('newclients'), F.where('uid', '==', uid)) : c('newclients'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
     proposeClient: (v) => F.setDoc(d('newclients', v.id), JSON.parse(JSON.stringify({ name: v.name, type: v.type, uid: v.uid, h: v.h, status: 'pending', ts: Date.now() }))),
     approveClient: async (nc, patch = {}) => {
       await api.updateLists((cur) => (cur.entities || []).some((e) => e.id === nc.id) ? cur : { ...cur, entities: [...(cur.entities || []), { id: nc.id, name: (patch.name || nc.name).trim(), type: patch.type || nc.type }] });
       await F.updateDoc(d('newclients', nc.id), { status: 'approved', name: patch.name || nc.name, type: patch.type || nc.type });
     },
     rejectClient: (id) => F.deleteDoc(d('newclients', id)),
-    watchClosings: (cb, err) => F.onSnapshot(c('closings'), (s) => cb(Object.fromEntries(s.docs.map((x) => [x.id, x.data().list || []]))), err),
+    watchClosings: (cb, err) => snap(c('closings'), (s) => cb(Object.fromEntries(s.docs.map((x) => [x.id, x.data().list || []]))), err),
     closePeriod: (cc, list) => F.setDoc(d('closings', cc), { list: JSON.parse(JSON.stringify(list)) }),
     markSessionMsg: (s, field) => F.updateDoc(d('sessions', s.id), { [field]: Date.now() }),
 
@@ -425,10 +444,10 @@ export function createDb(F, fs) {
     },
 
     // ---------- personal books (owner only)
-    watchPBook: (book, cb, err) => F.onSnapshot(d('pbooks', book), (s) => cb(data(s)), err),
+    watchPBook: (book, cb, err) => snap(d('pbooks', book), (s) => cb(data(s)), err),
     savePBook: (book, v) => F.setDoc(d('pbooks', book), v),
-    watchPMonth: (book, ym, cb, err) => F.onSnapshot(d('pbooks', book, 'm', ym), (s) => cb(data(s)?.tx || []), err),
-    watchPMonths: (book, cb, err) => F.onSnapshot(c('pbooks', book, 'm'), (s) => { const o = {}; s.docs.forEach((x) => (o[x.id] = x.data().tx || [])); cb(o); }, err),
+    watchPMonth: (book, ym, cb, err) => snap(d('pbooks', book, 'm', ym), (s) => cb(data(s)?.tx || []), err),
+    watchPMonths: (book, cb, err) => snap(c('pbooks', book, 'm'), (s) => { const o = {}; s.docs.forEach((x) => (o[x.id] = x.data().tx || [])); cb(o); }, err),
     async pChange(book, { add = [], del = [] }) {
       const ms = new Set([...add, ...del].map((t) => t.d.slice(0, 7)));
       await F.runTransaction(fs, async (tx) => {
@@ -439,7 +458,7 @@ export function createDb(F, fs) {
         for (const m in cur) cur[m].length ? tx.set(d('pbooks', book, 'm', m), { tx: cur[m] }) : tx.delete(d('pbooks', book, 'm', m));
       });
     },
-    watchPMeta: (book, key, cb, err) => F.onSnapshot(d('pbooks', book, 'meta', key), (s) => cb(data(s)?.items || []), err),
+    watchPMeta: (book, key, cb, err) => snap(d('pbooks', book, 'meta', key), (s) => cb(data(s)?.items || []), err),
     savePMeta: (book, key, items) => F.setDoc(d('pbooks', book, 'meta', key), { items: JSON.parse(JSON.stringify(items)) }),
   };
   return api;

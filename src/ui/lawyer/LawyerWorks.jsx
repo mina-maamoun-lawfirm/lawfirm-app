@@ -11,10 +11,11 @@ import { NewCaseModal } from './MySessions.jsx';
 import { FileList, ViewToggle, useFileView } from '../FileViews.jsx';
 import { fileInfo } from '../../core/lawyerSessions.js';
 
-export function LawyerWorks({ cases, sessions, extraEnts = [], poas = [], onOpenCase }) {
+export function LawyerWorks({ cases, sessions, extraEnts = [], poas = [], onOpenCase, onNeedFiles }) {
   const { idx, settings } = useApp();
   const [f, setF] = useLocal('lworksFilter', 'open'), [q, setQ] = useState(''), [newWork, setNewWork] = useState(false);
   const [view, setView] = useFileView();
+  useEffect(() => { if (newWork) onNeedFiles?.(); }, [newWork]);
   // a big office has hundreds of works: show them a page at a time
   const [limit, setLimit] = useState(40);
   useEffect(() => setLimit(40), [f, q]);

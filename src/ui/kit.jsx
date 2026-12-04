@@ -58,7 +58,7 @@ export function errText(e) {
   return e?.message || 'حصلت مشكلة، جرّب تاني';
 }
 export async function run(fn, okMsg) {
-  try { const r = await fn(); if (okMsg) toast(okMsg); return r ?? true; } catch (e) { console.error(e); toast(errText(e)); return false; }
+  try { const r = await fn(); if (okMsg) toast(okMsg); return r ?? true; } catch (e) { console.error(e); if (e?.code === 'resource-exhausted') { try { window.dispatchEvent(new Event('lf-quota')); } catch { /* ignore */ } } toast(errText(e)); return false; }
 }
 
 /** Searchable select over [{id, name, ...}] */

@@ -6,7 +6,7 @@ import { fmtDate, today, toArDigits, timeAgo } from '../format.js';
 import { loose } from '../../core/lists.js';
 import { TREASURY } from '../../core/calc.js';
 import { CASE_KINDS, DEGREES, CASE_STATUS, caseStatus, openDeadlines, missingDecisions, caseTitle, addDays, daysBetween, deadlineTypes, DEFAULT_DEADLINES, sessionsOf } from '../../core/cases.js';
-import { DecisionModal } from '../Decision.jsx';
+import { DecisionModal, NewDecision } from '../Decision.jsx';
 import { CaseForm, emptyCase, WorkForm, emptyWork } from '../CaseForm.jsx';
 import { legalLists, canonCourt, findCourt, findCircuit, withCourt, currentCircuit, toRecord, workProgress, fixCourtName } from '../../core/legal.js';
 import { SessionsDone } from '../SessionsDone.jsx';
@@ -325,11 +325,13 @@ function CaseBody({ c: c0, onClose, newWork, header }) {
         {archive.filter((f) => f.caseId === c.id).map((f) => <div key={f.id} class="alert green"><Icon name="archive" />{f.pending ? 'فيه طلب حفظ للملف مستني الاعتماد' : `الملف محفوظ في ${f.box} — رقم ${toArDigits(f.no)} (${f.status})`}</div>)}
         {maybeArch.map((f) => <div key={f.id} class="alert amber" style={{ flexWrap: 'wrap' }}><Icon name="archive" /><span style={{ flex: 1 }}>فيه ملف حفظ بنفس رقم الدعوى وغير مربوط بالقضية دي: <b>{f.box}</b> — رقم {toArDigits(f.no)} ({f.status}). اتأكد إنه نفس الملف قبل الربط.</span>{can('cases') && <button class="btn sm" onClick={() => run(() => db.saveArchive({ ...f, caseId: c.id }), 'اتربط الملف بالقضية')}>ده نفس الملف: اربطه</button>}</div>)}
         <section class="card"><h3><Icon name="history" />{c.work ? 'المتابعات' : 'الجلسات والقرارات'}</h3>
-          {can('cases') && <div class="row" style={{ gap: 6, justifyContent: 'flex-start' }}><DateInput value={add} onInput={(e) => setAdd(e.target.value)} style={{ width: 170 }} /><button class="btn sm" onClick={addSession}>{c.work ? '+ متابعة' : '+ جلسة'}</button></div>}
+          {can('cases') && <div class="row" style={{ gap: 8, justifyContent: 'flex-start', flexWrap: 'wrap' }}>
+            <NewDecision c={c} db={db} by={user.uid} settings={settings} canCases label={c.work ? 'سجّل نتيجة متابعة' : status === 'reserved' ? 'سجّل الحكم' : 'سجّل قرار جلسة'} initial={ss.find((x) => x.status !== 'done' && x.d <= today())?.d} />
+            <span class="row" style={{ gap: 6 }}><small class="mute">{c.work ? 'متابعة جاية:' : 'جلسة جاية:'}</small><DateInput value={add} onInput={(e) => setAdd(e.target.value)} style={{ width: 170 }} /><button class="btn sm" onClick={addSession}>{c.work ? '+ متابعة' : '+ جلسة'}</button></span></div>}
           {!ss.length && <div class="mute">مفيش جلسات</div>}
           <div class="tlist">{ss.map((s) => <div key={s.id} class={'act tli ' + (s.status === 'done' ? 'done' : s.d < today() ? 'late' : 'next')}>
             <span style={{ minWidth: 0 }}><b class="num">{fmtDate(s.d)}</b>{' ← '}{s.status === 'done' ? <>{s.decision}{s.judgment ? <span class={'tag ' + (s.judgment.outcome === 'لصالحنا' ? 'green' : s.judgment.outcome === 'ضدنا' ? 'red' : 'amber')} style={{ marginInlineStart: 6 }}>{s.judgment.outcome}</span> : ''}{s.next ? <>{' ← '}<span class="num">{fmtDate(s.next)}</span></> : ''}{s.deadline?.due && !s.deadline.done ? <small class="mute"> · آخر ميعاد {s.deadline.name}: {fmtDate(s.deadline.due)}</small> : ''}{s.note ? <small class="mute" style={{ display: 'block' }}>{s.note}</small> : ''}</> : s.d < today() ? <span class="bad">عدّت ومفيش قرار</span> : <span class="mute">جاية · {idx.hol[s.h]?.name?.split(' ')[0]}</span>}<SessionInfo s={s} /></span>
-            <span class="row fixed" style={{ gap: 6 }}><button class="btn sm" onClick={() => setDec(s)}>{s.status === 'done' ? 'تعديل' : 'القرار'}</button>{can('cases') && <SureButton cls="btn sm bad" onClick={() => run(() => db.deleteSession(s.id, s.caseId), 'اتمسحت')}>مسح</SureButton>}</span>
+            <span class="row fixed" style={{ gap: 6 }}><button class={'btn sm' + (s.status === 'done' ? '' : ' pri')} onClick={() => setDec(s)}>{s.status === 'done' ? 'تعديل القرار' : 'سجّل القرار'}</button>{can('cases') && <SureButton cls="btn sm bad" onClick={() => run(() => db.deleteSession(s.id, s.caseId), 'اتمسحت')}>مسح</SureButton>}</span>
           </div>)}</div>
         </section>
         {can('cases') && <div class="acts" style={{ justifyContent: 'flex-start' }}>

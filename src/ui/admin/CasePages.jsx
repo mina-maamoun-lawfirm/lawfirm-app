@@ -1,4 +1,4 @@
-// The owner's cases section: الجلسات · القضايا (cards) · محتاج متابعة · توزيع القضايا · الأعمال الإدارية, and the case file page.
+// The owner's cases section: الجلسات · القضايا (cards) · المطلوب مني · توزيع القضايا · الأعمال الإدارية, and the case file page.
 import { h, createContext } from 'preact';
 import { FileList, ViewToggle, useFileView } from '../FileViews.jsx';
 import { fileInfo } from '../../core/lawyerSessions.js';
@@ -7,13 +7,13 @@ import { useAdmin, Top } from './AdminApp.jsx';
 import { Icon, Empty, run, toast, useLocal, SureButton, DateInput, MoreBtn } from '../kit.jsx';
 import { fmtDate, today, toArDigits } from '../format.js';
 import { TREASURY } from '../../core/calc.js';
-import { CASE_STATUS, caseTitle, daysBetween, openDeadlines, sessionsOf } from '../../core/cases.js';
+import { CASE_STATUS, caseTitle, daysBetween, openDeadlines, sessionsOf, caseStatus } from '../../core/cases.js';
 import { caseCard, caseCards, CARD_FILTERS, lawyerLoad, sessionCounts, URGENT_DAYS } from '../../core/casecards.js';
 import { casesWithoutNext, sessionHolder } from '../../core/agenda.js';
 import { legalLists, currentCircuit, toRecord, findCourt } from '../../core/legal.js';
 import { loose } from '../../core/lists.js';
 import { SessionsDone } from '../SessionsDone.jsx';
-import { DecisionModal } from '../Decision.jsx';
+import { DecisionModal, NewDecision } from '../Decision.jsx';
 import { CaseEdits } from './CaseEdits.jsx';
 import { CompanyFile, dueText } from './Companies.jsx';
 import { ROLES } from '../../core/companies.js';
@@ -179,7 +179,7 @@ function Unassigned({ list }) {
 }
 
 export function FollowBody() {
-  const { sessions = [], cases = [], idx, openCase, edits = [], can, coWatch, bfWatch } = useAdmin();
+  const { sessions = [], cases = [], idx, openCase, edits = [], can, coWatch, bfWatch, db, user, settings } = useAdmin();
   const go = useGo();
   const t = today();
   const cards = useCards();
@@ -205,7 +205,7 @@ export function FollowBody() {
     {nn.length > 0 && <Sec icon="calendar-x" title="قضايا شغالة من غير جلسة جاية" n={nn.length}>
       <div class="mute" style={{ fontSize: 13 }}>افتح القضية وضيف الجلسة الجاية (أو اقفلها لو خلصت). الأقدم آخر جلسة فيهم في الأول.</div>
       <div class="card">{nn.slice(0, nnL).map(({ c, last, status }) => <div key={c.id} class="act"><span style={{ minWidth: 0 }}><b>{caseTitle(c)}</b> <span class={'tag ' + (ST_TAG[status] || '')}>{CASE_STATUS[status]}</span><br /><small class="mute">{idx.ent[c.cc]?.name || '—'}{c.court ? ` · ${c.court}` : ''}{last ? ` · آخر جلسة ${fmtDate(last.d)}` : ''}</small></span>
-        <span class="row fixed" style={{ gap: 6 }}><button class="btn sm" onClick={() => openCase(c)}>افتح القضية</button></span></div>)}<MoreBtn total={nn.length} shown={nnL} onMore={() => setNnL(nnL + 100)} /></div>
+        <span class="row fixed" style={{ gap: 6 }}>{can('cases') && <NewDecision c={c} db={db} by={user.uid} settings={settings} canCases label={status === 'reserved' ? 'سجّل الحكم' : 'سجّل قرار'} />}<button class="btn sm" onClick={() => openCase(c)}>افتح القضية</button></span></div>)}<MoreBtn total={nn.length} shown={nnL} onMore={() => setNnL(nnL + 100)} /></div>
     </Sec>}
     {msgs > 0 && <Sec icon="message-circle" title="رسايل للموكلين" n={msgs}><ClientMessages /></Sec>}
     {coRows.length > 0 && <Sec icon="building-2" title="مواعيد الشركات ونواقصها" n={coRows.length} red={coWatch.count > 0}>
@@ -226,7 +226,7 @@ export function FollowBody() {
     {can('settings') && !isPhoneLayout() && <div class="mute" style={{ fontSize: 13 }}>مواعيد الطعن بالأيام وكل المُهَل التانية بتتظبط من <button class="btn sm" onClick={() => { try { localStorage.setItem('lf.setTab', JSON.stringify('timing')); } catch { /* ignore */ } go('settings'); }}>الإعدادات ← المُهَل والتنبيهات</button></div>}
   </>);
 }
-export function FollowPage() { return <><Top title="محتاج متابعة" /><div class="page"><FollowBody /></div></>; }
+export function FollowPage() { return <><Top title="المطلوب مني" /><div class="page"><FollowBody /></div></>; }
 
 // ---------------------------------------------------------------- lawyers' work
 export function LawyersBody() {
@@ -279,7 +279,7 @@ function NeedRow({ n, c, ss }) {
         {n.k === 'deadline' && <>{`${shortName(n.name)}: آخر يوم ${fmtDate(n.due)} —`} <span class={n.level === 'red' ? 'bad' : ''}>{left(n.left)}</span></>}
         {n.k === 'pending' && <>القضية سجلها محامي ومستنية اعتمادك{!idx.ent[c.cc] ? ' — الموكل جديد، اعتمده من «الموكلين» الأول' : ''}.</>}
         {n.k === 'nolawyer' && <>مفيش محامي مسؤول عن القضية.</>}
-        {n.k === 'nonext' && <>القضية شغالة ومفيش جلسة جاية — ضيف الجلسة الجاية أو اقفلها لو خلصت.</>}
+        {n.k === 'nonext' && <>{caseStatus(c, ss) === 'reserved' ? 'القضية محجوزة للحكم ومفيش جلسة جاية — سجّل الحكم لما يصدر، أو ضيف الجلسة الجاية.' : 'القضية شغالة ومفيش جلسة جاية — سجّل قرار الجلسة اللي فاتت، أو ضيف الجلسة الجاية، أو اقفلها لو خلصت.'}</>}
         {n.k === 'review' && <>جت من البرنامج القديم وفيها حاجة تتراجع: {n.notes.join(' · ')}</>}
       </div>
       {can('cases') && <span class="row fixed" style={{ gap: 6 }}>
@@ -287,7 +287,7 @@ function NeedRow({ n, c, ss }) {
         {n.k === 'deadline' && <><button class="btn sm ok" onClick={() => mark('done')}>تم الطعن</button><button class="btn sm" onClick={() => mark('skip')}>مش هنطعن</button></>}
         {n.k === 'pending' && <button class="btn sm ok" disabled={!idx.ent[c.cc]} onClick={() => run(() => db.saveCase(approveCase(c, cases, today().slice(0, 4))), 'تم اعتماد القضية')}>اعتماد</button>}
         {n.k === 'nolawyer' && <><select value={v} onChange={(e) => setV(e.target.value)} style={{ minHeight: 34, width: 'auto' }}><option value="">المحامي…</option>{lawyers.map((l) => <option value={l.id}>{l.name}</option>)}</select><button class="btn sm" onClick={() => (v ? run(async () => { await db.saveCase({ ...c, lawyers: [v] }); for (const s of ss.filter((y) => y.status !== 'done')) { const sh = sessionHolder(s, [v]); if (sh !== s.h) await db.saveSession({ ...s, h: sh }); } }, 'اتعيّن المحامي') : toast('اختار المحامي'))}>عيّن</button></>}
-        {n.k === 'nonext' && <><DateInput value={v} min={t} onInput={(e) => setV(e.target.value)} style={{ width: 160 }} /><button class="btn sm" onClick={addSession}>+ جلسة</button><SureButton cls="btn sm" onClick={() => run(() => db.saveCase({ ...c, closed: true }), 'اتقفلت القضية')}>اقفلها</SureButton></>}
+        {n.k === 'nonext' && <><NewDecision c={c} db={db} by={user.uid} settings={settings} canCases label={caseStatus(c, ss) === 'reserved' ? 'سجّل الحكم' : 'سجّل قرار'} /><DateInput value={v} min={t} onInput={(e) => setV(e.target.value)} style={{ width: 160 }} /><button class="btn sm" onClick={addSession}>+ جلسة</button><SureButton cls="btn sm" onClick={() => run(() => db.saveCase({ ...c, closed: true }), 'اتقفلت القضية')}>اقفلها</SureButton></>}
       </span>}
       {dec && <DecisionModal s={n.session} caseDoc={c} db={db} by={user.uid} settings={settings} canCases={can('cases')} onClose={() => setDec(false)} />}
     </div>
@@ -338,7 +338,7 @@ export function Cases() {
   const t = today();
   const miss = sessions.filter((s) => s.status !== 'done' && !s.pd && s.d < t).length;
   const follow = cases.filter((c) => c.pending).length + edits.filter((e) => e.status === 'pending').length + openDeadlines(sessions, t).filter((x) => x.left <= URGENT_DAYS).length + clientMsgCount(sessions, cases);
-  const TABS = [['sess', `الجلسات${miss ? ` (${num(miss)})` : ''}`], ['cases', 'القضايا'], ['follow', `محتاج متابعة${follow ? ` (${num(follow)})` : ''}`], ['lawyers', 'توزيع القضايا'], ['works', 'الأعمال الإدارية'], ['bailiffs', 'المحضرين']];
+  const TABS = [['sess', `الجلسات${miss ? ` (${num(miss)})` : ''}`], ['cases', 'القضايا'], ['follow', `المطلوب مني${follow ? ` (${num(follow)})` : ''}`], ['lawyers', 'توزيع القضايا'], ['works', 'الأعمال الإدارية'], ['bailiffs', 'المحضرين']];
   return (
     <SubCtx.Provider value={setTab}>
       <Top title="القضايا"><div class="seg">{TABS.map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div></Top>

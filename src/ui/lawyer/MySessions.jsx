@@ -1,6 +1,6 @@
 import { h } from 'preact';
 import { CaseLink, useOpenCase } from '../caseLink.jsx';
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useApp, Icon, Modal, run, toast } from '../kit.jsx';
 import { fmtDate, today, toArDigits } from '../format.js';
 import { loose } from '../../core/lists.js';
@@ -43,12 +43,14 @@ export function SessionsCard({ sessions, cases, onExp, go }) {
 
 /** Full page in three tabs, all of it the whole office's work (his own is on the home screen):
  *  the sessions (roll, what's missing, what's coming), the calendar, and the cases by status. */
-export function MySessions({ sessions, cases, onExp, all = [], me, extraEnts = [], archive = [], boxes = [], poas = [], edits = [] }) {
+export function MySessions({ sessions, cases, onExp, all = [], me, extraEnts = [], archive = [], boxes = [], poas = [], edits = [], onNeedFiles }) {
   const [arch, setArch] = useState(null);
   const [tab, setTab] = useState('sess');
   const setOpenCase = useOpenCase() || (() => {});
   const [limit, setLimit] = useState(40), [st, setSt] = useState(''), [upDays, setUpDays] = useState(14);
   const [newCase, setNewCase] = useState(false);
+  // the cases list shows where each file is kept, and a new case picks its POA: they need the archive and the POAs
+  useEffect(() => { if (tab === 'cases' || newCase) onNeedFiles?.(); }, [tab, newCase]);
   const { db, user, settings, idx, can, lists } = useApp();
   const [dec, setDec] = useState(null), [q, setQ] = useState('');
   const [view, setView] = useFileView();

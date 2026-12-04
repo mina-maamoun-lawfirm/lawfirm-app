@@ -1,4 +1,5 @@
 import { h } from 'preact';
+import { QuotaBar } from '../QuotaBar.jsx';
 import { FontQuick } from '../FontSize.jsx';
 import { OpenCaseCtx } from '../caseLink.jsx';
 import { useSessionsFeed } from '../sessionsFeed.js';
@@ -49,7 +50,10 @@ export function LawyerApp() {
   const [checks, setChecks] = useState([]), [fixes, setFixes] = useState([]), [leaves, setLeaves] = useState([]), [slips, setSlips] = useState([]);
   const [outs, setOuts] = useState([]), [tasks, setTasks] = useState([]);
   const [cases, setCases] = useState([]), [sessionsRaw, setSessions] = useState([]), [myClients, setMyClients] = useState([]), [edits, setEdits] = useState([]);
-  const [archive, setArchive] = useState([]), [boxes, setBoxes] = useState([]), [poas, setPoas] = useState([]);
+  const [archiveAll, setArchive] = useState(null), [boxes, setBoxes] = useState([]), [poas, setPoas] = useState([]), [myFiles, setMyFiles] = useState([]);
+  // archive, boxes and POAs are read only when a screen needs them (they're thousands of documents a lawyer rarely opens)
+  const [needFiles, setNeedFiles] = useState(false);
+  const archive = archiveAll || myFiles;
   const [phones, setPhones] = useState({}), [bailiffs, setBailiffs] = useState({}), [bfErr, setBfErr] = useState('');
   const [pal, setPal] = useState(false), [clientId, setClientId] = useState(null), [poaView, setPoaView] = useState(null), [fileView, setFileView] = useState(null);
   const [tab, setTab] = useState('home');
@@ -67,13 +71,21 @@ export function LawyerApp() {
       db.watchLeaves(setLeaves, () => {}, { h: me.h }), db.watchPayslips(setSlips, () => {}, { h: me.h }),
       db.watchOuts(setOuts, () => {}, { h: me.h }), db.watchTasks(setTasks, () => {}, { h: me.h }),
       watchAllCases(), db.watchNewClients(setMyClients, () => {}, { h: me.h }), db.watchCaseEdits(setEdits, () => {}, { h: me.h }),
-      db.watchArchive(setArchive, () => {}), db.watchBoxes(setBoxes, () => {}), db.watchPoas(setPoas, () => {}),
-      db.watchPhones(setPhones, () => {}), db.watchBailiffs((m) => { setBailiffs(m); setBfErr(''); }, (e) => setBfErr(e?.code || 'error'))];
+      // the files he borrowed (for the home reminder); the whole archive, boxes and POAs only once a screen needs them (below)
+      db.watchArchive(setMyFiles, () => {}, { toH: me.h }),
+      db.watchPhones(setPhones, () => {}), db.watchRecentBailiffs((m) => { setBailiffs(m); setBfErr(''); }, (e) => setBfErr(e?.code || 'error'), addDays(today(), -60))];
     return () => offs.forEach((f) => f());
   }, [me.h, user.uid]);
   // sessions: recent + upcoming + undecided (once the office has the case summaries), plus the whole history of the open case file
   const feed = useSessionsFeed(db, { on: !!app.settings?._ok, windowed: app.settings?.sessWindow === 1, full: [openCase] });
   useEffect(() => { if (feed) setSessions(feed); }, [feed]);
+  useEffect(() => { if (['poas', 'arch'].includes(tab) || openCase || pal) setNeedFiles(true); }, [tab, openCase, pal]);
+  useEffect(() => {
+    if (!needFiles) return undefined;
+    const offs = [db.watchArchive(setArchive, () => {}), db.watchBoxes(setBoxes, () => {}), db.watchPoas(setPoas, () => {})];
+    return () => offs.forEach((f) => f());
+  }, [needFiles, db]);
+  const needF = () => setNeedFiles(true);
   useEffect(() => { const k = (e) => { if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'k') { e.preventDefault(); setPal(true); } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
   useEffect(() => { try { document.querySelector('.sub [aria-current=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch { /* ignore */ } }, [tab]); // keep the open page's tab in view on the phone
   useEffect(() => { findUpdate().then((u) => setUpd(u && !u.web && u.apk ? { version: u.version, url: u.apk } : null)).catch(() => {}); }, []);
@@ -89,8 +101,8 @@ export function LawyerApp() {
     }
     prev.current = st;
   }, [reqs]);
-  const archOut = archive.filter((f) => f.status === 'خرج مؤقتا' && f.toH === me.h).length;
-  const archLate = overdueOut(archive.filter((f) => f.toH === me.h), archSettings(app.settings).outDays, today()).length;
+  const archOut = myFiles.filter((f) => f.status === 'خرج مؤقتا').length;
+  const archLate = overdueOut(myFiles, archSettings(app.settings).outDays, today()).length;
   useEffect(() => {
     if (!archLate) return;
     const k = 'lf.archNotified.' + today(); if (localStorage.getItem(k)) return;
@@ -192,10 +204,10 @@ export function LawyerApp() {
     stmt: <MyStatement rows={rows} />,
     cust: <><CustodyForm bal={bal} /><SettleCard rows={rows} reqs={reqs} /></>,
     tasks: <TasksCard tasks={tasks} all cases={cases} onOpenCase={setOpenCase} />,
-    works: <LawyerWorks cases={cases} sessions={sessions} extraEnts={extraEnts} poas={poas} onOpenCase={setOpenCase} />,
+    works: <LawyerWorks cases={cases} sessions={sessions} extraEnts={extraEnts} poas={poas} onOpenCase={setOpenCase} onNeedFiles={needF} />,
     bf: <LawyerBailiffs papers={bailiffs} err={bfErr} cases={cases} />,
     rep: <MyReport data={{ cases, sessions, reqs, rows: rows || [], checks, fixes, leaves }} />,
-    sess: <MySessions extraEnts={extraEnts} sessions={sessions} all={sessions} cases={cases} edits={edits} onExp={sessExp} me={me} archive={archive} boxes={boxes} poas={poas} />,
+    sess: <MySessions extraEnts={extraEnts} sessions={sessions} all={sessions} cases={cases} edits={edits} onExp={sessExp} me={me} archive={archive} boxes={boxes} poas={poas} onNeedFiles={needF} />,
     arch: <LawyerArchive archive={archive} />,
     poas: <LawyerPoas poas={poas} cases={cases} />,
     att: <MyAttendance checks={checks} fixes={fixes} leaves={leaves} slips={slips} reqs={reqs} rows={rows} />,
@@ -238,7 +250,7 @@ export function LawyerApp() {
         {subRow}
         <main class="main">
           {cur !== 'home' && !landing && <div class="topbar"><h1>{PAGES[cur][0]}</h1><div class="sp" /><span class="tag" style={{ fontSize: 14 }}>عهدتك <b class="num">{rows ? money(bal) : '…'}</b></span></div>}
-          <div class={'page page-in' + (['new', 'cust', 'acct'].includes(cur) ? ' narrow' : '')} key={landing || cur} style={cur === 'home' ? { paddingTop: 22 } : undefined}>{updBar}{lateBar}{surface || pages[cur]}</div>
+          <div class={'page page-in' + (['new', 'cust', 'acct'].includes(cur) ? ' narrow' : '')} key={landing || cur} style={cur === 'home' ? { paddingTop: 22 } : undefined}><QuotaBar />{updBar}{lateBar}{surface || pages[cur]}</div>
         </main>
         {editModal}{caseModal}{searchModals}
       </div>
@@ -259,7 +271,7 @@ export function LawyerApp() {
         </header>
       )}
       {subRow}
-      <div class={'body page-in' + (cur === 'home' && !landing ? ' home' : '')} key={landing || cur}>{updBar}{lateBar}{surface || pages[cur]}</div>
+      <div class={'body page-in' + (cur === 'home' && !landing ? ' home' : '')} key={landing || cur}><QuotaBar />{updBar}{lateBar}{surface || pages[cur]}</div>
       <nav class="tabbar"><div>{TABS.map(([k, l, ic, b]) => k === 'new'
         ? <button key={k} class="plus" aria-label="مصروف جديد" aria-current={on(k)} onClick={() => go('new')}><span><Icon name="plus" /></span></button>
         : <button key={k} aria-current={on(k)} onClick={() => openDoor(DOORS.find((d) => d.name === DOOR_OF[k]))}><Icon name={ic} />{l}{b ? <span class="badge">{badgeOf(b)}</span> : null}</button>)}</div></nav>

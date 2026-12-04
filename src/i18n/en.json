@@ -2638,5 +2638,17 @@
   "الصافي لحد النهارده": "Net so far",
   "فيه محامي لسه ماتحددلوش مرتب": "A lawyer has no salary set yet",
   "فيه {} لسه ماتحددلهمش مرتب": "{} have no salary set yet",
-  "حدد مرتب كل محامي من الأسماء اللي فوق، وهيظهر هنا المستحق له.": "Set each lawyer's salary from the names above, and what he is owed shows here."
+  "حدد مرتب كل محامي من الأسماء اللي فوق، وهيظهر هنا المستحق له.": "Set each lawyer's salary from the names above, and what he is owed shows here.",
+  "سجّل قرار جلسة": "Record a session decision",
+  "سجّل الحكم": "Record the judgment",
+  "سجّل قرار": "Record decision",
+  "سجّل نتيجة متابعة": "Record a follow-up result",
+  "اليوم اللي اتنظرت فيه الجلسة (أو اتنطق فيه الحكم). بعد كده هتختار القرار.": "The day the session was held (or the judgment pronounced). Then you choose the decision.",
+  "التالي: القرار": "Next: the decision",
+  "جلسة جاية:": "Next session:",
+  "متابعة جاية:": "Next follow-up:",
+  "القضية محجوزة للحكم ومفيش جلسة جاية — سجّل الحكم لما يصدر، أو ضيف الجلسة الجاية.": "The case is reserved for judgment with no next session — record the judgment when it's out, or add the next session.",
+  "القضية شغالة ومفيش جلسة جاية — سجّل قرار الجلسة اللي فاتت، أو ضيف الجلسة الجاية، أو اقفلها لو خلصت.": "The case is running with no next session — record the last session's decision, add the next session, or close it if it's over.",
+  "خلصت القراءات المجانية النهارده من Firebase.": "Today's free Firebase reads are used up.",
+  "بلّغ المكتب.": "Tell the office."
 }
