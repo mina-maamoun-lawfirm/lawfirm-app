@@ -3,6 +3,7 @@
 // downloads the new screens in the background (ota.js). Either way the bar offers «حدّث دلوقتي» when it is ready.
 import { h } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { createPortal } from 'preact/compat';
 import { Icon, Modal } from './kit.jsx';
 import { isElectron, isAndroid, updater, openExternal, appVersion, cmpVer, bioAvailable, bioInfo } from './platform.js';
 import { findUpdate, download, applyNow, otaLog, pendingNext } from './ota.js';
@@ -95,7 +96,8 @@ export function UpdateButton({ cls = 'tn-link', label = true }) {
     <button class={cls + ' updbtn'} onClick={() => setOpen(true)} title={hot ? 'فيه نسخة جديدة' : 'التحديث'} aria-label="التحديث">
       {hot && <i class="updot" />}<Icon name="refresh-cw" size={17} />{label && <span>تحديث</span>}
     </button>
-    {open && <Modal title="التحديث" icon={<Icon name="refresh-cw" />} onClose={() => setOpen(false)}><UpdatePanel /></Modal>}
+    {/* outside the top bar: inside it the window would take the bar's white text */}
+    {open && createPortal(<Modal title="التحديث" icon={<Icon name="refresh-cw" />} onClose={() => setOpen(false)}><UpdatePanel /></Modal>, document.body)}
   </>);
 }
 
