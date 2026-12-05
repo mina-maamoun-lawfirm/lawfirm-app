@@ -41,6 +41,11 @@ import { taskWatch } from '../../core/tasks.js';
 const DOOR_OF = { home: 'اليوم', sess: 'القضايا', works: 'القضايا', tasks: 'اليوم', bf: 'القضايا', poas: 'القضايا', arch: 'القضايا', new: 'فلوسي', reqs: 'فلوسي', stmt: 'فلوسي', cust: 'فلوسي', att: 'أنا', rep: 'أنا', acct: 'أنا' };
 // «اليوم» is what is his (sessions, works, papers, tasks); «القضايا» is the whole office's work
 const DOOR_LIST = [['اليوم', 'house', ['home', 'tasks']], ['القضايا', 'scale', ['sess', 'works', 'bf', 'poas', 'arch']], ['فلوسي', 'wallet', ['new', 'reqs', 'stmt', 'cust']], ['أنا', 'user-round', ['att', 'rep', 'acct']]];
+// like the office «المالية»: a door with many pages opens big group tiles first, each with its own pages
+const DOOR_GROUPS = {
+  'القضايا': [['شغل المحاكم', ['sess', 'works', 'bf'], 'gavel'], ['التوكيلات والحفظ', ['poas', 'arch'], 'archive']],
+  'فلوسي': [['مصاريفي', ['new', 'reqs'], 'receipt'], ['حسابي والعهدة', ['stmt', 'cust'], 'wallet']],
+};
 
 export function LawyerApp() {
   const app = useApp();
@@ -179,7 +184,7 @@ export function LawyerApp() {
   const PAGES = { home: ['اليوم', 'house', homeN], sess: ['القضايا والجلسات', 'scale'], works: ['الأعمال الإدارية', 'landmark'], tasks: ['مهامي', 'list-checks', needTasks], bf: ['المحضرين', 'mailbox'], poas: ['التوكيلات', 'stamp'], arch: ['الحفظ', 'archive', archOut],
     new: ['مصروف جديد', 'circle-plus'], reqs: ['طلباتي', 'inbox', rejected.length], stmt: ['كشف حسابي', 'file-text'], cust: ['العهدة والتسوية', 'hand-coins'], att: ['حضوري وإجازاتي', 'calendar-days'], rep: ['تقريري', 'chart-column'], acct: ['حسابي', 'user-round'] };
   const sumBadge = (keys) => { let n = 0; for (const k of keys) { const b = PAGES[k][2]; if (b === '!') return '!'; n += b || 0; } return n; };
-  const DOORS = DOOR_LIST.map(([name, icon, keys]) => ({ name, icon, items: keys.filter((k) => desk || k !== 'new').map((k) => [k, ...PAGES[k]]), badge: sumBadge(keys) }));
+  const DOORS = DOOR_LIST.map(([name, icon, keys]) => ({ name, icon, sections: DOOR_GROUPS[name], items: keys.filter((k) => desk || k !== 'new').map((k) => [k, ...PAGES[k]]), badge: sumBadge(keys) }));
   const cur = DOOR_OF[tab] ? tab : 'home';
   const pageDoor = DOORS.find((d) => d.name === DOOR_OF[cur]);
   const door = (landing && DOORS.find((d) => d.name === landing)) || pageDoor;

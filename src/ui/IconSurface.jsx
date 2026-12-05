@@ -45,7 +45,7 @@ export function DoorSurface({ door, open, red = true, at = 4 }) {
       <div class="bigtiles">{secs.map((x) => {
         const n = x.its.reduce((a, it) => a + (typeof it[at] === 'number' ? it[at] : 0), 0);
         const r = x.its.some((it) => typeof it[at] === 'number' && it[at] > 0 && isRed(red, it[0]));
-        return <button key={x.t} class="bigt" onClick={() => setG(x.t)}>
+        return <button key={x.t} class="bigt" onClick={() => (x.its.length === 1 ? open(x.its[0][0]) : setG(x.t))}>
           {n > 0 && <b class={'hb num' + (r ? ' r' : ' g')}>{toArDigits(n)}</b>}
           <Icon name={x.icon || 'folder'} size={38} /><b class="bt-t">{x.t}</b><small>{x.its.map((it) => it[1]).join(' · ')}</small>
         </button>;
