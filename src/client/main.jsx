@@ -62,7 +62,7 @@ function Root() {
     );
   }
   if (data === undefined) return <Load />;
-  return <ClientView data={data} name={me.name} logo={brand?.logo} update={update} version={appVersion}
+  return <ClientView data={data} name={me.name} logo={brand?.logo} update={update} version={appVersion} onCheckUpdate={() => findClientUpdate().then((u) => { setUpdate(u); return u; })}
     onSignOut={() => svc.auth.signOut()} onPassword={(o, n) => svc.auth.changePassword(o, n)} />;
 }
 

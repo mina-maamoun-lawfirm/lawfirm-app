@@ -3,6 +3,7 @@ import { useSessionsFeed } from '../sessionsFeed.js';
 import { h, Fragment } from 'preact';
 import { QuotaBar } from '../QuotaBar.jsx';
 import { FontQuick } from '../FontSize.jsx';
+import { UpdateButton, UpdateBanner } from '../updates.jsx';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { DoorSurface } from './HomeGrid.jsx';
 import { useApp, Icon, useLocal, toast } from '../kit.jsx';
@@ -303,6 +304,7 @@ export function AdminApp() {
         </nav>
         <div class="tn-end">
           <button class="tn-search" onClick={() => setPal(true)}><Icon name="search" size={18} /><span>ابحث في كل حاجة</span><kbd>Ctrl K</kbd></button>
+          <UpdateButton />
           <FontQuick />
           <span class="tn-user">{me?.name || 'المدير'}</span>
           {app.deputy && <button class="tn-link" onClick={() => app.switchView('lawyer')}>واجهة المحامي</button>}
@@ -311,7 +313,7 @@ export function AdminApp() {
       </header>
       {!landing && pageDoor.items.length > 1 && <div class="sub back"><button class="bk" onClick={() => openDoor(pageDoor)}><Icon name="arrow-right" size={16} />{pageDoor.name}</button><span class="crumb">{(NAV.find((x) => x[0] === cur) || [])[1]}</span></div>}
       <main class="main">
-        <AdminProvider value={ctx}><OpenCaseCtx.Provider value={openById}><div style={{ padding: '0 24px' }}><QuotaBar owner={isOwner} /></div>{landing ? <DoorSurface door={door} open={go} /> : caseFileId ? <CaseFilePage /> : <P />}</OpenCaseCtx.Provider></AdminProvider>
+        <AdminProvider value={ctx}><OpenCaseCtx.Provider value={openById}><div style={{ padding: '0 24px' }}><QuotaBar owner={isOwner} /><UpdateBanner /></div>{landing ? <DoorSurface door={door} open={go} /> : caseFileId ? <CaseFilePage /> : <P />}</OpenCaseCtx.Provider></AdminProvider>
       </main>
       {pal && <SearchPalette A={ctx} pages={NAV} go={go} onClose={() => setPal(false)} />}
     </div>

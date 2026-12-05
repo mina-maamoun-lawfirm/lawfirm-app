@@ -117,7 +117,7 @@ ipcMain.handle('loadLogin', () => {
 ipcMain.handle('clearLogin', () => { try { fs.unlinkSync(loginPath()); } catch { /* none */ } return true; });
 
 // ---------------- auto update (GitHub releases)
-let updateReady = false;
+let updateReady = false, updateVersion = '';
 function setupUpdater() {
   let autoUpdater;
   try { ({ autoUpdater } = require('electron-updater')); } catch { return; }
@@ -125,11 +125,14 @@ function setupUpdater() {
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true; // downloaded in the background, installs when the program is closed
   autoUpdater.on('checking-for-update', () => send('Checking for updates…'));
+  const sendV = (v) => { if (v) { updateVersion = v; win && win.webContents.send('updateVersion', v); } };
+  autoUpdater.on('update-available', (i) => sendV(i?.version));
   autoUpdater.on('update-not-available', () => send('Updated'));
   autoUpdater.on('download-progress', (p) => send(`بينزّل التحديث ${Math.round(p.percent)}٪`));
-  autoUpdater.on('update-downloaded', () => { updateReady = true; send('جاهز للتثبيت'); });
+  autoUpdater.on('update-downloaded', (i) => { updateReady = true; sendV(i?.version); send('جاهز للتثبيت'); });
   autoUpdater.on('error', () => send('مش قادر يوصل لسيرفر التحديثات، اتأكد من النت'));
   ipcMain.handle('checkUpdate', () => (app.isPackaged ? autoUpdater.checkForUpdates() : send('التحديث بيشتغل في النسخة المتسطّبة بس')));
   ipcMain.handle('installUpdate', () => updateReady && autoUpdater.quitAndInstall());
+  ipcMain.handle('updateState', () => ({ ready: updateReady, version: updateVersion }));
   if (app.isPackaged) { setTimeout(() => autoUpdater.checkForUpdates().catch(() => {}), 8000); setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 3 * 3600e3); }
 }

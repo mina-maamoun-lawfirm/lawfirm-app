@@ -52,7 +52,9 @@ export const backupApi = E ? {
   lastRun: () => E.lastBackup(),
 } : null;
 
-export const updater = E ? { check: () => E.checkUpdate(), onStatus: (cb) => E.onUpdateStatus(cb), install: () => E.installUpdate() } : null;
+export const updater = E ? { check: () => E.checkUpdate(), onStatus: (cb) => E.onUpdateStatus(cb), install: () => E.installUpdate(),
+  // newer programs also say which version and whether it is already downloaded (older ones simply don't)
+  onVersion: (cb) => E.onUpdateVersion?.(cb), state: () => (E.updateState ? E.updateState() : Promise.resolve(null)) } : null;
 
 export function cmpVer(a, b) { const x = a.split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; }
 

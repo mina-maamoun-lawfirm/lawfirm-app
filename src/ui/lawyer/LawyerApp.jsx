@@ -15,8 +15,7 @@ import { Shortcuts, DupBox, usePins } from '../Shortcuts.jsx';
 import { newId } from '../../data/db.js';
 import { notify, openExternal, appVersion, isElectron } from '../platform.js';
 import { APP_NAME } from '../Login.jsx';
-import { UpdateBox } from '../UpdateBox.jsx';
-import { findUpdate } from '../ota.js';
+import { UpdateButton, UpdateBanner } from '../updates.jsx';
 import { BioBox } from '../LockGate.jsx';
 import { CheckInCard, MyAttendance, useDayStatus } from './Attendance.jsx';
 import { MySessions } from './MySessions.jsx';
@@ -61,7 +60,6 @@ export function LawyerApp() {
   const [openCase, setOpenCase] = useState(null), [taskFor, setTaskFor] = useState(null);
   const [landing, setLanding] = useState(null); // name of the door whose icon surface is showing (instead of a page)
   const [edit, setEdit] = useState(null);
-  const [upd, setUpd] = useState(null);
   const prev = useRef(null);
   // every case of the office is visible to every lawyer; if the security rules in Firebase are not updated yet, fall back to the cases he is assigned to
   const watchAllCases = () => { let off = db.watchCases(setCases, () => { off(); off = db.watchCases(setCases, () => {}, { h: me.h }); }); return () => off(); };
@@ -88,7 +86,6 @@ export function LawyerApp() {
   const needF = () => setNeedFiles(true);
   useEffect(() => { const k = (e) => { if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'k') { e.preventDefault(); setPal(true); } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
   useEffect(() => { try { document.querySelector('.sub [aria-current=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch { /* ignore */ } }, [tab]); // keep the open page's tab in view on the phone
-  useEffect(() => { findUpdate().then((u) => setUpd(u && !u.web && u.apk ? { version: u.version, url: u.apk } : null)).catch(() => {}); }, []);
   // notify on status changes
   useEffect(() => {
     const st = Object.fromEntries(reqs.map((r) => [r.id, r.status]));
@@ -228,7 +225,7 @@ export function LawyerApp() {
   const fileTask = (c) => { setOpenCase(null); setTaskFor(c.id); };
   const caseModal = (<>{openCase && <CaseFile id={openCase} cases={cases} sessions={sessions} edits={edits} extraEnts={extraEnts} archive={archive} boxes={boxes} poas={poas} onClose={() => setOpenCase(null)} onExpense={fileExpense} onTask={fileTask} />}
     {taskFor && <TaskForm x={null} preset={{ caseId: taskFor }} cases={cases} onClose={() => setTaskFor(null)} />}</>);
-  const updBar = upd && <div class="alert amber"><Icon name="download" />فيه نسخة جديدة ({upd.version}). <button class="lnk" onClick={() => openExternal(upd.url)}>نزّلها</button></div>;
+  const updBar = <UpdateBanner />;
   // on a page: a way back to its door's icons
   const subRow = !landing && cur !== 'home' && pageDoor.items.length > 1 && <div class="sub back"><button class="bk" onClick={() => openDoor(pageDoor)}><Icon name="arrow-right" size={16} />{pageDoor.name}</button><span class="crumb">{PAGES[cur][0]}</span></div>;
 
@@ -242,6 +239,7 @@ export function LawyerApp() {
           </nav>
           <SearchTrigger desk onOpen={() => setPal(true)} />
           <div class="tn-end">
+            <UpdateButton />
             <FontQuick />
             <span class="tn-user">{me.name}</span>
             {app.deputy && <button class="tn-link" onClick={() => app.switchView('admin')}>واجهة الإدارة</button>}
@@ -262,7 +260,7 @@ export function LawyerApp() {
   const on = (k) => (k === 'new' ? cur === 'new' && !landing : landing ? landing === DOOR_OF[k] : cur !== 'new' && DOOR_OF[cur] === DOOR_OF[k]);
   return (<OpenCaseCtx.Provider value={setOpenCase}>
     <div class="mob">
-      <div class="msb" style={{ display: 'flex', gap: 8, alignItems: 'center' }}><div style={{ flex: 1, minWidth: 0 }}><SearchTrigger onOpen={() => setPal(true)} /></div><FontQuick /></div>
+      <div class="msb" style={{ display: 'flex', gap: 8, alignItems: 'center' }}><div style={{ flex: 1, minWidth: 0 }}><SearchTrigger onOpen={() => setPal(true)} /></div><UpdateButton cls="icbtn" label={false} /><FontQuick /></div>
       {cur === 'home' || landing ? null : (
         <header style={{ paddingBottom: 14 }}>
           <div class="row" style={{ justifyContent: 'space-between' }}>
@@ -436,7 +434,6 @@ function Account() {
       <button class="btn">غيّر</button>
     </form>
     <BioBox />
-    <UpdateBox />
     <div class="row"><button class="btn bad" onClick={() => auth.signOut()}>خروج</button></div>
   </>);
 }

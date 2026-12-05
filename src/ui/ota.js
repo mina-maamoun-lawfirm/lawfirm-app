@@ -14,6 +14,8 @@ const LOG = 'lf.ota.log';
 const get = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
 const put = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } };
 export const otaLog = () => get(LOG) || [];
+/** A version downloaded earlier and waiting: {version, path} or null. */
+export const pendingNext = () => get(NEXT);
 function log(msg) { const l = otaLog(); l.unshift(new Date().toLocaleString('ar-EG') + ' — ' + msg); put(LOG, l.slice(0, 8)); }
 
 async function core() { return import('@capacitor/core'); }

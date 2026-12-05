@@ -26,8 +26,7 @@ import { missingDecisions, openDeadlines, courtSessions } from '../../core/cases
 import { today } from '../format.js';
 import { HolderName } from './common.jsx';
 import { APP_NAME } from '../Login.jsx';
-import { UpdateBox } from '../UpdateBox.jsx';
-import { findUpdate } from '../ota.js';
+import { UpdateButton, UpdateBanner } from '../updates.jsx';
 import { BioBox } from '../LockGate.jsx';
 import { LangSeg } from '../i18n.jsx';
 
@@ -38,8 +37,6 @@ export function AdminMobile({ pendCount }) {
   const [tab, setTab] = useLocal('mTab', 'home');
   const [sub, setSub] = useState(null); // 'holders' | 'clients' inside المزيد
   const [entry, setEntry] = useState(false);
-  const [upd, setUpd] = useState(null);
-  useEffect(() => { findUpdate().then((u) => setUpd(u && !u.web && u.apk ? { version: u.version, url: u.apk } : null)).catch(() => {}); }, []);
   const TABS = [
     ['home', 'الرئيسية', 'layout-dashboard', true],
     ['cases', 'القضايا', 'scale', can('cases'), missingDecisions(courtSessions(A.sessions || [], A.cases || []), today()).length + openDeadlines(A.sessions || [], today()).filter((x) => x.left <= 3).length + (A.edits || []).filter((e) => e.status === 'pending').length],
@@ -62,7 +59,7 @@ export function AdminMobile({ pendCount }) {
       <header>
         <div class="row" style={{ justifyContent: 'space-between' }}>
           <span class="fixed row" style={{ gap: 10 }}>{logo ? <img class="mh-logo" src={logo} /> : <span class="mh-logo">م</span>}<b style={{ fontSize: 13, letterSpacing: 0.4 }}>{APP_NAME}</b></span>
-          <span class="fixed row" style={{ gap: 8 }}><FontQuick /><span class="mh-user">{me?.name || 'المدير'}</span></span>
+          <span class="fixed row" style={{ gap: 8 }}><UpdateButton cls="icbtn" label={false} /><FontQuick /><span class="mh-user">{me?.name || 'المدير'}</span></span>
         </div>
         <div class="mh-k">رصيد الخزنة {calc && !calc.check.ok ? '— فيه فرق في الفحص' : ''}</div>
         <div class="bal num">{calc ? money(calc.b.treasury) : '…'}</div>
@@ -71,7 +68,7 @@ export function AdminMobile({ pendCount }) {
           {todaySess > 0 && can('cases') && <button class="hc c2" onClick={() => { try { sessionStorage.setItem('lf.casesTab', 'sess'); } catch { /* ignore */ } go('cases'); }}><Icon name="scale" size={16} /><b>{toArDigits(todaySess)}</b> جلسة النهارده</button>}
         </div>}
       </header>
-      {upd && <div class="alert amber" style={{ margin: '12px 14px 0' }}><Icon name="download" />فيه نسخة جديدة ({upd.version}). <button class="lnk" onClick={() => openExternal(upd.url)}>نزّلها</button></div>}
+      <UpdateBanner style={{ margin: '12px 14px 0' }} />
       <div class="mob-page">
         {tab === 'home' && <MobileHome go={go} open={open} />}
         {tab === 'req' && <Requests />}
@@ -158,7 +155,6 @@ function More({ setSub }) {
       <div class="card form"><h3><Icon name="languages" />اللغة</h3><LangSeg /></div>
       <div class="card form"><h3><Icon name="a-large-small" />حجم الخط</h3><FontSizePick /></div>
       <BioBox />
-      <UpdateBox />
       {A.deputy && <button class="btn" onClick={() => A.switchView('lawyer')}>واجهة المحامي</button>}
       <div class="mute" style={{ fontSize: 13 }}>الحركات والتقارير والأتعاب والإعدادات من برنامج الكمبيوتر.</div>
       <button class="btn bad" onClick={() => auth.signOut()}>خروج</button>

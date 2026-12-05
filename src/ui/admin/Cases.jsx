@@ -5,7 +5,7 @@ import { Money, Modal, Field, Combo, run, toast, Empty, Icon, SureButton, useLoc
 import { fmtDate, today, toArDigits, timeAgo } from '../format.js';
 import { loose } from '../../core/lists.js';
 import { TREASURY } from '../../core/calc.js';
-import { CASE_KINDS, DEGREES, CASE_STATUS, caseStatus, openDeadlines, missingDecisions, caseTitle, addDays, daysBetween, deadlineTypes, DEFAULT_DEADLINES, sessionsOf, courtSessions } from '../../core/cases.js';
+import { CASE_KINDS, DEGREES, CASE_STATUS, caseStatus, openDeadlines, missingDecisions, caseTitle, addDays, daysBetween, deadlineTypes, DEFAULT_DEADLINES, sessionsOf, courtSessions, WORK_DONE } from '../../core/cases.js';
 import { DecisionModal, NewDecision, judgmentDay } from '../Decision.jsx';
 import { CaseForm, emptyCase, WorkForm, emptyWork } from '../CaseForm.jsx';
 import { legalLists, canonCourt, findCourt, findCircuit, withCourt, currentCircuit, toRecord, workProgress, fixCourtName } from '../../core/legal.js';
@@ -53,12 +53,21 @@ export function clientMessages(sessions, cases, t = today()) {
   return { after, remind, cIdx };
 }
 export const clientMsgCount = (sessions, cases) => { const m = clientMessages(sessions, cases); return m.after.length + m.remind.length; };
-function msgText(kind, s, c, client, office) {
+export function msgText(kind, s, c, client, office) {
   const no = caseTitle(c), court = `${s.court}${s.circuit ? ' — الدائرة ' + s.circuit : ''}`;
   const sign = `\n\n${office?.name || 'مكتب مينا مأمون للاستشارات القانونية'}`;
+  if (c?.work) return workMsg(s, c, client, sign);
   if (kind === 'remind') return `السيد/ ${client}\nتحية طيبة وبعد،\nنذكّر سيادتكم بأن الدعوى رقم ${no} منظورة غدًا ${dayName(s.d)} الموافق ${fmtDate(s.d)} أمام ${court}.${sign}`;
   if (s.decision === 'حكم') return `السيد/ ${client}\nتحية طيبة وبعد،\nنحيط سيادتكم علمًا بأنه بجلسة ${fmtDate(s.d)} صدر الحكم في الدعوى رقم ${no} المنظورة أمام ${court}${s.note ? `، وكان منطوقه: ${s.note}` : ''}.${s.deadline?.due ? `\nوآخر ميعاد لـ${s.deadline.name} هو ${fmtDate(s.deadline.due)}.` : ''}\nوسنتواصل مع سيادتكم لبحث الخطوات القادمة.${sign}`;
   return `السيد/ ${client}\nتحية طيبة وبعد،\nنحيط سيادتكم علمًا بأنه بجلسة ${fmtDate(s.d)} في الدعوى رقم ${no} المنظورة أمام ${court}، قررت المحكمة: ${s.decision}${s.note ? ` (${s.note})` : ''}.${s.next ? `\nوموعد الجلسة القادمة ${dayName(s.next)} الموافق ${fmtDate(s.next)}.` : ''}${sign}`;
+}
+/** An administrative work is not a case: no court, circuit or «قررت المحكمة» — what was done at the office (الجهة) and the next follow-up. */
+function workMsg(s, c, client, sign) {
+  const what = `${c.workType || 'العمل الإداري'}${c.subject ? ` (${c.subject})` : ''}`;
+  const at = (s.court || c.court) ? ` لدى ${s.court || c.court}` : '';
+  const ref = c.no ? `، رقم ${c.no}${c.year ? ' لسنة ' + c.year : ''}` : '';
+  if (s.decision === WORK_DONE) return `السيد/ ${client}\nتحية طيبة وبعد،\nيسعدنا إحاطة سيادتكم علمًا بأنه تم الانتهاء من ${what}${at}${ref} بتاريخ ${fmtDate(s.d)}${s.note ? `، ${s.note}` : ''}.\nوسنتواصل مع سيادتكم لتسليم ما يخص سيادتكم.${sign}`;
+  return `السيد/ ${client}\nتحية طيبة وبعد،\nنحيط سيادتكم علمًا بآخر ما تم في ${what}${at}${ref}:\nبتاريخ ${fmtDate(s.d)}: ${s.decision}${s.note ? ` — ${s.note}` : ''}.${s.next ? `\nوالمتابعة القادمة يوم ${dayName(s.next)} الموافق ${fmtDate(s.next)}.` : ''}\nوسنوافي سيادتكم بكل جديد.${sign}`;
 }
 export function ClientMessages() {
   const { sessions = [], cases = [], idx, phones = {}, db, settings } = useAdmin();
@@ -74,8 +83,8 @@ export function ClientMessages() {
       </div>
     </div>); };
   return (<>
-    <div class="mute" style={{ fontSize: 13 }}>بعد كل جلسة بتتجهز رسالة للموكل بالقرار والجلسة الجاية، أو بالحكم لما يصدر. «واتساب» بيفتح المحادثة والرسالة جاهزة، وبيشيلها من القايمة.</div>
-    <h3>قرارات الجلسات ({toArDigits(after.length)})</h3>
+    <div class="mute" style={{ fontSize: 13 }}>بعد كل جلسة بتتجهز رسالة للموكل بالقرار والجلسة الجاية، أو بالحكم لما يصدر، وبعد كل متابعة عمل إداري رسالة باللي تم فيه والمتابعة الجاية. «واتساب» بيفتح المحادثة والرسالة جاهزة، وبيشيلها من القايمة.</div>
+    <h3>الجلسات والمتابعات ({toArDigits(after.length)})</h3>
     {!after.length ? <div class="mute">مفيش</div> : after.map((s) => <Row key={'a' + s.id} s={s} kind="after" />)}
   </>);
 }

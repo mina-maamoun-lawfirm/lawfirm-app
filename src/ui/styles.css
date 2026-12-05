@@ -745,3 +745,14 @@ button.chip:disabled { opacity: .55; cursor: default; }
 .fq-pop button[aria-pressed=true] { background: var(--p); color: var(--p-ink); }
 .fq-pop button:hover { background: var(--soft); }
 .fq-pop button[aria-pressed=true]:hover { background: var(--p); }
+
+/* updates: the button on the top bar (green dot when a new version waits) and the bar once it is ready */
+.updbtn { position: relative; display: inline-flex; align-items: center; gap: 6px; }
+.updot { position: absolute; top: -3px; inset-inline-end: -3px; width: 10px; height: 10px; border-radius: 50%; background: #22c55e; border: 2px solid var(--card, #fff); }
+.tn .updot { border-color: #1b3e63; }
+.updbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; margin: 10px 0; border-radius: 12px; background: #effaf3; border: 1px solid #86d1a0; color: #14532d; font-weight: 600; }
+.updbar .grow { flex: 1 1 200px; min-width: 0; }
+.updbar .lnk { color: #14532d; opacity: .8; }
+:root[data-mode=dark] .updbar { background: #0f2a1a; border-color: #23633b; color: #bbf7d0; }
+:root[data-mode=dark] .updbar .lnk { color: #bbf7d0; }
+.icbtn { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; flex: none; }

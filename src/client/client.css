@@ -75,8 +75,14 @@ button.cl-row { width: 100%; background: none; border: 0; text-align: right; cur
 .cl-empty { text-align: center; color: var(--cmute); padding: 30px 14px; }
 .cl-empty svg { opacity: .5; margin-bottom: 6px; }
 .cl-note { background: #fff8e8; border: 1px solid #f3dfae; color: #6f5412; border-radius: 12px; padding: 9px 12px; font-size: 13.5px; }
-.cl-upd { background: #e9f2ff; border: 1px solid #c4dcfb; color: #174a86; border-radius: 12px; padding: 9px 12px; font-size: 13.5px; display: flex; gap: 8px; align-items: center; }
-.cl-upd a { margin-inline-start: auto; font-weight: 700; color: inherit; }
+.cl-upd { background: #effaf3; border: 1px solid #86d1a0; color: #14532d; border-radius: 12px; padding: 9px 12px; font-size: 13.5px; font-weight: 600; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cl-upd .go, .cl-updb .go { background: #15803d; color: #fff; border: 0; border-radius: 10px; padding: 6px 14px; font: inherit; font-weight: 700; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.cl-upd .lnk { background: none; border: 0; color: inherit; opacity: .8; font: inherit; cursor: pointer; }
+.cl-ub { position: relative; display: inline-grid; place-items: center; }
+.cl-udot { position: absolute; top: -3px; inset-inline-end: -3px; width: 10px; height: 10px; border-radius: 50%; background: #22c55e; border: 2px solid #1B3E63; }
+.cl-updp { display: grid; gap: 8px; }
+.cl-updb { display: flex; gap: 8px; flex-wrap: wrap; }
+.cl-updb button:not(.go) { background: none; border: 1px solid var(--cline); border-radius: 10px; padding: 6px 14px; font: inherit; color: inherit; cursor: pointer; }
 
 /* login */
 .cl-login { display: flex; flex-direction: column; height: 100%; background: linear-gradient(170deg, var(--cp, #1B3E63), #0b2036); color: #fff; padding: calc(30px + env(safe-area-inset-top)) 22px 22px; justify-content: center; direction: rtl; font: 15px/1.6 'IBM Plex Sans Arabic', Tahoma, sans-serif; }

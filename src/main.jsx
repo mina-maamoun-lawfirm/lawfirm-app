@@ -17,7 +17,8 @@ import { AdminApp } from './ui/admin/AdminApp.jsx';
 import { LawyerApp } from './ui/lawyer/LawyerApp.jsx';
 import { applyTheme } from './ui/theme.js';
 import { LockGate } from './ui/LockGate.jsx';
-import { applyPending, markGood, autoUpdate } from './ui/ota.js';
+import { applyPending, markGood } from './ui/ota.js';
+import { startUpdates } from './ui/updates.jsx';
 import { getLang, startEnglish } from './ui/i18n.jsx';
 
 const demo = new URLSearchParams(location.search).has('demo');
@@ -92,5 +93,5 @@ function Root() {
 (getLang() === 'en' ? startEnglish().catch(() => {}) : Promise.resolve()).then(applyPending).then((switched) => {
   if (switched) return; // the screen reloads from the new version
   render(<Root />, document.getElementById('app'));
-  setTimeout(() => markGood().then(autoUpdate).catch(() => {}), 5000);
+  setTimeout(() => markGood().catch(() => {}).then(startUpdates), 5000);
 }).catch(() => render(<Root />, document.getElementById('app')));

@@ -2,7 +2,7 @@
 // when it comes back and ticks «تم الاستلام». A paper lights up when its session is near, or when it has been out too long.
 import { h } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
-import { useApp, Icon, Empty, run, useLocal } from '../kit.jsx';
+import { useApp, Icon, Empty, Modal, run, useLocal } from '../kit.jsx';
 import { fmtDate, today, toArDigits } from '../format.js';
 import { loose } from '../../core/lists.js';
 import { KINDS, STATUSES, paperLevel, sortPapers, paperTag, bailiffOpts } from '../../core/bailiffs.js';
@@ -15,6 +15,7 @@ export function LawyerBailiffs({ papers = {}, err = '', cases = [] }) {
   const { db, me, user, lists, settings, idx } = useApp();
   const [q, setQ] = useState(''), [show, setShow] = useLocal('lbfShow', 'out');
   const [open, setOpen] = useState(null); // {id} to edit, {kind} for a new one
+  const [view, setView] = useState(null); // a colleague's paper: shown, not changed
   const t = today();
   const [lim, setLim] = useState(60);
   const bfo = useMemo(() => bailiffOpts(settings), [settings]);
@@ -38,7 +39,7 @@ export function LawyerBailiffs({ papers = {}, err = '', cases = [] }) {
       </div>
     </div>
     {rows.length > 0 && <div class="card">{rows.slice(0, lim).map((p) => { const lv = paperLevel(p, t, bfo); return (
-      <div key={p.id} class={'act bfc' + (lv.level ? ' hl-' + lv.level : '')} onClick={() => p.h === me.h && setOpen({ id: p.id })} style={{ cursor: p.h === me.h ? 'pointer' : 'default', alignItems: 'flex-start', flexWrap: 'wrap' }}>
+      <div key={p.id} class={'act bfc' + (lv.level ? ' hl-' + lv.level : '')} onClick={() => (p.h === me.h ? setOpen({ id: p.id }) : setView(p))} style={{ cursor: 'pointer', alignItems: 'flex-start', flexWrap: 'wrap' }}>
         <span style={{ minWidth: 0, flex: '1 1 220px' }}>
           <span class={'tag ' + (p.kind === 'warn' ? 'amber' : '')}>{KINDS[p.kind]}</span>{' '}<span class="tag">{p.h === me.h ? 'إنت' : idx.hol[p.h]?.name?.split(' ')[0] || '—'}</span>{' '}<b>{idx.ent[p.cc]?.name || '—'}</b>{p.opp ? (p.kind === 'warn' ? ` إنذار إلى ${p.opp}` : ` ضد ${p.opp}`) : ''}<br />
           <small class="mute">{p.court}{p.office ? ` · ${p.office}` : ''}{p.no ? ` · إعلان رقم ${toArDigits(p.no)}` : ''}{` · سلّمته ${fmtDate(p.handed)}`}</small>
@@ -54,6 +55,31 @@ export function LawyerBailiffs({ papers = {}, err = '', cases = [] }) {
       </div>); })}
       {rows.length > lim && <button class="btn" style={{ marginTop: 8 }} onClick={() => setLim(lim + 80)}>اعرض أكتر ({toArDigits(rows.length - lim)} لسه)</button>}</div>}
     {!rows.length && <Empty>{all.length ? (show === 'out' ? 'مفيش ورق عند المحضرين دلوقتي' : 'مفيش حاجة بالشكل ده') : 'لسه مفيش ورق متسجّل في المكتب. دوس «ورقة جديدة» لما تسلّم إعلان أو إنذار لقلم المحضرين.'}</Empty>}
+    {view && <PaperView p={view} onClose={() => setView(null)} />}
     {open && <PaperForm {...open} onClose={() => setOpen(null)} bailiffs={papers} lists={lists} settings={settings} cases={cases} db={db} extra={mine} />}
   </>);
+}
+
+/** A colleague's paper: every detail, read only (only the lawyer who registered it, or the office, changes it). */
+function PaperView({ p, onClose }) {
+  const { idx } = useApp();
+  const R = ({ l, v }) => (v ? <div class="row" style={{ justifyContent: 'space-between', gap: 12, borderBottom: '1px solid var(--line)', padding: '7px 0' }}><span class="mute fixed">{l}</span><b style={{ textAlign: 'end' }}>{v}</b></div> : null);
+  return (
+    <Modal title={`ورقة محضرين — ${KINDS[p.kind] || ''}`} icon={<Icon name="mailbox" />} onClose={onClose}>
+      <div style={{ display: 'grid' }}>
+        <R l="الموكل" v={idx.ent[p.cc]?.name || '—'} />
+        <R l={p.kind === 'warn' ? 'إنذار إلى' : 'الخصم'} v={p.opp} />
+        <R l="المحكمة" v={p.court} />
+        <R l="قلم المحضرين" v={p.office} />
+        <R l="رقم الإعلان" v={p.no && toArDigits(p.no)} />
+        <R l="اتسلّم للمحضرين" v={p.handed && fmtDate(p.handed)} />
+        <R l="الجلسة" v={p.kind === 'case' && p.session && fmtDate(p.session)} />
+        <R l="الحالة" v={p.got ? `تم الاستلام${p.gotAt ? ' ' + fmtDate(p.gotAt) : ''}` : STATUSES[p.status] || 'لسه ما رجعتش'} />
+        <R l="المحامي" v={idx.hol[p.h]?.name} />
+        <R l="ملاحظة" v={p.note} />
+      </div>
+      <div class="mute" style={{ fontSize: 13, marginTop: 8 }}>الورقة دي بتاعة {idx.hol[p.h]?.name?.split(' ')[0] || 'زميلك'}، هو أو المكتب بس اللي يعدّلها.</div>
+      <div class="acts"><button class="btn" onClick={onClose}>قفل</button></div>
+    </Modal>
+  );
 }

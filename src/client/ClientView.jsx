@@ -5,6 +5,7 @@ import { FontQuick, FontSizePick } from '../ui/FontSize.jsx';
 import { useMemo, useState } from 'preact/hooks';
 import './client.css';
 import { Icon } from '../ui/kit.jsx';
+import { isAndroid, openExternal } from '../ui/platform.js';
 import { today, fmtDate, fmtDateLong, toArDigits, money } from '../ui/format.js';
 
 const N = (v) => toArDigits(v);
@@ -20,8 +21,13 @@ const LEVEL = { late: ['متأخر', 'bad'], red: ['عاجل', 'bad'], amber: ['
 const Empty = ({ icon, children }) => <div class="cl-empty"><Icon name={icon} size={34} /><div>{children}</div></div>;
 const Row = ({ onClick, children }) => (onClick ? <button class="cl-row" onClick={onClick}>{children}</button> : <div class="cl-row">{children}</div>);
 
-export function ClientView({ data, name, logo, onSignOut, onPassword, update, preview, version }) {
+export function ClientView({ data, name, logo, onSignOut, onPassword, update, preview, version, onCheckUpdate }) {
   const [tab, setTab] = useState('home');
+  const [updOpen, setUpdOpen] = useState(false), [updMsg, setUpdMsg] = useState('');
+  const [later, setLater] = useState(() => { try { return sessionStorage.getItem('cl.updLater') || ''; } catch { return ''; } });
+  const canUpd = isAndroid && !preview;
+  const check = async () => { setUpdMsg('جاري البحث عن تحديث…'); const u = await onCheckUpdate?.(); setUpdMsg(u ? '' : 'لديك أحدث إصدار من التطبيق'); };
+  const hideUpd = () => { try { sessionStorage.setItem('cl.updLater', update?.version || '1'); } catch { /* ignore */ } setLater(update?.version || '1'); };
   const [caseId, setCaseId] = useState(null);
   const [pw, setPw] = useState(false);
   const t = today();
@@ -40,11 +46,19 @@ export function ClientView({ data, name, logo, onSignOut, onPassword, update, pr
         <div class="row1">
           {logo ? <img src={logo} alt="" /> : <span class="logo">م</span>}
           <div style={{ flex: 1 }}><small>{office.name || 'مكتب المحاماة'}</small><h1>أهلًا {name || data?.name || ''}</h1></div>
+          {canUpd && <button class="cl-fq cl-ub" aria-label="التحديث" title="التحديث" onClick={() => { setUpdOpen(!updOpen); setUpdMsg(''); }}>{update && <i class="cl-udot" />}<Icon name="refresh-cw" size={18} /></button>}
           <FontQuick cls="cl-fq" />
         </div>
       </div>
       <div class="cl-body">
-        {update && <div class="cl-upd"><Icon name="download" size={18} />يوجد إصدار أحدث من التطبيق<a href={update.apk} target="_blank" rel="noopener">تحميل</a></div>}
+        {canUpd && updOpen && <div class="cl-card cl-updp">
+          <b><Icon name="refresh-cw" size={17} /> التحديث</b>
+          <div>الإصدار الحالي: <b>{version}</b>{update ? <> · الإصدار الجديد: <b>{update.version}</b></> : null}</div>
+          {updMsg && <div class="mute">{updMsg}</div>}
+          <div class="cl-updb">{update && <button class="go" onClick={() => openExternal(update.apk)}><Icon name="download" size={16} />تحميل الإصدار الجديد</button>}<button onClick={check}>البحث عن تحديث</button></div>
+          {update && <div class="mute" style={{ fontSize: 12 }}>بعد تحميل الملف افتحه واضغط «تحديث»، وبياناتك ستبقى كما هي.</div>}
+        </div>}
+        {canUpd && update && !updOpen && later !== update.version && <div class="cl-upd"><Icon name="sparkles" size={18} /><span style={{ flex: 1 }}>يوجد إصدار أحدث من التطبيق {update.version}</span><button class="go" onClick={() => openExternal(update.apk)}>تحميل</button><button class="lnk" onClick={hideUpd}>لاحقًا</button></div>}
         {tab === 'home' && Home()}
         {tab === 'cases' && Cases()}
         {tab === 'money' && Money()}

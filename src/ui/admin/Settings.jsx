@@ -10,7 +10,7 @@ import { DIR_KINDS, SCOPES, ENT_TYPES, KIND_SIDE, loose, defaultTravel } from '.
 import { allBalances, TREASURY } from '../../core/calc.js';
 import { parseAmount, toArDigits, today, fmtDate, money } from '../format.js';
 import { THEME_COLORS, setMode } from '../theme.js';
-import { backupApi, isElectron, updater, appVersion } from '../platform.js';
+import { backupApi, isElectron, appVersion } from '../platform.js';
 import { fullWorkbook, runDailyBackup, fullJson } from './backup.js';
 import { saveFile } from '../platform.js';
 import { sheetFromAoA, saveWorkbook } from './common.jsx';
@@ -448,8 +448,7 @@ function Data() {
   const { rows, lists, fees, settings, phones, db, can, isOwner, idx } = A;
   const [folders, setFolders] = useState([]);
   const [last, setLast] = useState('');
-  const [upd, setUpd] = useState('');
-  useEffect(() => { backupApi?.folders().then(setFolders); backupApi?.lastRun().then(setLast); updater?.onStatus((s) => setUpd(s)); }, []);
+  useEffect(() => { backupApi?.folders().then(setFolders); backupApi?.lastRun().then(setLast); }, []);
   const closedYears = (settings.closedYears || []).map(Number).sort();
   const years = [...new Set(rows.map((r) => +r.d.slice(0, 4)))].sort().filter((y) => !closedYears.includes(y));
   const [year, setYear] = useState(years.find((y) => y < +today().slice(0, 4)) || years[0] || +today().slice(0, 4));
@@ -492,7 +491,7 @@ function Data() {
 
       <section class="card">
         <h3><Icon name="info" />عن البرنامج</h3>
-        <div class="row"><span class="fixed">الإصدار {appVersion}</span>{updater && <button class="btn sm fixed" onClick={() => updater.check()}>Update</button>}{upd && <span class="fixed mute">{upd}</span>}{upd === 'جاهز للتثبيت' && <button class="btn sm pri fixed" onClick={() => updater.install()}>ثبّت وأعد التشغيل</button>}</div>
+        <div class="row"><span class="fixed">الإصدار {appVersion}</span><span class="mute">التحديث من زرار «تحديث» اللي في الشريط فوق.</span></div>
       </section>
     </>
   );

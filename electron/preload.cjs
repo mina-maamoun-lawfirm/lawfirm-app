@@ -9,4 +9,6 @@ contextBridge.exposeInMainWorld('lawfirm', {
   bioAvailable: inv('bioAvailable'), bioVerify: inv('bioVerify'),
   checkUpdate: inv('checkUpdate'), installUpdate: inv('installUpdate'),
   onUpdateStatus: (cb) => ipcRenderer.on('updateStatus', (_e, s) => cb(s)),
+  onUpdateVersion: (cb) => ipcRenderer.on('updateVersion', (_e, v) => cb(v)),
+  updateState: inv('updateState'),
 });
