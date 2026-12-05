@@ -1,4 +1,5 @@
 import { h } from 'preact';
+import { SubNav } from '../IconSurface.jsx';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
 import { Money, Modal, Field, Combo, run, toast, Empty, Icon, Tile, SureButton, useLocal, DateInput } from '../kit.jsx';
@@ -26,19 +27,19 @@ function useStaffData(ym) {
 
 export function Staff() {
   const { calc } = useAdmin();
-  const [tab, setTab] = useLocal('staffTab', 'att');
+  const [tab, setTab] = useState(''); // '' = the icon surface
   const [ym, setYm] = useState(thisMonth());
   const data = useStaffData(ym);
   const pendL = data.leaves.filter((l) => l.status === 'pending').length;
   const months = Array.from({ length: 12 }, (_, i) => addMonths(thisMonth(), -i));
-  const TABS = [['att', 'الحضور'], ['leave', `الإجازات${pendL ? ` (${toArDigits(pendL)})` : ''}`], ['pay', 'المرتبات'], ['adv', 'السلف'], ['emp', 'بيانات الموظفين'], ['hol', 'الإجازات الرسمية'], ['places', 'الأماكن المعروفة']];
+  const TABS = [['att', 'الحضور', 'calendar-check'], ['leave', 'الإجازات', 'tree-palm', pendL], ['pay', 'المرتبات', 'banknote'], ['adv', 'السلف', 'hand-coins'], ['emp', 'بيانات الموظفين', 'id-card'], ['hol', 'الإجازات الرسمية', 'flag'], ['places', 'الأماكن المعروفة', 'map-pin']];
   return (
     <>
       <Top title="الموظفين والمرتبات">
         {(tab === 'att' || tab === 'pay') && <select value={ym} onChange={(e) => setYm(e.target.value)} style={{ width: 'auto', flex: 'none' }}>{months.map((m) => <option value={m}>{ymLabel(m)}</option>)}</select>}
       </Top>
       <div class="page">
-        <div class="seg" style={{ flexWrap: 'wrap' }}>{TABS.map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
+        <SubNav title="الموظفين والمرتبات" items={TABS} cur={tab} set={setTab} />
         {tab === 'att' && <AttendanceGrid ym={ym} {...data} />}
         {tab === 'leave' && <Leaves {...data} />}
         {tab === 'pay' && <Payroll ym={ym} {...data} />}

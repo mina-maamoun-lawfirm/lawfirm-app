@@ -1,4 +1,5 @@
 import { h } from 'preact';
+import { SubNav } from '../IconSurface.jsx';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
 import { Money, Modal, Field, Combo, Icon, Empty, run, toast, SureButton, useLocal, DateInput } from '../kit.jsx';
@@ -28,7 +29,7 @@ export function Books() {
   const [recs, setRecs] = useState([]);
   const [debts, setDebts] = useState([]);
   const [ym, setYm] = useState(thisMonth());
-  const [tab, setTab] = useLocal('pbTab', 'tx');
+  const [tab, setTab] = useState(''); // '' = the icon surface
   const [edit, setEdit] = useState(null);
   useEffect(() => {
     setB(undefined);
@@ -59,8 +60,9 @@ export function Books() {
   const bud = B.bud || {};
   return (
     <>
-      <Top title="دفاتري الخاصة"><BookTabs book={book} setBook={setBook} /><div class="seg">{[['tx', 'الحركات'], ['debts', 'الديون'], ['recs', 'المتكرر'], ['set', 'إعدادات الدفتر']].map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>{tab === 'tx' && <button class="btn pri" onClick={() => setEdit({})}><Icon name="plus" />حركة</button>}</Top>
+      <Top title="دفاتري الخاصة"><BookTabs book={book} setBook={setBook} />{tab === 'tx' && <button class="btn pri" onClick={() => setEdit({})}><Icon name="plus" />حركة</button>}</Top>
       <div class="page">
+        <SubNav title="دفاتري الخاصة" items={[['tx', 'الحركات', 'arrow-left-right'], ['debts', 'الديون', 'handshake'], ['recs', 'المتكرر', 'repeat'], ['set', 'إعدادات الدفتر', 'settings']]} cur={tab} set={setTab} />
         {tab === 'tx' && <>
           <div class="row"><button class="btn fixed" onClick={() => setYm(shiftYm(ym, -1))}>›</button><b class="fixed" style={{ minWidth: 140, textAlign: 'center' }}>{ymLabel(ym)}</b><button class="btn fixed" onClick={() => setYm(shiftYm(ym, 1))}>‹</button></div>
           <div class="figs"><div class="fig hero"><span>الرصيد الكلي</span><b><Money v={total} /></b></div><div class="fig"><span>دخل الشهر</span><b class="inc"><Money v={m.inc} /></b></div><div class="fig"><span>مصروف الشهر</span><b class="exp"><Money v={m.exp} /></b></div><div class="fig"><span>الصافي</span><b><Money v={m.inc - m.exp} sign /></b></div></div>

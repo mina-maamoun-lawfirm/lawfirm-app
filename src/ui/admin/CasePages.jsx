@@ -1,3 +1,4 @@
+import { SubNav } from '../IconSurface.jsx';
 // The owner's cases section: الجلسات · القضايا (cards) · المطلوب مني · توزيع القضايا · الأعمال الإدارية, and the case file page.
 import { h, createContext } from 'preact';
 import { FileList, ViewToggle, useFileView } from '../FileViews.jsx';
@@ -64,7 +65,9 @@ export function SessionsBody() {
   const cnt = useMemo(() => sessionCounts(sessions, t), [sessions, t]);
   const nRec = toRecord(sessions, t).length;
   const [range, setRange] = useLocal('agRange', 'week');
-  const Cnt = ({ k, n, label, red }) => <button class={'cnt' + (red ? ' red' : '') + (n ? ' has' : '')} aria-pressed={!red && range === k} onClick={() => (red ? document.getElementById('miss-sec')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) : setRange(k))}><b class="num">{num(n)}</b><small>{label}</small></button>;
+  const onPhone = !!useContext(SubCtx);
+  const go = useGo();
+  const Cnt = ({ k, n, label, red }) => <button class={'cnt' + (red ? ' red' : '') + (n ? ' has' : '')} aria-pressed={!red && range === k} onClick={() => (red ? (onPhone ? document.getElementById('miss-sec')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) : go('done')) : setRange(k))}><b class="num">{num(n)}</b><small>{label}</small></button>;
   return (<>
     <div class="cnts">
       <Cnt k="today" n={cnt.today} label="النهارده" />
@@ -72,10 +75,8 @@ export function SessionsBody() {
       <Cnt k="week" n={cnt.week} label="الأسبوع ده" />
       <Cnt red n={cnt.missing} label="قرارات ناقصة" />
     </div>
-    <section id="miss-sec" class="sec">
-      <h3 class="sh"><Icon name="gavel" />قرارات ناقصة{nRec ? ` (${num(nRec)})` : ''}</h3>
-      {nRec ? <SessionsDone sessions={sessions} cases={cases} showLawyer canCases={can('cases')} /> : <div class="alert green"><Icon name="circle-check" />كل قرارات الجلسات اتسجلت</div>}
-    </section>
+    {onPhone ? <div id="miss-sec"><DoneBody /></div>
+      : nRec > 0 && <button class="alert red" style={{ width: '100%', textAlign: 'start', cursor: 'pointer', font: 'inherit', border: 0 }} onClick={() => go('done')}><Icon name="gavel" /><span>{`${num(nRec)} جلسة مستنية قرارها — سجّلها من «ما تم بالجلسات»`}</span></button>}
     <section class="sec">
       <h3 class="sh"><Icon name="calendar-days" />جدول الجلسات</h3>
       <Agenda range={range} setRange={setRange} />
@@ -83,9 +84,34 @@ export function SessionsBody() {
   </>);
 }
 /** «ما تم بالجلسات»: the sessions waiting for their decision, office-wide, on a page of its own. */
-export function DonePage() {
+export function DoneBody() {
   const { sessions = [], cases = [], can } = useAdmin();
-  return <><Top title="ما تم بالجلسات" /><div class="page"><SessionsDone sessions={courtSessions(sessions, cases)} cases={cases} showLawyer canCases={can('cases')} /></div></>;
+  const t = today();
+  const court = courtSessions(sessions, cases);
+  const nRec = toRecord(court, t).length;
+  const nn = useMemo(() => casesWithoutNext(cases, sessions, t), [cases, sessions, t]);
+  return (<>
+    <section class="sec">
+      <h3 class="sh red"><Icon name="gavel" />جلسات مستنية قرارها{nRec ? ` (${num(nRec)})` : ''}</h3>
+      {nRec ? <SessionsDone sessions={court} cases={cases} showLawyer canCases={can('cases')} /> : <div class="alert green"><Icon name="circle-check" />كل الجلسات اللي عدّت اتسجل قرارها</div>}
+    </section>
+    <section class="sec">
+      <h3 class="sh"><Icon name="calendar-x" />قضايا شغالة من غير جلسة جاية{nn.length ? ` (${num(nn.length)})` : ''}</h3>
+      {nn.length ? <NoNextList nn={nn} /> : <div class="alert green"><Icon name="circle-check" />كل القضايا الشغالة ليها جلسة جاية</div>}
+    </section>
+  </>);
+}
+export function DonePage() { return <><Top title="ما تم بالجلسات" /><div class="page"><DoneBody /></div></>; }
+
+/** Running cases whose last session has its decision but no next date: record the next session or the judgment (reserved ones). */
+function NoNextList({ nn }) {
+  const { sessions = [], idx, openCase, can, db, user, settings } = useAdmin();
+  const [lim, setLim] = useState(30);
+  return (<>
+    <div class="mute" style={{ fontSize: 13 }}>سجّل الجلسة الجاية، أو الحكم للمحجوزة، أو افتح القضية واقفلها لو خلصت. الأقدم آخر جلسة فيهم في الأول.</div>
+    <div class="card">{nn.slice(0, lim).map(({ c, last, status }) => <div key={c.id} class="act"><span style={{ minWidth: 0 }}><b>{caseTitle(c)}</b> <span class={'tag ' + (ST_TAG[status] || '')}>{CASE_STATUS[status]}</span><br /><small class="mute">{idx.ent[c.cc]?.name || '—'}{c.court ? ` · ${c.court}` : ''}{last ? ` · آخر جلسة ${fmtDate(last.d)}` : ''}</small></span>
+      <span class="row fixed" style={{ gap: 6 }}>{can('cases') && <NewDecision c={c} db={db} by={user.uid} settings={settings} canCases label={status === 'reserved' ? 'سجّل الحكم' : 'سجّل قرار'} noDate={status === 'reserved'} initial={status === 'reserved' ? judgmentDay(sessionsOf(sessions, c.id)) : undefined} />}<button class="btn sm" onClick={() => openCase(c)}>افتح القضية</button></span></div>)}<MoreBtn total={nn.length} shown={lim} onMore={() => setLim(lim + 100)} /></div>
+  </>);
 }
 export function SessionsPage() { return <><Top title="الجلسات" /><div class="page"><SessionsBody /></div></>; }
 
@@ -191,28 +217,20 @@ export function FollowBody() {
   const cards = useCards();
   const [coOpen, setCoOpen] = useState(null);
   // long lists show their first part (a big office has thousands of rows here)
-  const [nnL, setNnL] = useState(30), [coL, setCoL] = useState(30), [bfL, setBfL] = useState(30);
+  const [coL, setCoL] = useState(30), [bfL, setBfL] = useState(30);
   const coRows = coWatch?.rows || [];
   const bfRows = bfWatch?.rows || [];
   const noLawyer = cards.filter((x) => x.needs.some((n) => n.k === 'nolawyer'));
-  const nn = useMemo(() => casesWithoutNext(cases, sessions, t), [cases, sessions, t]);
-  const miss = sessions.filter((s) => s.status !== 'done' && !s.pd && s.d < t).length;
   const dls = openDeadlines(sessions, t);
   const msgs = clientMsgCount(sessions, cases);
   const pend = cases.filter((c) => c.pending).length + edits.filter((e) => e.status === 'pending').length;
   const Sec = ({ icon, title, n, children, red }) => <section class="sec"><h3 class={'sh' + (red ? ' red' : '')}><Icon name={icon} />{title}{n ? ` (${num(n)})` : ''}</h3>{children}</section>;
-  const none = !pend && !miss && !dls.length && !noLawyer.length && !nn.length && !msgs && !coRows.length && !bfRows.length;
+  const none = !pend && !dls.length && !noLawyer.length && !msgs && !coRows.length && !bfRows.length;
   return (<>
     {none && <div class="alert green"><Icon name="circle-check" />مفيش حاجة محتاجة متابعة دلوقتي</div>}
     {pend > 0 && <Sec icon="inbox" title="مستنية اعتمادك" n={pend}><CaseEdits onOpen={openCase} /><PendingCases /></Sec>}
-    {miss > 0 && <Sec icon="gavel" title="قرارات ناقصة" n={miss} red><div class="alert red" style={{ flexWrap: 'wrap' }}><span style={{ flex: 1 }}>{`فيه ${num(miss)} جلسة عدّت ومفيش قرار متسجل.`}</span><button class="btn sm" onClick={() => go('sess')}>سجّلها من «الجلسات»</button></div></Sec>}
     {dls.length > 0 && <Sec icon="gavel" title="مواعيد الطعن" n={dls.length} red={dls.some((x) => x.left <= URGENT_DAYS)}><Deadlines editor={false} /></Sec>}
     {noLawyer.length > 0 && <Sec icon="user-x" title="قضايا من غير محامي" n={noLawyer.length}><div class="card"><Unassigned list={noLawyer} /></div></Sec>}
-    {nn.length > 0 && <Sec icon="calendar-x" title="قضايا شغالة من غير جلسة جاية" n={nn.length}>
-      <div class="mute" style={{ fontSize: 13 }}>افتح القضية وضيف الجلسة الجاية (أو اقفلها لو خلصت). الأقدم آخر جلسة فيهم في الأول.</div>
-      <div class="card">{nn.slice(0, nnL).map(({ c, last, status }) => <div key={c.id} class="act"><span style={{ minWidth: 0 }}><b>{caseTitle(c)}</b> <span class={'tag ' + (ST_TAG[status] || '')}>{CASE_STATUS[status]}</span><br /><small class="mute">{idx.ent[c.cc]?.name || '—'}{c.court ? ` · ${c.court}` : ''}{last ? ` · آخر جلسة ${fmtDate(last.d)}` : ''}</small></span>
-        <span class="row fixed" style={{ gap: 6 }}>{can('cases') && <NewDecision c={c} db={db} by={user.uid} settings={settings} canCases label={status === 'reserved' ? 'سجّل الحكم' : 'سجّل قرار'} noDate={status === 'reserved'} initial={status === 'reserved' ? judgmentDay(sessionsOf(sessions, c.id)) : undefined} />}<button class="btn sm" onClick={() => openCase(c)}>افتح القضية</button></span></div>)}<MoreBtn total={nn.length} shown={nnL} onMore={() => setNnL(nnL + 100)} /></div>
-    </Sec>}
     {msgs > 0 && <Sec icon="message-circle" title="رسايل للموكلين" n={msgs}><ClientMessages /></Sec>}
     {coRows.length > 0 && <Sec icon="building-2" title="مواعيد الشركات ونواقصها" n={coRows.length} red={coWatch.count > 0}>
       <div class="card">{coRows.slice(0, coL).map(({ ent, dues, issues }) => <button key={ent.id} class="act" style={{ width: '100%', background: 'none', border: 0, textAlign: 'start', font: 'inherit', cursor: 'pointer', flexWrap: 'wrap' }} onClick={() => setCoOpen(ent.id)}>
@@ -346,17 +364,18 @@ export function CaseFilePage() {
 // ---------------------------------------------------------------- phone: the pages as tabs
 export function Cases() {
   const { caseFileId, sessions = [], cases = [], edits = [] } = useAdmin();
-  const [tab, setTab] = useLocal('casesTab2', 'sess');
+  const [tab, setTab] = useState(''); // '' = the icon surface
   useEffect(() => { try { const v = sessionStorage.getItem('lf.casesTab'); if (v) { sessionStorage.removeItem('lf.casesTab'); setTab(v); } } catch { /* ignore */ } }, []);
   if (caseFileId) return <CaseFilePage />;
   const t = today();
-  const miss = sessions.filter((s) => s.status !== 'done' && !s.pd && s.d < t).length;
+  const miss = courtSessions(sessions, cases).filter((s) => s.status !== 'done' && !s.pd && s.d < t).length;
   const follow = cases.filter((c) => c.pending).length + edits.filter((e) => e.status === 'pending').length + openDeadlines(sessions, t).filter((x) => x.left <= URGENT_DAYS).length + clientMsgCount(sessions, cases);
-  const TABS = [['sess', `الجلسات${miss ? ` (${num(miss)})` : ''}`], ['cases', 'القضايا'], ['follow', `المطلوب مني${follow ? ` (${num(follow)})` : ''}`], ['lawyers', 'توزيع القضايا'], ['works', 'الأعمال الإدارية'], ['bailiffs', 'المحضرين']];
+  const TABS = [['sess', 'الجلسات وما تم فيها', 'calendar-days', miss + casesWithoutNext(cases, sessions, t).length], ['cases', 'القضايا', 'scale'], ['follow', 'المطلوب مني', 'triangle-alert', follow], ['lawyers', 'توزيع القضايا', 'users'], ['works', 'الأعمال الإدارية', 'folder-open'], ['bailiffs', 'المحضرين', 'mailbox']];
   return (
     <SubCtx.Provider value={setTab}>
-      <Top title="القضايا"><div class="seg">{TABS.map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div></Top>
+      <Top title="القضايا" />
       <div class="page">
+        <SubNav title="القضايا" items={TABS} cur={tab} set={setTab} />
         {tab === 'sess' && <SessionsBody />}
         {tab === 'cases' && <CasesBody />}
         {tab === 'follow' && <FollowBody />}

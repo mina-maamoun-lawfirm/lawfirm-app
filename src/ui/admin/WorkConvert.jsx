@@ -22,7 +22,7 @@ export function WorkConvertAlert() {
 }
 
 function WorkConvert({ onClose }) {
-  const { cases = [], sessions = [], idx, settings, db, can } = useAdmin();
+  const { cases = [], sessions = [], idx, settings, db, can, openCase } = useAdmin();
   const L = useMemo(() => legalLists(settings, cases), [settings, cases]);
   const groups = useMemo(() => workCandidates(cases), [cases]);
   // the sure ones start ticked; the ones that look like lawsuits too start empty
@@ -93,6 +93,7 @@ function WorkConvert({ onClose }) {
                   <span class="row" style={{ gap: 8, flexWrap: 'wrap', flex: '0 1 auto', justifyContent: 'flex-start' }}>
                   {stateTag(i.c)}
                   <select value={typeOf(i)} onChange={(e) => setTypes((t) => ({ ...t, [i.c.id]: e.target.value }))} style={{ width: 'auto', flex: 'none', maxWidth: 190 }} aria-label="نوع العمل">{names(i).map((n) => <option key={n}>{n}</option>)}</select>
+                  <button class="btn sm" title="افتح ملف القضية وكمّل الناقص فيها، وبعدين ارجع هنا من «الأعمال الإدارية»" onClick={() => { onClose(); openCase(i.c); }}><Icon name="folder-open" size={15} />افتح القضية</button>
                   <button class="btn sm" title="مش عمل إداري — ماتظهرش تاني" onClick={() => no(i.c)}>مش عمل</button>
                   </span>
                   {sel.has(i.c.id) && <NoBoxes value={numOf(i)} why={bad[i.c.id]} onChange={(x) => { setNums((o) => ({ ...o, [i.c.id]: x })); setBad((o) => { const n = { ...o }; delete n[i.c.id]; return n; }); }} />}

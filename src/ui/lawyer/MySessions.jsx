@@ -1,4 +1,5 @@
 import { h } from 'preact';
+import { SubNav } from '../IconSurface.jsx';
 import { CaseLink, useOpenCase } from '../caseLink.jsx';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useApp, Icon, Modal, run, toast } from '../kit.jsx';
@@ -45,7 +46,7 @@ export function SessionsCard({ sessions, cases, onExp, go }) {
  *  the sessions (roll, what's missing, what's coming), the calendar, and the cases by status. */
 export function MySessions({ sessions: allS, cases: allC, onExp, all = [], me, extraEnts = [], archive = [], boxes = [], poas = [], edits = [], onNeedFiles }) {
   const [arch, setArch] = useState(null);
-  const [tab, setTab] = useState('sess');
+  const [tab, setTab] = useState(''); // '' = the icon surface
   const setOpenCase = useOpenCase() || (() => {});
   const [limit, setLimit] = useState(40), [st, setSt] = useState(''), [upDays, setUpDays] = useState(14);
   const [newCase, setNewCase] = useState(false);
@@ -74,9 +75,9 @@ export function MySessions({ sessions: allS, cases: allC, onExp, all = [], me, e
   const myCases = shown.slice(0, limit);
   const pendOf = indexEdits(edits).pending.reduce((a, e) => { a[e.caseId] = (a[e.caseId] || 0) + 1; return a; }, {});
   const dls = openDeadlines(sessions, t).filter((x) => x.left <= 15);
-  const TABS = [['sess', 'الجلسات', 'scale', 0], ['cal', 'التقويم', 'calendar-days', 0], ['cases', 'القضايا بحالتها', 'folder-open', 0]];
+  const TABS = [['sess', 'الجلسات', 'scale', toRecord(sessions, t).length], ['cal', 'التقويم', 'calendar-days'], ['cases', 'القضايا بحالتها', 'folder-open']];
   return (<>
-    <div class="seg tabs3" role="tablist">{TABS.map(([id, l, ic, n]) => <button key={id} role="tab" aria-selected={tab === id} aria-pressed={tab === id} onClick={() => setTab(id)}><span class="tb-ic"><Icon name={ic} size={16} /></span> {l}{n > 0 && <span class="tag red" style={{ marginInlineStart: 6 }}>{toArDigits(n)}</span>}</button>)}</div>
+    <SubNav title="القضايا والجلسات" items={TABS} cur={tab} set={setTab} />
     {tab === 'sess' && <>
       {dls.map((x) => <div key={x.session.id} class={'alert ' + (x.left <= 3 ? 'red' : 'amber')}><Icon name="gavel" />آخر ميعاد {x.name} في <CaseLink id={x.session.caseId} strong={false}>{x.session.title}</CaseLink>: <b>{fmtDate(x.due)}</b></div>)}
       <TomorrowRoll mine={mineS} all={sessions} cIdx={cIdx} onOpen={setOpenCase} />

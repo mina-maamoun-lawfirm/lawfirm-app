@@ -1,4 +1,5 @@
 import { h } from 'preact';
+import { SubNav } from '../IconSurface.jsx';
 import { useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
 import { Money, Combo, Icon, Empty, Tile, useLocal, DateInput } from '../kit.jsx';
@@ -7,17 +8,14 @@ import { spendByAna, monthlyMatrix, allBalances } from '../../core/calc.js';
 import { sheetFromAoA, saveWorkbook } from './common.jsx';
 
 export function Reports() {
-  const [tab, setTab] = useLocal('repTab', 'ana');
+  const [tab, setTab] = useState(''); // '' = the icon surface
   return (
     <>
-      <Top title="التقارير">
-        <div class="seg">
-          <button aria-pressed={tab === 'ana'} onClick={() => setTab('ana')}>المصروفات حسب البند</button>
-          <button aria-pressed={tab === 'month'} onClick={() => setTab('month')}>تقرير شهري</button>
-          <button aria-pressed={tab === 'bal'} onClick={() => setTab('bal')}>أرصدة في تاريخ</button>
-        </div>
-      </Top>
-      <div class="page">{tab === 'ana' ? <ByAna /> : tab === 'month' ? <Monthly /> : <BalancesAt />}</div>
+      <Top title="التقارير" />
+      <div class="page">
+        <SubNav title="التقارير" items={[['ana', 'المصروفات حسب البند', 'chart-pie'], ['month', 'تقرير شهري', 'calendar-range'], ['bal', 'أرصدة في تاريخ', 'scale']]} cur={tab} set={setTab} />
+        {tab === 'ana' ? <ByAna /> : tab === 'month' ? <Monthly /> : tab === 'bal' ? <BalancesAt /> : null}
+      </div>
     </>
   );
 }

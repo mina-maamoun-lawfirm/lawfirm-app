@@ -1,5 +1,6 @@
 // Office archive (الحفظ) and the power of attorney book (دفتر التوكيلات), plus the one-time import of both sheets.
 import { h } from 'preact';
+import { SubNav } from '../IconSurface.jsx';
 import { useMemo, useState } from 'preact/hooks';
 import * as XLSX from 'xlsx';
 import { useAdmin, Top } from './AdminApp.jsx';
@@ -15,7 +16,7 @@ const eid = () => 'e' + Date.now().toString(36) + Math.random().toString(36).sli
 
 export function Archive() {
   const { archive = [], boxes = [], idx, lists, db, user, settings, can } = useAdmin();
-  const [tab, setTab] = useLocal('archTab', 'files');
+  const [tab, setTab] = useState(''); // '' = the icon surface
   const [q, setQ] = useState(''), [st, setSt] = useState('');
   const [open, setOpen] = useState(null);
   const A = archSettings(settings);
@@ -28,14 +29,14 @@ export function Archive() {
   const ents = lists.entities.filter((e) => !e.off || e.id === open?.cc);
   const exportX = () => saveWorkbook([['الحفظ', sheetFromAoA([['تاريخ الحفظ', 'الموكل', 'الخصم', 'رقم الدعوى', 'السنة', 'المحكمة أو الجهة', 'الدائرة', 'الصندوق', 'م الحفظ', 'الموضوع', 'نوع الملف', 'آخر ما تم', 'أصول', 'بيان الأصول', 'حالة الملف', 'تاريخ الحركة', 'المستلم', 'تاريخ المراجعة', 'المسار'],
     ...archive.filter((f) => !f.pending).sort((a, b) => (a.box + String(a.no).padStart(5, '0') < b.box + String(b.no).padStart(5, '0') ? -1 : 1)).map((f) => [f.d, entName(idx, f), f.opponent, f.caseNo, f.year, f.court, f.circuit, f.box, f.no, f.subject, f.type, f.last, f.originals ? 'نعم' : '', f.originalsNote, f.status, f.moveDate, f.to, f.review, f.path])], [12, 30, 26, 10, 8, 24, 8, 22, 8, 24, 14, 18, 6, 20, 14, 12, 18, 12, 20])]], `الحفظ ${t}.xlsx`);
-  const TABS = [['files', 'الملفات'], ['boxes', 'الصناديق'], ['set', 'الإعدادات والاستيراد']];
+  const TABS = [['files', 'الملفات', 'folder-open'], ['boxes', 'الصناديق', 'package'], ['set', 'الإعدادات والاستيراد', 'settings']];
   return (<>
     <Top title="أرشيف الملفات">
-      <div class="seg">{TABS.map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
       <button class="btn" onClick={exportX}><Icon name="file-spreadsheet" />إكسيل</button>
       {can('cases') && <button class="btn pri" onClick={() => setOpen({})}><Icon name="plus" />ملف حفظ جديد</button>}
     </Top>
     <div class="page">
+      <SubNav title="أرشيف الملفات" items={TABS} cur={tab} set={setTab} />
       {pend.length > 0 && <section class="card" style={{ border: '2px solid #ef9f27' }}>
         <b><Icon name="inbox" /> طلبات حفظ من المحامين ({toArDigits(pend.length)})</b>
         {pend.map((f) => <div key={f.id} class="act"><span>{entName(idx, f)} · {f.caseNo}{f.year ? ' / ' + f.year : ''} · {f.box} · <small class="mute">{idx.hol[f.reqH]?.name}</small></span><button class="btn sm fixed" onClick={() => setOpen(f)}>راجع واعتمد</button></div>)}

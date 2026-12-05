@@ -40,6 +40,7 @@ import { archSettings } from '../ArchiveParts.jsx';
 import { Statements } from './Statements.jsx';
 import { openDeadlines, caseTitle, addDays, courtSessions } from '../../core/cases.js';
 import { toRecord } from '../../core/legal.js';
+import { casesWithoutNext } from '../../core/agenda.js';
 import { markPending } from '../../core/edits.js';
 import { overLimit, lastStatement, unsnoozed } from '../../core/monthly.js';
 import { SettingsPage, settingsPages } from './Settings.jsx';
@@ -231,14 +232,15 @@ export function AdminApp() {
   }, [bfWatch]);
   const cardsAll = useMemo(() => caseCards(cases, sessions, today()), [cases, sessions]);
   // grouped navigation; each item: [key, label, icon, visible, badge]
-  const recN = useMemo(() => toRecord(courtSessions(sessions, cases), today()).length, [sessions, cases]);
+  // «ما تم بالجلسات»: sessions waiting for their decision + running cases with no next session
+  const recN = useMemo(() => toRecord(courtSessions(sessions, cases), today()).length + casesWithoutNext(cases, sessions, today()).length, [sessions, cases]);
   const GROUPS = [
     ['', [['dash', 'الرئيسية', 'layout-dashboard', true]]],
     ['الشؤون القانونية', [
       ['sess', 'الجلسات', 'calendar-days', can('cases')],
       ['done', 'ما تم بالجلسات', 'gavel', can('cases'), recN],
       ['cases', 'القضايا', 'scale', can('cases')],
-      ['follow', 'المطلوب مني', 'triangle-alert', can('cases'), pendCases + openDeadlines(sessions, today()).filter((x) => x.left <= 7).length + cardsAll.filter((x) => x.needs.some((n) => n.k === 'nolawyer' || n.k === 'nonext')).length + msgs],
+      ['follow', 'المطلوب مني', 'triangle-alert', can('cases'), pendCases + openDeadlines(sessions, today()).filter((x) => x.left <= 7).length + cardsAll.filter((x) => x.needs.some((n) => n.k === 'nolawyer')).length + msgs],
       ['lawyers', 'توزيع القضايا', 'users', can('cases')],
       ['works', 'الأعمال الإدارية', 'folder-open', can('cases')],
       ['bailiffs', 'المحضرين', 'mailbox', can('cases'), bfWatch.count],

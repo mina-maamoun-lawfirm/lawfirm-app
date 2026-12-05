@@ -36,3 +36,19 @@ export function IconGrid({ groups, open, red = new Set(), at = 4 }) {
     </div>
   );
 }
+
+/**
+ * A page's own sub-pages as an icon surface (like a door's): with none picked, the tiles; with one picked, a back button
+ * (the page's name) and the sub-page's name above it. items: [key, label, icon, badge?]. The page renders the picked one.
+ */
+export function SubNav({ title, items, cur, set, red = true }) {
+  const shown = items.filter(Boolean);
+  if (!cur) return <div class="hg subsurf">{shown.map((it) => <Tile key={it[0]} k={it[0]} label={it[1]} icon={it[2]} badge={it[3]} red={red} open={set} />)}</div>;
+  const it = shown.find((x) => x[0] === cur);
+  return (
+    <div class="sub back subnav">
+      <button class="btn bk" onClick={() => set('')}><Icon name="arrow-right" size={16} />{title}</button>
+      <span class="crumb">{it ? it[1] : ''}</span>
+    </div>
+  );
+}
