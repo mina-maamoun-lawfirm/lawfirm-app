@@ -2,8 +2,9 @@ import { OpenCaseCtx } from '../caseLink.jsx';
 import { useSessionsFeed } from '../sessionsFeed.js';
 import { h, Fragment } from 'preact';
 import { QuotaBar } from '../QuotaBar.jsx';
-import { FontQuick } from '../FontSize.jsx';
-import { UpdateButton, UpdateBanner } from '../updates.jsx';
+import { UpdateBanner } from '../updates.jsx';
+import { TopEnd } from '../TopBar.jsx';
+const SHORT = { 'القضايا والمهام': 'القضايا', 'الموكلين والملفات': 'الموكلين', 'إدارة المكتب': 'الإدارة' }; // one-line names on the top bar
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { DoorSurface } from './HomeGrid.jsx';
 import { useApp, Icon, useLocal, toast } from '../kit.jsx';
@@ -277,9 +278,10 @@ export function AdminApp() {
     ['الرئيسية', 'house', ['dash']],
     ['القضايا والمهام', 'scale', ['sess', 'done', 'cases', 'follow', 'lawyers', 'works', 'bailiffs', 'tasks']],
     ['الموكلين والملفات', 'users', ['clients', 'companies', 'portal', 'poas', 'archive']],
-    ['المالية', 'wallet', ['req', 'ledger', 'stmts', 'fees', 'holders', 'bills', 'monthly', 'staff', 'reports', 'profit', 'books']],
+    ['المالية', 'wallet', ['req', 'ledger', 'holders', 'fees', 'monthly', 'stmts', 'profit', 'staff', 'bills', 'reports', 'books'],
+      [['الشغل اليومي', ['req', 'ledger', 'holders'], 'briefcase'], ['الموكلين', ['fees', 'monthly', 'stmts', 'profit'], 'users-round'], ['المكتب', ['staff', 'bills', 'reports', 'books'], 'building-2']]],
     ['إدارة المكتب', 'settings', SET_KEYS.map((k) => 'set_' + k)],
-  ].map(([name, icon, keys]) => { const items = keys.map((k) => NAV.find((x) => x[0] === k)).filter(Boolean); return { name, icon, items, badge: items.reduce((a, x) => a + (+x[4] || 0), 0) }; }).filter((d) => d.items.length);
+  ].map(([name, icon, keys, sections]) => { const items = keys.map((k) => NAV.find((x) => x[0] === k)).filter(Boolean); return { name, icon, items, sections, badge: items.reduce((a, x) => a + (+x[4] || 0), 0) }; }).filter((d) => d.items.length);
   ctx.doors = DOORS;
   // the old single «الإعدادات» page (a saved page or an old link) opens the first settings page he can see
   const want = page === 'settings' ? (NAV.find((x) => x[0].startsWith('set_')) || [])[0] : page;
@@ -300,16 +302,9 @@ export function AdminApp() {
       <header class="tn">
         <div class="tn-brand">{logo ? <img src={logo} alt="" /> : <span class="logo">م</span>}<span><b>{APP_NAME}</b></span></div>
         <nav class="tn-tabs">
-          {DOORS.map((d) => <button key={d.name} aria-current={d === door} onClick={() => openDoor(d)}><Icon name={d.icon} size={18} />{d.name}{d.badge ? <span class="badge">{toArDigits(d.badge)}</span> : null}</button>)}
+          {DOORS.map((d) => <button key={d.name} aria-current={d === door} onClick={() => openDoor(d)}>{SHORT[d.name] || d.name}{d.badge ? <span class="badge">{toArDigits(d.badge)}</span> : null}</button>)}
         </nav>
-        <div class="tn-end">
-          <button class="tn-search" onClick={() => setPal(true)}><Icon name="search" size={18} /><span>ابحث في كل حاجة</span><kbd>Ctrl K</kbd></button>
-          <UpdateButton />
-          <FontQuick />
-          <span class="tn-user">{me?.name || 'المدير'}</span>
-          {app.deputy && <button class="tn-link" onClick={() => app.switchView('lawyer')}>واجهة المحامي</button>}
-          <button class="tn-link" onClick={() => auth.signOut()}>خروج</button>
-        </div>
+        <TopEnd name={me?.name || 'المدير'} onSearch={() => setPal(true)} onSignOut={() => auth.signOut()} switchLabel="واجهة المحامي" onSwitch={app.deputy ? () => app.switchView('lawyer') : null} />
       </header>
       {!landing && pageDoor.items.length > 1 && <div class="sub back"><button class="bk" onClick={() => openDoor(pageDoor)}><Icon name="arrow-right" size={16} />{pageDoor.name}</button><span class="crumb">{(NAV.find((x) => x[0] === cur) || [])[1]}</span></div>}
       <main class="main">

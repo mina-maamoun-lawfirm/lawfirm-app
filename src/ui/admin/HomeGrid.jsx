@@ -4,7 +4,7 @@ import { useAdmin } from './AdminApp.jsx';
 import { DoorSurface as Surface, IconGrid } from '../IconSurface.jsx';
 
 /** Tiles whose counter is something waiting for the owner (shown red); the rest are plain counts. */
-const RED = new Set(['follow', 'sess', 'fees', 'bills', 'monthly', 'companies', 'bailiffs']);
+const RED = new Set(['follow', 'sess', 'done', 'req', 'fees', 'bills', 'monthly', 'companies', 'bailiffs', 'staff', 'tasks', 'archive', 'clients']);
 
 /** What a click on a door opens: the pages of that door as big icon tiles (the page itself has a «رجوع» to here). */
 export function DoorSurface({ door, open }) { return <Surface door={door} open={open} red={RED} at={4} />; }

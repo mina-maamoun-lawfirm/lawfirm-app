@@ -16,6 +16,7 @@ import { newId } from '../../data/db.js';
 import { notify, openExternal, appVersion, isElectron } from '../platform.js';
 import { APP_NAME } from '../Login.jsx';
 import { UpdateButton, UpdateBanner } from '../updates.jsx';
+import { TopEnd } from '../TopBar.jsx';
 import { BioBox } from '../LockGate.jsx';
 import { CheckInCard, MyAttendance, useDayStatus } from './Attendance.jsx';
 import { MySessions } from './MySessions.jsx';
@@ -189,7 +190,7 @@ export function LawyerApp() {
     setLanding(d.name);
     try { document.querySelector('.main')?.scrollTo(0, 0); scrollTo(0, 0); } catch { /* ignore */ }
   };
-  const RED = new Set(['tasks', 'reqs']);
+  const RED = new Set(['tasks', 'reqs', 'sess', 'works']); // red dot: waiting for him; the rest green (for his information)
   const surface = landing && <DoorSurface door={door} open={go} red={RED} at={3} />;
   const homeDoors = DOORS.map((d) => ({ ...d, items: d.items.filter((x) => x[0] !== 'home') })).filter((d) => d.items.length);
   const badgeOf = (b) => (typeof b === 'string' ? b : toArDigits(b));
@@ -235,16 +236,9 @@ export function LawyerApp() {
         <header class="tn">
           <div class="tn-brand">{logo ? <img src={logo} alt="" /> : <span class="logo">م</span>}<span><b>{APP_NAME}</b></span></div>
           <nav class="tn-tabs">
-            {DOORS.map((d) => <button key={d.name} aria-current={d === door} onClick={() => openDoor(d)}><Icon name={d.icon} size={18} />{d.name}{d.badge ? <span class="badge">{badgeOf(d.badge)}</span> : null}</button>)}
+            {DOORS.map((d) => <button key={d.name} aria-current={d === door} onClick={() => openDoor(d)}>{d.name}{d.badge ? <span class="badge">{badgeOf(d.badge)}</span> : null}</button>)}
           </nav>
-          <SearchTrigger desk onOpen={() => setPal(true)} />
-          <div class="tn-end">
-            <UpdateButton />
-            <FontQuick />
-            <span class="tn-user">{me.name}</span>
-            {app.deputy && <button class="tn-link" onClick={() => app.switchView('admin')}>واجهة الإدارة</button>}
-            <button class="tn-link" onClick={() => auth.signOut()}>خروج</button>
-          </div>
+          <TopEnd name={me.name} onSearch={() => setPal(true)} onSignOut={() => auth.signOut()} switchLabel="واجهة الإدارة" onSwitch={app.deputy ? () => app.switchView('admin') : null} />
         </header>
         {subRow}
         <main class="main">

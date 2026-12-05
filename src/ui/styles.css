@@ -768,3 +768,43 @@ button.chip:disabled { opacity: .55; cursor: default; }
 .fc-bar.late i { background: #c8382c; }
 .fc-nums { display: flex; justify-content: space-between; gap: 6px; font-size: 12.5px; color: var(--mute); flex-wrap: wrap; }
 .fc-nums b { color: var(--ink); }
+
+/* ---- 3.0.3: one-line top bar (short names, no icons), search / update / account as round buttons ---- */
+.tn-tabs button { gap: 6px; padding: 0 16px; font-size: 15px; white-space: nowrap; }
+.tn-end { gap: 8px; }
+.tn-ic { position: relative; width: 40px; height: 40px; border-radius: 12px; border: 0; background: rgba(255, 255, 255, .1); color: #fff; display: inline-grid; place-items: center; cursor: pointer; flex: none; }
+.tn-ic:hover { background: rgba(255, 255, 255, .18); }
+.tn-ic .updot { top: -2px; inset-inline-end: -2px; border-color: #1b3e63; }
+.acct { position: relative; display: inline-flex; }
+.tn-av { width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--gold); color: #13304d; font: 700 17px 'Readex Pro', sans-serif; cursor: pointer; display: grid; place-items: center; }
+.tn-av:hover, .tn-av[aria-expanded=true] { box-shadow: 0 0 0 3px rgba(227, 194, 116, .35); }
+.acct-pop { position: absolute; top: calc(100% + 10px); inset-inline-end: 0; z-index: 70; width: 250px; padding: 8px; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--sh); display: grid; gap: 4px; }
+.acct-name { font-weight: 700; padding: 6px 8px 8px; border-bottom: 1px solid var(--line); }
+.acct-sec { padding: 6px 8px; display: grid; gap: 6px; font-size: 13px; }
+.acct-fs { display: flex; flex-wrap: wrap; gap: 4px; }
+.acct-fs button { border: 1px solid var(--line); background: none; color: inherit; border-radius: 8px; padding: 3px 8px; cursor: pointer; font-family: inherit; }
+.acct-fs button[aria-pressed=true] { background: var(--p); color: #fff; border-color: var(--p); }
+.acct-it { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 8px; border: 0; background: none; color: inherit; border-radius: 9px; cursor: pointer; font: inherit; text-align: start; }
+.acct-it:hover { background: var(--soft); }
+.acct-it.bad { color: var(--exp); }
+
+/* every alert is a round dot: red = waiting for you, green = new / for your information */
+.ht .hb { min-width: 22px; height: 22px; padding: 0 5px; border-radius: 999px; font-size: 12px; color: #fff; box-shadow: 0 0 0 2px var(--card); }
+.ht .hb.r { background: #d63b2f; }
+.ht .hb.g { background: #16a34a; }
+.tn .badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: #d63b2f; font-size: 11.5px; box-shadow: 0 0 0 2px rgba(255, 255, 255, .18); }
+/* a long door in titled groups */
+.dsec { margin-top: 6px; }
+.dsec + .dsec { margin-top: 18px; }
+.dsec-h { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 700; color: var(--gold-ink); margin-bottom: 10px; }
+.dsec-h::after { content: ''; flex: 1; height: 1px; background: color-mix(in srgb, var(--gold) 35%, transparent); }
+
+/* a door split into big group tiles (المالية) */
+.bigtiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.bigt { position: relative; display: grid; justify-items: center; gap: 8px; padding: 30px 16px 22px; border-radius: 20px; background: var(--card); border: 1px solid var(--line); color: inherit; font: inherit; cursor: pointer; text-align: center; transition: box-shadow .15s, border-color .15s; }
+.bigt:hover { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
+.bigt svg { color: var(--gold-ink); }
+.bigt .bt-t { font-size: 18px; }
+.bigt small { color: var(--mute); font-size: 13px; line-height: 1.6; }
+.bigt .hb { position: absolute; top: 10px; inset-inline-start: 12px; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 999px; display: grid; place-items: center; color: #fff; font-size: 12.5px; font-weight: 700; }
+.bigt .hb.r { background: #d63b2f; } .bigt .hb.g { background: #16a34a; }
