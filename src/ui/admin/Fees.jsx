@@ -5,17 +5,24 @@ import { Money, Modal, Field, Combo, Icon, Empty, run, toast, SureButton, DateIn
 import { fmtDate, parseAmount, today, toArDigits, toEnDigits, money } from '../format.js';
 import { feeStatus } from '../../core/calc.js';
 import { newId } from '../../data/db.js';
+import { caseTitle } from '../../core/cases.js';
 import { sheetFromAoA, saveWorkbook } from './common.jsx';
+import { ViewToggle, useFileView } from '../FileViews.jsx';
+import { MoreBtn } from '../kit.jsx';
 
 const statusTag = (s) => (s === 'مسدد بالكامل' || s === 'منتظم' || s === 'مدفوع مقدم' ? 'green' : s === 'عليه مستحقات' ? 'red' : s.includes('راجع') || s.includes('اكبر') ? 'red' : s === 'مسدد جزئيًا' ? 'amber' : '');
 
 export function Fees() {
   const A = useAdmin();
   const { fees, rows, idx, calc, lists } = A;
-  const [open, setOpen] = useState(null);
+  const [open, setOpen] = useState(null), [payFor, setPayFor] = useState(null);
   const [q, setQ] = useState('');
+  const [view, setView] = useFileView('feesView', 'grid');
+  const [lim, setLim] = useState(40);
+  // the nearest unpaid installment of each agreement (late or due within the alert days)
+  const alertOf = useMemo(() => { const m = new Map(); for (const a of calc?.feeAlerts || []) if (!m.has(a.fee.id)) m.set(a.fee.id, a); return m; }, [calc]);
   const caseDir = (d) => calc?.caseDirs.has(d);
-  const list = useMemo(() => fees.map((f) => ({ f, s: feeStatus(f, rows, caseDir, fees) })).filter(({ f }) => !q || (idx.ent[f.cc]?.name || '').includes(q) || (f.case || '').includes(q)).sort((a, b) => (b.f.d || '').localeCompare(a.f.d || '')), [fees, rows, q, calc]);
+  const list = useMemo(() => fees.map((f) => ({ f, s: feeStatus(f, rows, caseDir, fees) })).filter(({ f }) => !q || (idx.ent[f.cc]?.name || '').includes(q) || (f.case || '').includes(q)).sort((a, b) => rank(a, alertOf) - rank(b, alertOf) || (b.f.d || '').localeCompare(a.f.d || '')), [fees, rows, q, calc, alertOf]);
   const tot = list.reduce((a, { f, s }) => ({ amt: a.amt + (f.type === 'sub' ? s.due : +f.amt || 0), ded: a.ded + s.ded, due: a.due + s.due, paid: a.paid + s.paid, rem: a.rem + s.rem }), { amt: 0, ded: 0, due: 0, paid: 0, rem: 0 });
   const exportX = () => saveWorkbook([
     ['الأتعاب', sheetFromAoA([['م', 'تاريخ الاتفاق', 'الموكل', 'القضية', 'نوع الأتعاب', 'مبلغ الأتعاب', 'تخصم المصروفات من', 'حتى', 'المصروفات المخصومة', 'المستحق بعد الخصم', 'المحصل', 'المتبقي', 'الحالة'],
@@ -33,8 +40,11 @@ export function Fees() {
           <div class="fig hero"><span>المتبقي</span><b><Money v={tot.rem} /></b></div>
         </div>
         {calc?.feeAlerts.length > 0 && <div class="card list">{calc.feeAlerts.map((a, i) => <div key={i} class={'alert ' + (a.overdue ? 'red' : 'amber')} style={{ cursor: 'pointer' }} onClick={() => setOpen(a.fee)}><Icon name="calendar-clock" />{a.fee.type === 'sub' ? `اشتراك ${toArDigits(a.inst.label)}` : 'قسط'} {money(a.inst.amt)} — {idx.ent[a.fee.cc]?.name} ({a.fee.case}) {a.overdue ? `متأخر ${toArDigits(-a.left)} يوم` : a.left === 0 ? 'مستحق النهارده' : `مستحق بعد ${toArDigits(a.left)} يوم`} ({fmtDate(a.inst.d)})</div>)}</div>}
-        <input placeholder="دوّر بالموكل أو القضية" value={q} onInput={(e) => setQ(e.target.value)} />
-        {!list.length ? <Empty>مفيش اتفاقات أتعاب</Empty> : (
+        <div class="row" style={{ gap: 8 }}><input placeholder="دوّر بالموكل أو القضية" value={q} onInput={(e) => setQ(e.target.value)} /><ViewToggle value={view} onChange={setView} /></div>
+        {!list.length ? <Empty>مفيش اتفاقات أتعاب</Empty> : view === 'grid' ? <>
+          <div class="feecards">{list.slice(0, lim).map(({ f, s }) => <FeeCard key={f.id} f={f} s={s} a={alertOf.get(f.id)} name={idx.ent[f.cc]?.name} onOpen={() => setOpen(f)} onPay={() => setPayFor(f)} />)}</div>
+          <MoreBtn total={list.length} shown={lim} onMore={() => setLim(lim + 80)} />
+        </> : (
           <div class="tbl-wrap"><table class="tbl">
             <thead><tr><th>التاريخ</th><th>الموكل</th><th>القضية</th><th>النوع</th><th class="n">الأتعاب</th><th class="n">المخصوم</th><th class="n">المحصل</th><th class="n">المتبقي</th><th>الحالة</th></tr></thead>
             <tbody>{list.map(({ f, s }) => (
@@ -48,20 +58,69 @@ export function Fees() {
         )}
       </div>
       {open && <FeeModal fee={open.id ? open : null} onClose={() => setOpen(null)} />}
+      {payFor && <QuickPay fee={payFor} onClose={() => setPayFor(null)} />}
     </>
+  );
+}
+
+const rank = ({ f, s }, alertOf) => { const a = alertOf.get(f.id); return a?.overdue ? 0 : a ? 1 : s.rem > 0 ? 2 : 3; };
+
+/** One agreement as a card: who and what, how much of it is in (bar), and a quick payment. */
+function FeeCard({ f, s, a, name, onOpen, onPay }) {
+  const due = f.type === 'sub' ? s.due : Math.max(s.due, 0);
+  const pct = due > 0 ? Math.min(100, Math.round((s.paid / due) * 100)) : s.paid > 0 ? 100 : 0;
+  const tag = a ? (a.overdue ? ['red', `متأخر ${toArDigits(-a.left)} يوم`] : ['amber', a.left === 0 ? 'قسط النهارده' : `قسط بعد ${toArDigits(a.left)} يوم`])
+    : s.rem <= 0 && due > 0 ? ['green', s.status] : s.status.includes('راجع') || s.status.includes('اكبر') ? ['red', s.status] : null;
+  return (
+    <div class={'feecard' + (a?.overdue ? ' late' : '')}>
+      <div class="row" style={{ justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}>
+        <b class="fc-name" onClick={onOpen}>{name || '—'}</b>{tag && <span class={'tag ' + tag[0] + ' fixed'}>{tag[1]}</span>}
+      </div>
+      <div class="mute fc-sub">{f.case || 'من غير قضية'} · {typeLabel(f)}</div>
+      <div class={'fc-bar' + (a?.overdue ? ' late' : '')}><i style={{ width: pct + '%' }} /></div>
+      <div class="fc-nums"><span>اتدفع <b><Money v={s.paid} /></b></span><span>{f.type === 'sub' ? 'مستحق' : 'من'} <b><Money v={due} /></b></span><span>باقي <b><Money v={Math.max(s.rem, 0)} /></b></span></div>
+      {s.ded > 0 && <div class="mute" style={{ fontSize: 12 }}>اتخصم منها مصروفات <Money v={s.ded} /></div>}
+      <div class="row" style={{ gap: 6, marginTop: 4 }}><button class="btn sm pri" onClick={onPay}><Icon name="plus" size={15} />دفعة</button><button class="btn sm" onClick={onOpen}>افتح</button></div>
+    </div>
+  );
+}
+
+/** A payment in a few taps, straight from the card. */
+function QuickPay({ fee, onClose }) {
+  const { db, idx } = useAdmin();
+  const [p, setP] = useState({ d: today(), amt: '', method: 'نقدي', ref: '', note: '' });
+  const save = async () => {
+    const v = parseAmount(p.amt); if (!(v > 0)) return toast('اكتب مبلغ الدفعة');
+    if (await run(() => db.saveFee({ ...fee, pays: [...(fee.pays || []), { id: newId(), ...p, amt: v }] }), 'الدفعة اتسجلت')) onClose();
+  };
+  return (
+    <Modal title={`دفعة أتعاب — ${idx.ent[fee.cc]?.name || ''}`} icon={<Icon name="banknote" />} onClose={onClose}>
+      <div class="form">
+        {fee.case && <div class="mute">{fee.case}</div>}
+        <div class="f2">
+          <Field label="المبلغ"><input value={p.amt} inputmode="decimal" autoFocus onInput={(e) => setP({ ...p, amt: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && save()} /></Field>
+          <Field label="التاريخ"><DateInput value={p.d} onInput={(e) => setP({ ...p, d: e.target.value })} /></Field>
+          <Field label="طريقة السداد"><select value={p.method} onChange={(e) => setP({ ...p, method: e.target.value })}>{['نقدي', 'تحويل بنكي', 'انستاباي / محفظة', 'شيك'].map((m) => <option key={m}>{m}</option>)}</select></Field>
+          <Field label="رقم الشيك أو التحويل"><input value={p.ref} onInput={(e) => setP({ ...p, ref: e.target.value })} /></Field>
+        </div>
+        <Field label="ملاحظة"><input value={p.note} onInput={(e) => setP({ ...p, note: e.target.value })} /></Field>
+      </div>
+      <div class="acts"><button class="btn pri" onClick={save}>سجّل الدفعة</button><button class="btn" onClick={onClose}>إلغاء</button></div>
+    </Modal>
   );
 }
 
 const typeLabel = (f) => f.type === 'sub' ? `اشتراك ${f.mode === 'post' ? 'مؤخر' : 'مقدم'} كل ${(+f.every || 1) === 1 ? 'شهر' : toArDigits(+f.every) + ' شهور'}` : f.type === 'deduct' ? 'تخصم منها المصروفات' : 'صافية';
 
 function FeeModal({ fee, onClose }) {
-  const { db, lists, rows, calc, fees, idx } = useAdmin();
+  const { db, lists, rows, calc, fees, idx, cases = [] } = useAdmin();
   const [f, setF] = useState(() => fee ? JSON.parse(JSON.stringify(fee)) : { d: today(), cc: '', case: '', type: 'net', amt: '', from: '', to: '', inst: [], pays: [] });
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
+  const caseOpts = useMemo(() => [...new Set(cases.filter((c) => c.cc && c.cc === f.cc).map((c) => caseTitle(c)))], [cases, f.cc]);
   const s = feeStatus({ ...f, amt: parseAmount(f.amt) || 0, monthly: parseAmount(f.monthly) || 0, every: +toEnDigits(f.every) || 1, dueDay: +toEnDigits(f.dueDay) || 1 }, rows, (d) => calc?.caseDirs.has(d), fees);
   const [pay, setPay] = useState({ d: today(), amt: '', method: 'نقدي', ref: '', note: '' });
   const [nInst, setNInst] = useState(3);
-  const ccs = lists.entities.filter((e) => e.id !== lists.officeCc && !e.off && (!e.review || e.id === f?.cc));
+  const ccs = lists.entities.filter((e) => e.id !== lists.officeCc && (!e.off || e.id === f?.cc));
   const split = () => {
     const total = s.due > 0 ? s.due : parseAmount(f.amt) || 0; const n = Math.max(1, +nInst || 1); const each = Math.floor((total / n) * 100) / 100;
     const start = f.d || today(); const [y, m, d] = start.split('-').map(Number);
@@ -69,15 +128,20 @@ function FeeModal({ fee, onClose }) {
   };
   const addPay = () => { const v = parseAmount(pay.amt); if (!(v > 0)) return toast('مبلغ الدفعة غلط'); setF((x) => ({ ...x, pays: [...(x.pays || []), { id: newId(), ...pay, amt: v }] })); setPay({ ...pay, amt: '', ref: '', note: '' }); };
   const save = async () => {
+    // a payment typed but not added with «+ دفعة» is saved too (it used to be dropped without a word)
+    let pays = f.pays || [];
+    if (String(pay.amt).trim()) { const v = parseAmount(pay.amt); if (!(v > 0)) return toast('مبلغ الدفعة غلط'); pays = [...pays, { id: newId(), ...pay, amt: v }]; }
     if (f.type === 'sub') {
       const monthly = parseAmount(f.monthly); if (!f.cc) return toast('اختار الموكل'); if (!(monthly > 0)) return toast('اكتب قيمة الاشتراك الشهري');
       if (!/^\d{4}-\d{2}$/.test(f.start || '')) return toast('اختار شهر البداية');
       const every = Math.max(1, Math.min(24, Math.round(+toEnDigits(String(f.every || 1)) || 1))), dueDay = Math.max(1, Math.min(31, Math.round(+toEnDigits(String(f.dueDay || 1)) || 1)));
-      const out = { ...f, monthly, every, dueDay, amt: monthly * every, inst: [], from: '', to: '', end: f.end || '' };
+      const out = { ...f, pays, monthly, every, dueDay, amt: monthly * every, inst: [], from: '', to: '', end: f.end || '' };
       if (await run(() => db.saveFee(out), 'اتحفظ')) onClose(); return;
     }
     const amt = parseAmount(f.amt); if (!f.cc) return toast('اختار الموكل'); if (!(amt > 0)) return toast('اكتب مبلغ الأتعاب');
-    const out = { ...f, amt, inst: (f.inst || []).filter((x) => x.d && +x.amt > 0).map((x) => ({ d: x.d, amt: parseAmount(x.amt) })) };
+    const inst = (f.inst || []).map((x) => ({ d: x.d, amt: parseAmount(x.amt) }));
+    if (inst.some((x) => !x.d || !(x.amt > 0))) return toast('فيه قسط من غير تاريخ أو مبلغ — كمّله أو امسحه');
+    const out = { ...f, pays, amt, inst };
     if (out.type === 'deduct' && !out.from && !out.to) { const y = (out.d || today()).slice(0, 4); out.from = `${y}-01-01`; out.to = `${y}-12-31`; }
     if (await run(() => db.saveFee(out), 'اتحفظ')) onClose();
   };
@@ -86,7 +150,7 @@ function FeeModal({ fee, onClose }) {
       <div class="form">
         <div class="f2">
           <Field label="الموكل"><Combo value={f.cc} onChange={set('cc')} options={ccs} /></Field>
-          <Field label="القضية"><input value={f.case} onInput={(e) => set('case')(e.target.value)} /></Field>
+          <Field label="القضية" hint="اختار من قضايا الموكل أو اكتب"><input value={f.case} list="fee-cases" onInput={(e) => set('case')(e.target.value)} /><datalist id="fee-cases">{caseOpts.map((t) => <option key={t} value={t} />)}</datalist></Field>
           <Field label="تاريخ الاتفاق"><DateInput value={f.d} onInput={(e) => set('d')(e.target.value)} /></Field>
           {f.type !== 'sub' && <Field label="مبلغ الأتعاب"><input value={f.amt} onInput={(e) => set('amt')(e.target.value)} inputmode="decimal" /></Field>}
         </div>

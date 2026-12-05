@@ -756,3 +756,15 @@ button.chip:disabled { opacity: .55; cursor: default; }
 :root[data-mode=dark] .updbar { background: #0f2a1a; border-color: #23633b; color: #bbf7d0; }
 :root[data-mode=dark] .updbar .lnk { color: #bbf7d0; }
 .icbtn { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; flex: none; }
+
+/* fees as cards: who, what, a collection bar and a quick payment */
+.feecards { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+.feecard { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; display: grid; gap: 6px; }
+.feecard.late { border-color: #e8b4a8; }
+.feecard .fc-name { font-size: 15.5px; cursor: pointer; }
+.feecard .fc-sub { font-size: 12.5px; }
+.fc-bar { height: 9px; border-radius: 6px; background: var(--soft); overflow: hidden; margin-top: 4px; }
+.fc-bar i { display: block; height: 100%; background: #15803d; border-radius: 6px; }
+.fc-bar.late i { background: #c8382c; }
+.fc-nums { display: flex; justify-content: space-between; gap: 6px; font-size: 12.5px; color: var(--mute); flex-wrap: wrap; }
+.fc-nums b { color: var(--ink); }

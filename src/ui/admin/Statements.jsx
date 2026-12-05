@@ -1,6 +1,7 @@
 import { h } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
+import { SubNav } from '../IconSurface.jsx';
 import { Money, Modal, Field, Combo, run, toast, Empty, Icon, Tile, SureButton, useLocal, DateInput } from '../kit.jsx';
 import { fmtDate, today, toArDigits, money2, esc } from '../format.js';
 import { TREASURY } from '../../core/calc.js';
@@ -117,14 +118,15 @@ function ItemStatement() {
 
 export function Statements() {
   const { lists, idx, can } = useAdmin();
-  const [type, setType] = useLocal('stmtType', 'client');
+  const [type, setType] = useState(''); // '' = the icon surface
   const [cc, setCc] = useState(''), [hol, setHol] = useState(null);
   const clients = lists.entities.filter((e) => e.type !== 'office' && !e.off);
   const holders = lists.holders.filter((x) => x.id !== TREASURY && !x.off);
   return (
     <>
-      <Top title="كشوف الحساب"><div class="seg">{[['client', 'كشف موكل'], ['holder', 'كشف عهدة محامي'], ['treasury', 'كشف الخزنة'], ['item', 'كشف بند أو توجيه']].map(([k, l]) => <button key={k} aria-pressed={type === k} onClick={() => setType(k)}>{l}</button>)}</div></Top>
+      <Top title="كشوف الحساب" />
       <div class="page">
+        <SubNav title="كشوف الحساب" items={[['client', 'كشف موكل', 'user-round'], ['holder', 'كشف عهدة محامي', 'briefcase'], ['treasury', 'كشف الخزنة', 'landmark'], ['item', 'كشف بند أو توجيه', 'list-tree']]} cur={type} set={(k) => { setType(k); if (k === 'treasury') setHol(TREASURY); }} />
         {type === 'client' && <>
           <div style={{ maxWidth: 460 }}><Combo value={cc} onChange={setCc} options={clients} placeholder="اختار الموكل أو الشركة" /></div>
           {cc ? <section class="card"><h3 style={{ marginTop: 0 }}>كشف حساب لبند المصروفات الخاص بـ {idx.ent[cc]?.name}</h3><ClientSheetPanel key={cc} cc={cc} /></section> : <Empty>اختار الموكل علشان يطلع الكشف بشكل الشيت: البنود اللي عليها مصروفات، والعهدة المسلّمة، والرصيد المستحق</Empty>}
