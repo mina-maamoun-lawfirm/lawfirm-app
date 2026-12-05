@@ -22,7 +22,7 @@ import { HomeGrid } from './HomeGrid.jsx';
 import { Tasks } from './Tasks.jsx';
 import { Staff } from './Staff.jsx';
 import { Statements } from './Statements.jsx';
-import { missingDecisions, openDeadlines } from '../../core/cases.js';
+import { missingDecisions, openDeadlines, courtSessions } from '../../core/cases.js';
 import { today } from '../format.js';
 import { HolderName } from './common.jsx';
 import { APP_NAME } from '../Login.jsx';
@@ -42,7 +42,7 @@ export function AdminMobile({ pendCount }) {
   useEffect(() => { findUpdate().then((u) => setUpd(u && !u.web && u.apk ? { version: u.version, url: u.apk } : null)).catch(() => {}); }, []);
   const TABS = [
     ['home', 'الرئيسية', 'layout-dashboard', true],
-    ['cases', 'القضايا', 'scale', can('cases'), missingDecisions(A.sessions || [], today()).length + openDeadlines(A.sessions || [], today()).filter((x) => x.left <= 3).length + (A.edits || []).filter((e) => e.status === 'pending').length],
+    ['cases', 'القضايا', 'scale', can('cases'), missingDecisions(courtSessions(A.sessions || [], A.cases || []), today()).length + openDeadlines(A.sessions || [], today()).filter((x) => x.left <= 3).length + (A.edits || []).filter((e) => e.status === 'pending').length],
     ['req', 'الطلبات', 'inbox', can('approve') || can('custody'), pendCount],
     ['add', 'حركة', 'circle-plus', can('ledger_edit')],
     ['books', 'دفاتري', 'wallet', isOwner],
@@ -56,7 +56,7 @@ export function AdminMobile({ pendCount }) {
     A.closeCase?.(); setTab('more'); setSub(k);
   };
   const logo = settings.office?.logo;
-  const todaySess = (A.sessions || []).filter((x) => x.d === today()).length;
+  const todaySess = courtSessions(A.sessions || [], A.cases || []).filter((x) => x.d === today()).length;
   return (
     <div class="mob mob-admin">
       <header>

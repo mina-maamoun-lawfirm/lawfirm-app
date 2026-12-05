@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { caseSummary, withSummary, caseStatus, sessionsSince } from '../src/core/cases.js';
+import { caseSummary, withSummary, caseStatus, sessionsSince, splitSessions, courtSessions, workSessions } from '../src/core/cases.js';
 import { workProgress } from '../src/core/legal.js';
 import { stepRows, fileInfo } from '../src/core/lawyerSessions.js';
 import { casesWithoutNext } from '../src/core/agenda.js';
@@ -52,4 +52,13 @@ describe('case summary (what a case keeps about its old sessions)', () => {
   it('the window starts SESS_WINDOW days back', () => {
     expect(sessionsSince('2026-12-04')).toBe('2026-08-06');
   });
+});
+
+it('court sessions and works follow-ups are kept apart', () => {
+  const cases = [{ id: 'c1' }, { id: 'w1', work: true }];
+  const sessions = [{ id: 's1', caseId: 'c1' }, { id: 's2', caseId: 'w1' }, { id: 's3', caseId: 'gone' }];
+  expect(courtSessions(sessions, cases).map((s) => s.id)).toEqual(['s1', 's3']);
+  expect(workSessions(sessions, cases).map((s) => s.id)).toEqual(['s2']);
+  expect(splitSessions(sessions, cases)).toBe(splitSessions(sessions, cases)); // cached
+  expect(workSessions(sessions, [{ id: 'w1' }])).toEqual([]); // a new cases list is read again
 });

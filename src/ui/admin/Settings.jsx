@@ -42,6 +42,26 @@ export const ROLES = {
 };
 const PALETTE = ['#2563eb', '#7c3aed', '#db2777', '#ea580c', '#0891b2', '#65a30d', '#ca8a04', '#dc2626', '#0d9488', '#4f46e5', '#9333ea', '#c2410c', '#0a7a55', '#b45309', '#64748b', '#00463c'];
 
+/** The settings pages, each its own icon on the «إدارة المكتب» surface: [key, label, icon, visible]. */
+export function settingsPages(can, isOwner) {
+  return [
+    ['office', 'المكتب والشكل', 'building', can('settings')],
+    ['lists', 'القوايم والتكويد', 'list-tree', can('settings')],
+    ['legal', 'القوايم القانونية', 'gavel', can('settings')],
+    ['timing', 'المُهَل والتنبيهات', 'alarm-clock', can('settings')],
+    ['users', 'المستخدمين والصلاحيات', 'user-cog', can('users')],
+    ['data', 'البيانات والسنة', 'database', can('settings') || can('close_year') || isOwner],
+    ['audit', 'السجل وسلة المهملات', 'history', isOwner || can('ledger_edit') || can('settings')],
+  ];
+}
+
+/** One settings page on its own (opened from its icon). */
+export function SettingsPage({ k }) {
+  const { settings, cases = [], can, isOwner } = useAdmin();
+  const label = (settingsPages(can, isOwner).find((x) => x[0] === k) || [])[1];
+  return <><Top title={label} /><div class="page">{k === 'office' ? <Office /> : k === 'lists' ? <Lists /> : k === 'legal' ? <LegalLists key={JSON.stringify(settings.legal || null) + (settings.legal ? '' : cases.length)} /> : k === 'timing' ? <Timing /> : k === 'users' ? <Users /> : k === 'audit' ? <Audit /> : <Data />}</div></>;
+}
+
 export function Settings() {
   const { can, isOwner, settings, cases = [] } = useAdmin();
   const tabs = [

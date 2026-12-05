@@ -44,7 +44,7 @@ export function Monthly() {
   const hist = useMemo(() => Object.entries(stMarks).flatMap(([m, v]) => Object.entries(v || {}).map(([cc, y]) => ({ m, cc, at: y.at }))).sort((a, b) => b.at - a.at).slice(0, 15), [stMarks]);
   const sent30 = hist30(stMarks);
 
-  if (!+cfg.company && !+cfg.person) return (<><Top title="مطالبة الموكلين بالمصاريف" /><div class="page"><Empty>لسه ماحددتش حد الشركات والأشخاص. <button class="lnk" onClick={() => setPage('settings')}>حددهم من الإعدادات ← المكتب والشكل ← كشوف الموكلين</button></Empty></div></>);
+  if (!+cfg.company && !+cfg.person) return (<><Top title="مطالبة الموكلين بالمصاريف" /><div class="page"><Empty>لسه ماحددتش حد الشركات والأشخاص. <button class="lnk" onClick={() => setPage('set_office')}>حددهم من إدارة المكتب ← المكتب والشكل ← كشوف الموكلين</button></Empty></div></>);
   return (
     <>
       <Top title="مطالبة الموكلين بالمصاريف">

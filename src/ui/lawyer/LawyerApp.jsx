@@ -25,7 +25,7 @@ import { DayHome } from './DayHome.jsx';
 import { LawyerArchive, LawyerPoas } from './LawyerArchive.jsx';
 import { overdueOut } from '../../core/archive.js';
 import { archSettings } from '../ArchiveParts.jsx';
-import { missingDecisions, addDays } from '../../core/cases.js';
+import { missingDecisions, addDays, courtSessions } from '../../core/cases.js';
 import { markPending } from '../../core/edits.js';
 import { TasksCard, SettleCard, DisplayPrefs, TaskForm } from './Extras.jsx';
 import { caseTitle } from '../../core/cases.js';
@@ -110,7 +110,8 @@ export function LawyerApp() {
     try { localStorage.setItem(k, '1'); } catch { /* ignore */ }
   }, [archLate]);
   const sessions = useMemo(() => markPending(sessionsRaw, edits), [sessionsRaw, edits]); // a session whose decision waits for the office is marked
-  const missN = missingDecisions(sessions.filter((x) => x.h === me.h), today()).length;
+  const courtS = useMemo(() => courtSessions(sessions, cases), [sessions, cases]); // his court sessions; works' follow-ups are counted with the works
+  const missN = missingDecisions(courtS.filter((x) => x.h === me.h), today()).length;
   useEffect(() => {
     if (!missN) return;
     const k = 'lf.missNotified.' + today(); if (localStorage.getItem(k)) return;
@@ -118,7 +119,7 @@ export function LawyerApp() {
     try { localStorage.setItem(k, '1'); } catch { /* ignore */ }
   }, [missN]);
   // reminder of tomorrow's sessions (once a day)
-  const tomN = sessions.filter((x) => x.h === me.h && x.d === addDays(today(), 1) && x.status !== 'done');
+  const tomN = courtS.filter((x) => x.h === me.h && x.d === addDays(today(), 1) && x.status !== 'done');
   useEffect(() => {
     if (!tomN.length) return;
     const k = 'lf.tomNotified.' + today(); if (localStorage.getItem(k)) return;
@@ -162,7 +163,7 @@ export function LawyerApp() {
     setTab(t);
     try { document.querySelector('.main')?.scrollTo(0, 0); scrollTo(0, 0); } catch { /* ignore */ }
   };
-  const mine = useMemo(() => sessions.filter((x) => x.h === me.h), [sessions, me.h]);
+  const mine = useMemo(() => courtS.filter((x) => x.h === me.h), [courtS, me.h]);
   const todayCourts = [...new Set(mine.filter((x) => x.d === today()).map((x) => x.court).filter(Boolean))];
   const sessExp = (se) => { setPreset({ cc: se.cc, st: `${se.court}${se.circuit ? ' دائرة ' + se.circuit : ''} — جلسة ${se.title || ''}`.trim(), k: Date.now() }); go('new'); };
   const quick = (c) => { setPreset({ ...c, k: Date.now() }); go('new'); };

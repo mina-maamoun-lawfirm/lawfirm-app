@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useApp, Icon, Modal, run, toast } from '../kit.jsx';
 import { fmtDate, today, toArDigits } from '../format.js';
 import { loose } from '../../core/lists.js';
-import { addDays, caseTitle, openDeadlines } from '../../core/cases.js';
+import { addDays, caseTitle, openDeadlines, courtSessions } from '../../core/cases.js';
 import { DecisionModal } from '../Decision.jsx';
 import { CaseForm, emptyCase, WorkForm, emptyWork } from '../CaseForm.jsx';
 import { legalLists, canonCourt, toRecord } from '../../core/legal.js';
@@ -43,7 +43,7 @@ export function SessionsCard({ sessions, cases, onExp, go }) {
 
 /** Full page in three tabs, all of it the whole office's work (his own is on the home screen):
  *  the sessions (roll, what's missing, what's coming), the calendar, and the cases by status. */
-export function MySessions({ sessions, cases, onExp, all = [], me, extraEnts = [], archive = [], boxes = [], poas = [], edits = [], onNeedFiles }) {
+export function MySessions({ sessions: allS, cases: allC, onExp, all = [], me, extraEnts = [], archive = [], boxes = [], poas = [], edits = [], onNeedFiles }) {
   const [arch, setArch] = useState(null);
   const [tab, setTab] = useState('sess');
   const setOpenCase = useOpenCase() || (() => {});
@@ -52,6 +52,9 @@ export function MySessions({ sessions, cases, onExp, all = [], me, extraEnts = [
   // the cases list shows where each file is kept, and a new case picks its POA: they need the archive and the POAs
   useEffect(() => { if (tab === 'cases' || newCase) onNeedFiles?.(); }, [tab, newCase]);
   const { db, user, settings, idx, can, lists } = useApp();
+  // court sessions and court cases only: the administrative works and their follow-ups have their own page (الأعمال الإدارية)
+  const sessions = courtSessions(allS, allC);
+  const cases = useMemo(() => allC.filter((c) => !c.work), [allC]);
   const [dec, setDec] = useState(null), [q, setQ] = useState('');
   const [view, setView] = useFileView();
   const L = useMemo(() => legalLists(settings, cases), [settings, cases]);
@@ -87,8 +90,8 @@ export function MySessions({ sessions, cases, onExp, all = [], me, extraEnts = [
     </>}
     {tab === 'cal' && <SessionsCalendar mine={mineS} all={sessions} cIdx={cIdx} onDec={setDec} onExp={onExp} onOpen={setOpenCase} />}
     {tab === 'cases' && <>
-      <div class="row" style={{ gap: 8 }}><button class="btn pri" onClick={() => setNewCase('case')}><Icon name="file-plus" />سجّل دعوى جديدة</button><button class="btn" onClick={() => setNewCase('work')}><Icon name="landmark" />سجّل عمل إداري</button></div>
-      <div class="card"><div class="row" style={{ justifyContent: 'space-between', gap: 8 }}><b><Icon name="folder-open" /> ملفات المكتب ({toArDigits(cases.length)})</b><ViewToggle value={view} onChange={setView} /></div>
+      <div class="row" style={{ gap: 8 }}><button class="btn pri" onClick={() => setNewCase('case')}><Icon name="file-plus" />سجّل دعوى جديدة</button></div>
+      <div class="card"><div class="row" style={{ justifyContent: 'space-between', gap: 8 }}><b><Icon name="folder-open" /> قضايا المكتب ({toArDigits(cases.length)})</b><ViewToggle value={view} onChange={setView} /></div>
         <input value={q} onInput={(e) => { setQ(e.target.value); setLimit(40); }} placeholder="دوّر برقم الدعوى أو الموكل أو الخصم أو المحكمة أو المحامي" style={{ margin: '8px 0' }} />
         <div class="tags" role="group" aria-label="الحالة" style={{ marginBottom: 8 }}>
           <button class={'chip' + (!st ? ' on' : '')} aria-pressed={!st} onClick={() => { setSt(''); setLimit(40); }}>الكل <b>{toArDigits(counts.all)}</b></button>

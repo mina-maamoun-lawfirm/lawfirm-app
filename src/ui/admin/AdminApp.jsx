@@ -32,16 +32,20 @@ import { Monthly } from './Monthly.jsx';
 import { Staff } from './Staff.jsx';
 import { Tasks } from './Tasks.jsx';
 import { clientMsgCount } from './Cases.jsx';
-import { SessionsPage, CasesPage, FollowPage, LawyersPage, WorksPage, CaseFilePage } from './CasePages.jsx';
+import { SessionsPage, DonePage, CasesPage, FollowPage, LawyersPage, WorksPage, CaseFilePage } from './CasePages.jsx';
 import { caseCards } from '../../core/casecards.js';
 import { Archive, Poas } from './Archive.jsx';
 import { overdueOut } from '../../core/archive.js';
 import { archSettings } from '../ArchiveParts.jsx';
 import { Statements } from './Statements.jsx';
-import { openDeadlines, missingDecisions, caseTitle, addDays } from '../../core/cases.js';
+import { openDeadlines, caseTitle, addDays, courtSessions } from '../../core/cases.js';
+import { toRecord } from '../../core/legal.js';
 import { markPending } from '../../core/edits.js';
 import { overLimit, lastStatement, unsnoozed } from '../../core/monthly.js';
-import { Settings } from './Settings.jsx';
+import { SettingsPage, settingsPages } from './Settings.jsx';
+const SET_KEYS = ['office', 'lists', 'legal', 'timing', 'users', 'data', 'audit'];
+// one stable component per settings page (made once, so a page keeps its state between renders)
+const SET_P = Object.fromEntries(SET_KEYS.map((k) => ['set_' + k, () => <SettingsPage k={k} />]));
 import { SearchPalette } from './SearchPalette.jsx';
 import { runDailyBackup } from './backup.js';
 import { APP_NAME } from '../Login.jsx';
@@ -227,10 +231,12 @@ export function AdminApp() {
   }, [bfWatch]);
   const cardsAll = useMemo(() => caseCards(cases, sessions, today()), [cases, sessions]);
   // grouped navigation; each item: [key, label, icon, visible, badge]
+  const recN = useMemo(() => toRecord(courtSessions(sessions, cases), today()).length, [sessions, cases]);
   const GROUPS = [
     ['', [['dash', 'الرئيسية', 'layout-dashboard', true]]],
     ['الشؤون القانونية', [
-      ['sess', 'الجلسات', 'calendar-days', can('cases'), missingDecisions(sessions, today()).length],
+      ['sess', 'الجلسات', 'calendar-days', can('cases')],
+      ['done', 'ما تم بالجلسات', 'gavel', can('cases'), recN],
       ['cases', 'القضايا', 'scale', can('cases')],
       ['follow', 'المطلوب مني', 'triangle-alert', can('cases'), pendCases + openDeadlines(sessions, today()).filter((x) => x.left <= 7).length + cardsAll.filter((x) => x.needs.some((n) => n.k === 'nolawyer' || n.k === 'nonext')).length + msgs],
       ['lawyers', 'توزيع القضايا', 'users', can('cases')],
@@ -259,27 +265,29 @@ export function AdminApp() {
     ]],
     ['النظام', [
       ['books', 'دفاتري الخاصة', 'wallet', isOwner],
-      ['settings', 'الإعدادات', 'settings', can('settings') || can('users') || can('close_year') || isOwner],
     ]],
+    ['الإعدادات', settingsPages(can, isOwner).map(([k, l, ic, v]) => ['set_' + k, l, ic, v])],
   ].map(([g, items]) => [g, items.filter((x) => x[3])]).filter(([, items]) => items.length);
   const NAV = GROUPS.flatMap(([, items]) => items);
   // five doors instead of one long list; each door has its pages as a second row
   const DOORS = [
     ['الرئيسية', 'house', ['dash']],
-    ['القضايا والمهام', 'scale', ['sess', 'cases', 'follow', 'lawyers', 'works', 'bailiffs', 'tasks']],
+    ['القضايا والمهام', 'scale', ['sess', 'done', 'cases', 'follow', 'lawyers', 'works', 'bailiffs', 'tasks']],
     ['الموكلين والملفات', 'users', ['clients', 'companies', 'portal', 'poas', 'archive']],
-    ['المالية', 'wallet', ['req', 'ledger', 'stmts', 'fees', 'holders', 'bills', 'monthly']],
-    ['إدارة المكتب', 'briefcase', ['staff', 'reports', 'profit', 'books', 'settings']],
+    ['المالية', 'wallet', ['req', 'ledger', 'stmts', 'fees', 'holders', 'bills', 'monthly', 'staff', 'reports', 'profit', 'books']],
+    ['إدارة المكتب', 'settings', SET_KEYS.map((k) => 'set_' + k)],
   ].map(([name, icon, keys]) => { const items = keys.map((k) => NAV.find((x) => x[0] === k)).filter(Boolean); return { name, icon, items, badge: items.reduce((a, x) => a + (+x[4] || 0), 0) }; }).filter((d) => d.items.length);
   ctx.doors = DOORS;
-  const cur = NAV.find((x) => x[0] === page) ? page : 'dash';
+  // the old single «الإعدادات» page (a saved page or an old link) opens the first settings page he can see
+  const want = page === 'settings' ? (NAV.find((x) => x[0].startsWith('set_')) || [])[0] : page;
+  const cur = NAV.find((x) => x[0] === want) ? want : 'dash';
   const pageDoor = DOORS.find((d) => d.items.some((x) => x[0] === cur)) || DOORS[0];
   const door = (landing && DOORS.find((d) => d.name === landing)) || pageDoor;
   // a door with several pages opens an icon surface to pick from; a door with one page goes straight to it
   const openDoor = (d) => { if (d.items.length < 2) return go(d.items[0][0]); setCaseFileId(null); setLanding(d.name); };
   const [pal, setPal] = useState(false);
   useEffect(() => { const k = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPal(true); } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
-  const P = { stmts: Statements, dash: Dashboard, req: Requests, ledger: Ledger, holders: Holders, clients: Clients, companies: Companies, portal: Portal, bailiffs: Bailiffs, fees: Fees, reports: Reports, profit: Profit, bills: Bills, monthly: Monthly, staff: Staff, tasks: Tasks, sess: SessionsPage, cases: CasesPage, follow: FollowPage, lawyers: LawyersPage, works: WorksPage, books: Books, settings: Settings, archive: Archive, poas: Poas }[cur];
+  const P = { stmts: Statements, dash: Dashboard, req: Requests, ledger: Ledger, holders: Holders, clients: Clients, companies: Companies, portal: Portal, bailiffs: Bailiffs, fees: Fees, reports: Reports, profit: Profit, bills: Bills, monthly: Monthly, staff: Staff, tasks: Tasks, sess: SessionsPage, done: DonePage, cases: CasesPage, follow: FollowPage, lawyers: LawyersPage, works: WorksPage, books: Books, ...SET_P, archive: Archive, poas: Poas }[cur];
   const logo = settings.office?.logo;
   const openById = (id) => ctx.openCase(id);
   if (isAndroid || (!isElectron && matchMedia('(max-width: 700px)').matches)) return <AdminProvider value={ctx}><OpenCaseCtx.Provider value={openById}><div style={{ position: 'fixed', insetInline: 8, top: 'calc(8px + env(safe-area-inset-top))', zIndex: 70 }}><QuotaBar owner={isOwner} /></div><AdminMobile pendCount={pend.length} /></OpenCaseCtx.Provider></AdminProvider>;

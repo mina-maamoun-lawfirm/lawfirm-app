@@ -1,5 +1,5 @@
 import { h } from 'preact';
-import { openDeadlines, missingDecisions, caseTitle } from '../../core/cases.js';
+import { openDeadlines, missingDecisions, caseTitle, courtSessions } from '../../core/cases.js';
 import { overdueOut } from '../../core/archive.js';
 import { archSettings } from '../ArchiveParts.jsx';
 import { approveReq } from './Requests.jsx';
@@ -49,7 +49,7 @@ export function Dashboard() {
   const safe = +al.safe || 0, belowSafe = safe > 0 && calc.b.treasury < safe;
   const seeMoney = can('ledger_view');
   const openUnlinked = () => { try { sessionStorage.setItem('lf.ledgerOnly', 'link'); } catch { /* ignore */ } setPage('ledger'); };
-  const todaySess = (A.sessions || []).filter((x) => x.d === today()).sort((a, b) => (a.court || '').localeCompare(b.court || '') || String(a.circuit || '').localeCompare(String(b.circuit || '')));
+  const todaySess = courtSessions(A.sessions || [], A.cases || []).filter((x) => x.d === today()).sort((a, b) => (a.court || '').localeCompare(b.court || '') || String(a.circuit || '').localeCompare(String(b.circuit || '')));
   const overOut = overdueOut(A.archive || [], archSettings(settings).outDays, today()).length;
 
   return (
@@ -135,7 +135,7 @@ export function Dashboard() {
               {staleH.map((x) => <div class="alert amber" key={'s' + x.h}><Icon name="clock" /><span><b>{idx.hol[x.h]?.name}</b> معاه عهدة <Money v={x.bal} /> ومسوّاش من {toArDigits(x.days)} يوم</span></div>)}
               {calc.feeAlerts.map((f, i) => <div class={'alert ' + (f.overdue ? 'red' : 'amber')} key={'f' + i} style={{ cursor: 'pointer' }} onClick={() => setPage('fees')}><Icon name="hand-coins" /><span>{f.fee.type === 'sub' ? 'اشتراك' : 'قسط أتعاب'} <b>{idx.ent[f.fee.cc]?.name}</b> ({f.fee.case}) {money(f.inst.amt)} — {f.overdue ? `متأخر ${toArDigits(-f.left)} يوم` : f.left === 0 ? 'النهارده' : `بعد ${toArDigits(f.left)} يوم`}</span></div>)}
               {negClients.length > 0 && <div class="alert" style={{ cursor: 'pointer' }} onClick={() => setPage('stmts')}><Icon name="users" /><span>{toArDigits(negClients.length)} موكل رصيدهم بالسالب (عليهم للمكتب) بإجمالي <Money v={-negSum} /></span></div>}
-              {(() => { const sessions = A.sessions || []; const t = today(); const miss = toRecord(sessions, t).filter((x) => x.d < t).length, dl = openDeadlines(sessions, t).filter((x) => x.left <= 7); return (<>
+              {(() => { const sessions = courtSessions(A.sessions || [], A.cases || []); const t = today(); const miss = toRecord(sessions, t).filter((x) => x.d < t).length, dl = openDeadlines(sessions, t).filter((x) => x.left <= 7); return (<>
                 {dl.map((x) => <div key={'dl' + x.session.id} class={'alert ' + (x.left <= 3 ? 'red' : 'amber')} style={{ cursor: 'pointer' }} onClick={() => setPage('follow')}><Icon name="gavel" /><span>آخر ميعاد <b>{x.name}</b> في {x.session.title}: {fmtDate(x.due)} ({x.left < 0 ? 'فات' : x.left === 0 ? 'النهارده' : `فاضل ${toArDigits(x.left)} يوم`})</span></div>)}
                 {miss > 0 && <div class="alert red" style={{ cursor: 'pointer' }} onClick={() => setPage('sess')}><Icon name="scale" /><span>{toArDigits(miss)} جلسة عدّت ومفيش قرار متسجل — سجّلها من «الجلسات»</span></div>}
               </>); })()}

@@ -7,7 +7,7 @@ import { useAdmin, Top } from './AdminApp.jsx';
 import { Icon, Empty, run, toast, useLocal, SureButton, DateInput, MoreBtn } from '../kit.jsx';
 import { fmtDate, today, toArDigits } from '../format.js';
 import { TREASURY } from '../../core/calc.js';
-import { CASE_STATUS, caseTitle, daysBetween, openDeadlines, sessionsOf, caseStatus } from '../../core/cases.js';
+import { CASE_STATUS, caseTitle, daysBetween, openDeadlines, sessionsOf, caseStatus, courtSessions, workSessions } from '../../core/cases.js';
 import { caseCard, caseCards, CARD_FILTERS, lawyerLoad, sessionCounts, URGENT_DAYS } from '../../core/casecards.js';
 import { casesWithoutNext, sessionHolder } from '../../core/agenda.js';
 import { legalLists, currentCircuit, toRecord, findCourt } from '../../core/legal.js';
@@ -58,7 +58,8 @@ const firstName = (idx, id) => idx.hol[id]?.name?.split(' ')[0] || '';
 
 // ---------------------------------------------------------------- sessions
 export function SessionsBody() {
-  const { sessions = [], cases = [], can } = useAdmin();
+  const { sessions: allS = [], cases = [], can } = useAdmin();
+  const sessions = courtSessions(allS, cases); // court sessions only: the works' follow-ups are under «الأعمال الإدارية»
   const t = today();
   const cnt = useMemo(() => sessionCounts(sessions, t), [sessions, t]);
   const nRec = toRecord(sessions, t).length;
@@ -80,6 +81,11 @@ export function SessionsBody() {
       <Agenda range={range} setRange={setRange} />
     </section>
   </>);
+}
+/** «ما تم بالجلسات»: the sessions waiting for their decision, office-wide, on a page of its own. */
+export function DonePage() {
+  const { sessions = [], cases = [], can } = useAdmin();
+  return <><Top title="ما تم بالجلسات" /><div class="page"><SessionsDone sessions={courtSessions(sessions, cases)} cases={cases} showLawyer canCases={can('cases')} /></div></>;
 }
 export function SessionsPage() { return <><Top title="الجلسات" /><div class="page"><SessionsBody /></div></>; }
 
@@ -259,7 +265,15 @@ export function LawyersBody() {
 }
 export function LawyersPage() { return <><Top title="توزيع القضايا" /><div class="page"><LawyersBody /></div></>; }
 
-export function WorksPage() { return <><Top title="الأعمال الإدارية" /><div class="page"><WorkList /></div></>; }
+export function WorksPage() {
+  const { sessions = [], cases = [], can } = useAdmin();
+  const ws = workSessions(sessions, cases);
+  const n = toRecord(ws, today()).length;
+  return <><Top title="الأعمال الإدارية" /><div class="page">
+    {n > 0 && <section class="sec"><h3 class="sh"><Icon name="notebook-pen" />متابعات مستنية تسجيل ({num(n)})</h3><SessionsDone sessions={ws} cases={cases} showLawyer canCases={can('cases')} work /></section>}
+    <WorkList />
+  </div></>;
+}
 
 // ---------------------------------------------------------------- the case file
 /** One thing the owner has to do for this case, with its button. */

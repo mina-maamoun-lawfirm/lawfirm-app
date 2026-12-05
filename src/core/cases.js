@@ -109,3 +109,21 @@ export function withSummary(c, sessions) {
   for (const s of sessions) if (s.status === 'done' && (s.id === l.id || s.d >= l.d)) return sessions;
   return [...sessions, { ...l, caseId: c.id, status: 'done', h: '', fromSummary: true }];
 }
+
+/**
+ * Sessions of court cases apart from the follow-ups of administrative works (both live in «sessions»), so each list shows
+ * its own: the sessions pages show court sessions only, the works pages the works' follow-ups. Cached per (sessions, cases).
+ */
+const splitCache = new WeakMap();
+export function splitSessions(sessions = [], cases = []) {
+  const hit = splitCache.get(sessions);
+  if (hit && hit.cases === cases) return hit.v;
+  const work = new Set();
+  for (const c of cases || []) if (c.work) work.add(c.id);
+  const v = { court: [], work: [] };
+  for (const s of sessions || []) (work.has(s.caseId) ? v.work : v.court).push(s);
+  splitCache.set(sessions, { cases, v });
+  return v;
+}
+export const courtSessions = (sessions, cases) => splitSessions(sessions, cases).court;
+export const workSessions = (sessions, cases) => splitSessions(sessions, cases).work;

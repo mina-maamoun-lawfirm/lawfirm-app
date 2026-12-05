@@ -5,7 +5,7 @@ import { Money, Modal, Field, Combo, run, toast, Empty, Icon, SureButton, useLoc
 import { fmtDate, today, toArDigits, timeAgo } from '../format.js';
 import { loose } from '../../core/lists.js';
 import { TREASURY } from '../../core/calc.js';
-import { CASE_KINDS, DEGREES, CASE_STATUS, caseStatus, openDeadlines, missingDecisions, caseTitle, addDays, daysBetween, deadlineTypes, DEFAULT_DEADLINES, sessionsOf } from '../../core/cases.js';
+import { CASE_KINDS, DEGREES, CASE_STATUS, caseStatus, openDeadlines, missingDecisions, caseTitle, addDays, daysBetween, deadlineTypes, DEFAULT_DEADLINES, sessionsOf, courtSessions } from '../../core/cases.js';
 import { DecisionModal, NewDecision, judgmentDay } from '../Decision.jsx';
 import { CaseForm, emptyCase, WorkForm, emptyWork } from '../CaseForm.jsx';
 import { legalLists, canonCourt, findCourt, findCircuit, withCourt, currentCircuit, toRecord, workProgress, fixCourtName } from '../../core/legal.js';
@@ -140,7 +140,8 @@ export function CourtNamesFix() {
 
 // ---------------------------------------------------------------- agenda
 export function Agenda({ range, setRange }) {
-  const { sessions = [], lists, idx, db, user, settings, can, openCase } = useAdmin();
+  const { sessions: allS = [], cases = [], lists, idx, db, user, settings, can, openCase } = useAdmin();
+  const sessions = courtSessions(allS, cases); // the works' follow-ups are under «الأعمال الإدارية», not in the sessions roll
   const { cIdx } = useCaseIndex();
   const t = today();
   const [from, setFrom] = useState(t);

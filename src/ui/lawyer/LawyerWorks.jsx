@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useApp, Icon, Empty, useLocal } from '../kit.jsx';
 import { today, toArDigits } from '../format.js';
 import { loose } from '../../core/lists.js';
-import { legalLists } from '../../core/legal.js';
+import { legalLists, toRecord } from '../../core/legal.js';
+import { workSessions } from '../../core/cases.js';
+import { SessionsDone } from '../SessionsDone.jsx';
 import { inoLabel } from '../../core/works.js';
 import { worksWatch } from '../../core/lawyerWork.js';
 import { NewCaseModal } from './MySessions.jsx';
@@ -12,7 +14,7 @@ import { FileList, ViewToggle, useFileView } from '../FileViews.jsx';
 import { fileInfo } from '../../core/lawyerSessions.js';
 
 export function LawyerWorks({ cases, sessions, extraEnts = [], poas = [], onOpenCase, onNeedFiles }) {
-  const { idx, settings } = useApp();
+  const { idx, settings, can } = useApp();
   const [f, setF] = useLocal('lworksFilter', 'open'), [q, setQ] = useState(''), [newWork, setNewWork] = useState(false);
   const [view, setView] = useFileView();
   useEffect(() => { if (newWork) onNeedFiles?.(); }, [newWork]);
@@ -25,7 +27,11 @@ export function LawyerWorks({ cases, sessions, extraEnts = [], poas = [], onOpen
   const n = (k) => rows.filter((r) => (k === 'open' ? ['late', 'soon', 'open'].includes(r.state) : r.state === k)).length;
   const list = rows.filter((r) => (f === 'all' || (f === 'open' ? ['late', 'soon', 'open', 'pending'].includes(r.state) : r.state === f))
     && (!q.trim() || loose([r.c.workType, r.c.subject, r.c.court, inoLabel(r.c), idx.ent[r.c.cc]?.name, ...(r.c.lawyers || []).map((x) => idx.hol[x]?.name)].join(' ')).includes(loose(q))));
+  // the works' follow-ups that passed with nothing recorded: recorded here, not with the court sessions
+  const ws = workSessions(sessions, cases);
+  const nRec = toRecord(ws, t).length;
   return (<>
+    {nRec > 0 && <div class="card" style={{ display: 'grid', gap: 8 }}><b><Icon name="notebook-pen" /> متابعات مستنية تسجيل ({toArDigits(nRec)})</b><SessionsDone sessions={ws} cases={cases} canCases={can('cases')} showLawyer work /></div>}
     <div class="card row" style={{ gap: 8 }}>
       <button class="btn pri fixed" onClick={() => setNewWork(true)}><Icon name="plus" />عمل إداري جديد</button>
       <input value={q} onInput={(e) => setQ(e.target.value)} placeholder="دوّر بالنوع أو الموكل أو الجهة أو الرقم أو المحامي" style={{ flex: '2 1 200px' }} />

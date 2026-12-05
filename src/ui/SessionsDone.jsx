@@ -53,16 +53,16 @@ function Line({ s, c, L, showLawyer, canCases, all }) {
 }
 
 /** sessions: the ones this person may record (all for the office, his own for a lawyer). */
-export function SessionsDone({ sessions, cases, showLawyer, canCases }) {
+export function SessionsDone({ sessions, cases, showLawyer, canCases, work }) {
   const { settings } = useApp();
   const [limit, setLimit] = useState(30);
   const L = legalLists(settings, cases);
   const cIdx = Object.fromEntries(cases.map((c) => [c.id, c]));
   const list = toRecord(sessions, today());
-  if (!list.length) return <Empty>كله اتسجل — مفيش جلسات مستنية قرار</Empty>;
+  if (!list.length) return <Empty>{work ? 'كله اتسجل — مفيش متابعات مستنية تسجيل' : 'كله اتسجل — مفيش جلسات مستنية قرار'}</Empty>;
   const late = list.filter((s) => s.d < today()).length;
   return (<>
-    <div class="mute" style={{ fontSize: 13 }}>{late ? `فيه ${toArDigits(late)} جلسة عدّت من غير قرار، وفوقهم الأقدم. ` : ''}اختار القرار وميعاد الجلسة الجاية واحفظ، والجلسة الجاية هتترحّل على جدول الجلسات لوحدها.</div>
+    <div class="mute" style={{ fontSize: 13 }}>{work ? <>{late ? `فيه ${toArDigits(late)} متابعة عدّت من غير ما يتسجل اللي تم فيها، وفوقهم الأقدم. ` : ''}اكتب اللي تم وميعاد المتابعة الجاية واحفظ.</> : <>{late ? `فيه ${toArDigits(late)} جلسة عدّت من غير قرار، وفوقهم الأقدم. ` : ''}اختار القرار وميعاد الجلسة الجاية واحفظ، والجلسة الجاية هتترحّل على جدول الجلسات لوحدها.</>}</div>
     {list.slice(0, limit).map((s) => <Line key={s.id} s={s} c={cIdx[s.caseId]} L={L} showLawyer={showLawyer} canCases={canCases} all={sessions} />)}
     {list.length > limit && <button class="btn" onClick={() => setLimit(limit + 30)}>اعرض أكتر ({toArDigits(list.length - limit)} لسه)</button>}
   </>);
