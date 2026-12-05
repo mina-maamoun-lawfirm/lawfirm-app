@@ -83,11 +83,22 @@ export function attendanceMonth({ ym, checks = [], fixes = {}, leaves = [], work
     else st = 'missing';
     return { d, st, check: ck || null, fix: fx || null, work, flags: flagsOf[d], held: held[d], lateBy: expInfo.get(d)?.late || 0 };
   });
+  // a day off (Friday…) is paid only if he wasn't absent on both sides of it: the work day before it and the work day after
+  // it (inside the month) both absences → that day off is lost too (otherwise someone who never came still got the Fridays)
+  const isAbs = (x) => x && (x.st === 'missing' || x.st === 'absent') && !(x.st === 'missing' && x.d >= today);
+  days.forEach((x, i) => {
+    if (x.st !== 'off' || x.work || (start && x.d < start)) return;
+    let b = i - 1; while (b >= 0 && !days[b].work) b--;
+    let a = i + 1; while (a < days.length && !days[a].work) a++;
+    const before = b >= 0 ? days[b] : null, after = a < days.length ? days[a] : null;
+    if (!before && !after) return;
+    if ((before ? isAbs(before) : true) && (after ? isAbs(after) : true) && !(after && after.d >= today)) x.lost = true;
+  });
   const count = (s) => days.filter((x) => x.st === s).length;
   // first month: he is paid only from his start date (calendar days on a 30-day month), so the days before it are deducted
   const before = start ? days.filter((x) => x.d < start).length : 0;
   const preStart = before ? 30 - Math.min(days.length - before, 30) : 0;
-  return { days, preStart, startDay: before && before < days.length ? start : '', present: count('present') + count('court') + count('mission') + count('exp'), exp: count('exp'), holiday: count('hol'), leave: count('leave'), absent: count('absent'), missing: days.filter((x) => x.st === 'missing' && x.d < today).length, flagged: days.filter((x) => x.flags.length).length, held: days.filter((x) => x.held).length };
+  return { days, preStart, startDay: before && before < days.length ? start : '', present: count('present') + count('court') + count('mission') + count('exp'), exp: count('exp'), holiday: count('hol'), leave: count('leave'), absent: count('absent'), missing: days.filter((x) => x.st === 'missing' && x.d < today).length, restLost: days.filter((x) => x.lost).length, flagged: days.filter((x) => x.flags.length).length, held: days.filter((x) => x.held).length };
 }
 
 /** Days a day-rate employee is paid for: days worked + leave days + his share of the official holidays that fell on his work days. */
@@ -156,12 +167,14 @@ export function payLine({ salary = 0, allowance = 0, absent = 0, bonus = [], ded
   const b = r2(bonus.reduce((a, x) => a + (+x.amt || 0), 0)), dd = r2(deduct.reduce((a, x) => a + (+x.amt || 0), 0));
   const rate = perDay ? r2(+salary || 0) : r2((+salary || 0) / 30);
   const base = perDay ? r2(rate * (+days || 0)) : (+salary || 0);
-  const absentAmt = perDay ? 0 : r2(rate * (+absent || 0));
+  // an absence costs salary ÷ 30 and allowance ÷ 30; never more than the month itself
+  const absentAmt = perDay ? 0 : r2(Math.min((+salary || 0) + (+allowance || 0), (rate + (+allowance || 0) / 30) * (+absent || 0)));
   const gross = r2(base + (+allowance || 0) + b);
   // days of the month before he started (monthly pay only): salary and allowance both, at ÷ 30 a day
   const pre = perDay ? 0 : Math.min(30, Math.max(0, +preStart || 0));
   const preAmt = pre ? r2(rate * pre + (+allowance || 0) / 30 * pre) : 0;
-  const net = r2(gross - absentAmt - preAmt - dd - (+advance || 0));
+  const cut = Math.min(r2(absentAmt + preAmt), r2((+salary || 0) + (+allowance || 0))); // absence + before-start can't pass the month
+  const net = r2(gross - cut - dd - (+advance || 0));
   return { preStart: pre, preAmt, salary: base, allowance: +allowance || 0, bonusTotal: b, deductTotal: dd, dayRate: rate, absent: perDay ? 0 : (+absent || 0), absentAmt, advance: +advance || 0, gross, net, perDay: !!perDay, days: perDay ? (+days || 0) : 0 };
 }
 
@@ -179,4 +192,20 @@ export function quietDays(results = [], today, skip = []) {
     if (mine.length >= 2 && mine.every((y) => y.st === 'missing')) out.push(x.d);
   });
   return out;
+}
+
+/**
+ * Leave days of month ym that go past his yearly balance (they are not paid: an absence on a monthly salary, an unpaid day
+ * when paid by the day). Earlier months of the same year use up the balance first.
+ * leaves: his approved leaves; fixesByMonth: {ym: {date: {st}}} of the same year; leaveInMonth: leave days in ym (attendanceMonth().leave).
+ */
+export function leaveOver({ ym, leaveDays = 21, leaves = [], fixesByMonth = {}, workDays = DEFAULT_WORKDAYS, holidays = [], leaveInMonth = 0 }) {
+  if (!leaveInMonth) return 0;
+  const year = ym.slice(0, 4), first = `${ym}-01`;
+  const prev = new Date(first + 'T12:00:00Z'); prev.setUTCDate(0); const prevEnd = prev.toISOString().slice(0, 10);
+  const before = leaves.filter((l) => l.from < first).map((l) => ({ ...l, to: (l.to || l.from) > prevEnd ? prevEnd : (l.to || l.from) }));
+  const fx = {}; for (const m in fixesByMonth) if (m.startsWith(year) && m < ym) Object.assign(fx, fixesByMonth[m]);
+  const taken = year === prevEnd.slice(0, 4) ? leaveTaken({ year, leaves: before, fixes: fx, workDays, holidays }) : 0;
+  const left = Math.max(0, (+leaveDays || 0) - taken);
+  return Math.max(0, leaveInMonth - left);
 }

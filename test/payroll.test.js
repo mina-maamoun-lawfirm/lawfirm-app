@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { attendanceMonth, leaveTaken, advanceDue, payLine, knownPlace, parseLatLng, workDaysBetween, paidDays, expenseDaysOf, expenseInfoOf, quietDays } from '../src/core/payroll.js';
+import { attendanceMonth, leaveTaken, advanceDue, payLine, knownPlace, parseLatLng, workDaysBetween, paidDays, expenseDaysOf, expenseInfoOf, quietDays, leaveOver } from '../src/core/payroll.js';
 test('attendance month statuses', () => {
   const a = attendanceMonth({ ym: '2026-11', today: '2026-11-10',
     checks: [{ d: '2026-11-01', at: 2, place: 'office' }, { d: '2026-11-02', at: 1, place: 'court' }],
@@ -19,7 +19,7 @@ test('leave taken, workdays', () => {
 test('advances and pay line', () => {
   const adv = { amt: 3000, months: 4, start: '2026-11' };
   expect(advanceDue(adv, '2026-10')).toBe(0); expect(advanceDue(adv, '2026-11')).toBe(750); expect(advanceDue(adv, '2027-02', 2700)).toBe(300);
-  expect(payLine({ salary: 9000, allowance: 500, absent: 2, bonus: [{ amt: 1000 }], deduct: [{ amt: 200 }], advance: 750 })).toMatchObject({ dayRate: 300, absentAmt: 600, gross: 10500, net: 8950 });
+  expect(payLine({ salary: 9000, allowance: 500, absent: 2, bonus: [{ amt: 1000 }], deduct: [{ amt: 200 }], advance: 750 })).toMatchObject({ dayRate: 300, absentAmt: 633.33, gross: 10500, net: 8916.67 }); // absence: (9000 + 500) ÷ 30 a day
 });
 test('work days from expenses, official holidays and a day-rate lawyer (Sun / Tue / Thu)', () => {
   const requests = [
@@ -137,13 +137,41 @@ test('expenses recorded under his name in the ledger count too (months imported 
 test('first month: paid only from the start date (30-day month basis)', () => {
   // started Mon 23 Nov, Sat–Thu, came 3 days → 4 work days missing after start, 22 calendar days before start
   const a = attendanceMonth({ ym: '2026-11', today: '2026-12-04', start: '2026-11-23', checks: ['2026-11-23', '2026-11-24', '2026-11-25'].map((d) => ({ d, at: 1, place: 'office' })) });
-  expect(a).toMatchObject({ present: 3, missing: 4, preStart: 22, startDay: '2026-11-23' });
-  const p = payLine({ salary: 6000, allowance: 300, absent: a.absent + a.missing, preStart: a.preStart });
-  expect(p).toMatchObject({ absentAmt: 800, preAmt: 4620, net: 880 }); // 6000 + 300 − 4×200 − 22×(200+10)
+  expect(a).toMatchObject({ present: 3, missing: 4, restLost: 1, preStart: 22, startDay: '2026-11-23' }); // Fri 27: absent Thu 26 and Sat 28
+  const p = payLine({ salary: 6000, allowance: 300, absent: a.absent + a.missing + a.restLost, preStart: a.preStart });
+  expect(p).toMatchObject({ absentAmt: 1050, preAmt: 4620, net: 630 }); // = the 3 days he came × (200 + 10)
   // a 31-day month started on the 2nd: 30 days left → nothing deducted; no start date → nothing either
   expect(attendanceMonth({ ym: '2026-12', today: '2026-12-01', start: '2026-12-02' }).preStart).toBe(0);
   expect(attendanceMonth({ ym: '2026-11', today: '2026-12-01' }).preStart).toBe(0);
   // started after this month → the whole month is before the start
   expect(attendanceMonth({ ym: '2026-10', today: '2026-12-01', start: '2026-11-23' }).preStart).toBe(30);
   expect(payLine({ salary: 6000, perDay: true, days: 3, preStart: 22 }).preAmt).toBe(0);
+});
+
+test('a day off is lost when he was absent the work day before and after it; never below zero', () => {
+  const work = [6, 0, 1, 2, 3, 4];
+  const none = attendanceMonth({ ym: '2026-11', today: '2026-12-05', workDays: work });
+  expect(none).toMatchObject({ missing: 26, restLost: 4 });
+  expect(payLine({ salary: 6000, allowance: 500, absent: none.missing + none.restLost }).net).toBe(0);
+  // came every Sunday–Thursday but never on Saturdays: Fridays stay paid (he came the day before each one)
+  const thu = attendanceMonth({ ym: '2026-11', today: '2026-12-05', workDays: work, checks: ['2026-11-05', '2026-11-12', '2026-11-19', '2026-11-26'].map((d) => ({ d, at: 1 })) });
+  expect(thu.restLost).toBe(0);
+  // the month still running: a Friday whose next work day hasn't come yet is not lost
+  const dec = attendanceMonth({ ym: '2026-12', today: '2026-12-05', workDays: work });
+  expect(dec.days.find((x) => x.d === '2026-12-04').lost).toBeFalsy();
+});
+
+test('leave past the yearly balance is not paid', () => {
+  const work = [6, 0, 1, 2, 3, 4];
+  // 21 days a year: 20 used Jan–Oct, 3 taken in November → 2 over
+  const leaves = [{ from: '2026-03-01', to: '2026-03-23' }, { from: '2026-11-01', to: '2026-11-03' }];
+  const taken = leaveTaken({ year: 2026, leaves: [leaves[0]], workDays: work });
+  expect(taken).toBe(20);
+  const a = attendanceMonth({ ym: '2026-11', today: '2026-12-05', workDays: work, leaves: [leaves[1]] });
+  expect(a.leave).toBe(3);
+  expect(leaveOver({ ym: '2026-11', leaveDays: 21, leaves, workDays: work, leaveInMonth: a.leave })).toBe(2);
+  expect(leaveOver({ ym: '2026-11', leaveDays: 30, leaves, workDays: work, leaveInMonth: a.leave })).toBe(0);
+  expect(leaveOver({ ym: '2026-03', leaveDays: 21, leaves, workDays: work, leaveInMonth: 20 })).toBe(0);
+  // a new year starts a new balance
+  expect(leaveOver({ ym: '2027-01', leaveDays: 21, leaves, workDays: work, leaveInMonth: 3 })).toBe(0);
 });
