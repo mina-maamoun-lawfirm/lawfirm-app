@@ -393,6 +393,8 @@ export function createDb(F, fs) {
     },
     /** quiet: the caller refreshes the case summary itself once (saving many sessions of one case). */
     saveSession: async (v, { quiet } = {}) => { const { id, ...rest } = v; await F.setDoc(d('sessions', id || newId()), JSON.parse(JSON.stringify(rest))); if (rest.status === 'done' && !quiet) await api.refreshCaseSummary(rest.caseId); },
+    /** Only these fields of a session (a lawyer recording an old session's decision: the rules let him change these on his own). */
+    patchSession: (id, patch) => F.setDoc(d('sessions', id), JSON.parse(JSON.stringify(patch)), { merge: true }),
     deleteSession: async (id, caseId) => { await F.deleteDoc(d('sessions', id)); if (caseId) await api.refreshCaseSummary(caseId); },
     /** Records what happened at a session and, if given, creates the next one (assigned to the same lawyer). */
     recordDecision: async (s, { decision, note, next, deadline, judgment, circuit, summary, need, att }, by) => {

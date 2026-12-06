@@ -46,7 +46,7 @@ import { toRecord } from '../../core/legal.js';
 import { casesWithoutNext } from '../../core/agenda.js';
 import { markPending } from '../../core/edits.js';
 import { overLimit, lastStatement, unsnoozed } from '../../core/monthly.js';
-import { SettingsPage, settingsPages } from './Settings.jsx';
+import { SettingsPage, settingsPages, PastSessionsSwitch } from './Settings.jsx';
 const SET_KEYS = ['office', 'lists', 'legal', 'timing', 'users', 'data', 'audit'];
 // one stable component per settings page (made once, so a page keeps its state between renders)
 const SET_P = Object.fromEntries(SET_KEYS.map((k) => ['set_' + k, () => <SettingsPage k={k} />]));
@@ -312,7 +312,7 @@ export function AdminApp() {
       </header>
       {!landing && pageDoor.items.length > 1 && <div class="sub back"><button class="bk" onClick={() => openDoor(pageDoor)}><Icon name="arrow-right" size={16} />{pageDoor.name}</button><span class="crumb">{(NAV.find((x) => x[0] === cur) || [])[1]}</span></div>}
       <main class="main">
-        <AdminProvider value={ctx}><OpenCaseCtx.Provider value={openById}><div style={{ padding: '0 24px' }}><QuotaBar owner={isOwner} /><UpdateBanner /></div>{landing ? <DoorSurface door={door} open={go} /> : caseFileId ? <CaseFilePage /> : <P />}</OpenCaseCtx.Provider></AdminProvider>
+        <AdminProvider value={ctx}><OpenCaseCtx.Provider value={openById}><div style={{ padding: '0 24px' }}><QuotaBar owner={isOwner} /><UpdateBanner />{isOwner && <PastSessionsSwitch compact />}</div>{landing ? <DoorSurface door={door} open={go} /> : caseFileId ? <CaseFilePage /> : <P />}</OpenCaseCtx.Provider></AdminProvider>
       </main>
       {pal && <SearchPalette A={ctx} pages={NAV} go={go} onClose={() => setPal(false)} />}
     </div>

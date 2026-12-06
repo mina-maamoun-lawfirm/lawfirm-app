@@ -457,6 +457,7 @@ function Data() {
   const exportCarry = () => saveWorkbook([['ترحيل', sheetFromAoA([[`ترحيل الأرصدة من سنة ${year} لسنة ${+year + 1}`], [], ['رصيد الخزنة الختامي', yb.treasury], [], ['صاحب العهدة', 'الرصيد'], ...lists.holders.filter((x) => !x.treasury && yb.holders[x.id]).map((x) => [x.name, yb.holders[x.id]]), [], ['الموكل / الشركة', 'الرصيد'], ...lists.entities.filter((e) => e.id !== lists.officeCc && yb.ccs[e.id]).map((e) => [e.name, yb.ccs[e.id]])], [40, 14])]], `ترحيل ${year}.xlsx`);
   return (
     <>
+      {(isOwner || can('settings')) && <PastSessionsSwitch />}
       <ImportBox />
       <section class="card form">
         <h3><Icon name="hard-drive-download" />النسخ الاحتياطي</h3>
@@ -567,4 +568,23 @@ function Audit() {
         </>}
       </div>))}</div>}
   </>);
+}
+
+/** While the old work is being entered: lawyers may record sessions that already passed, straight into the case file. */
+export function PastSessionsSwitch({ compact }) {
+  const { settings, db } = useAdmin();
+  const on = !!settings.pastSessions;
+  // closing it: every case's summary (last session, status) is worked out again from all its sessions, old ones included
+  const set = (v) => run(async () => { await db.saveSettings({ pastSessions: v }); if (!v) await db.backfillSummaries(); }, v ? 'اتفتح تسجيل الجلسات القديمة للمحامين' : 'اتقفل، واتحدّث آخر جلسة وحالة كل قضية');
+  if (compact) return on ? <div class="alert amber" style={{ flexWrap: 'wrap' }}><Icon name="history" /><span style={{ flex: 1 }}>تسجيل الجلسات القديمة مفتوح للمحامين. اقفله لما تخلصوا تسجيل الشغل القديم.</span><button class="btn sm" onClick={() => set(false)}>اقفله</button></div> : null;
+  return (
+    <section class="card form">
+      <h3><Icon name="history" />تسجيل الجلسات القديمة</h3>
+      <p class="mute" style={{ margin: 0 }}>الشيت القديم كان فيه آخر جلسة بس لكل قضية. افتح ده لحد ما المحامين يسجلوا الجلسات اللي فاتت: هيلاقوا في ملف كل قضية زرار «+ جلسة قديمة» يكتبوا فيه التاريخ والقرار، وبتتسجل على طول من غير اعتماد. ولما تخلصوا اقفله: الوضع يرجع زي ما هو، وآخر جلسة وحالة كل قضية بتتحسب من جديد من كل الجلسات (مرة واحدة).</p>
+      <div class="row" style={{ gap: 10 }}>
+        <span class={'tag ' + (on ? 'amber' : '')}>{on ? 'مفتوح دلوقتي' : 'مقفول'}</span>
+        {on ? <button class="btn" onClick={() => set(false)}><Icon name="lock" />اقفله</button> : <button class="btn pri" onClick={() => set(true)}><Icon name="lock-open" />افتحه للمحامين</button>}
+      </div>
+    </section>
+  );
 }

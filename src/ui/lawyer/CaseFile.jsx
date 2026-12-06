@@ -4,7 +4,7 @@ import { h } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 import { useApp, Icon, Modal, Field, run, toast, DateInput, SureButton } from '../kit.jsx';
 import { fmtDate, today, toArDigits } from '../format.js';
-import { caseTitle, CASE_STATUS, caseStatus, sessionsOf } from '../../core/cases.js';
+import { caseTitle, CASE_STATUS, caseStatus, sessionsOf, addDays } from '../../core/cases.js';
 import { inoLabel } from '../../core/works.js';
 import { legalLists, currentCircuit, canonCourt } from '../../core/legal.js';
 import { CaseForm, WorkForm } from '../CaseForm.jsx';
@@ -49,6 +49,19 @@ export function CaseFile({ id, cases, sessions, edits = [], extraEnts = [], arch
     const changes = diffCase(c, next);
     if (!Object.keys(changes).length) return toast('مفيش تغيير تبعته');
     if (await propose({ kind: 'case', changes, ...(note.trim() ? { note: note.trim() } : {}) }, 'اتبعت للمكتب علشان يعتمده')) setMode('view');
+  };
+  // the office opened recording the old work (settings.pastSessions): a session that passed goes straight into the file
+  const [past, setPast] = useState(null);
+  const savePast = async () => {
+    if (!past.d || past.d >= today()) return toast('اختار تاريخ فات');
+    if (!past.decision.trim()) return toast(c.work ? 'اكتب اللي تم' : 'اكتب القرار');
+    if (sessions.some((x) => x.caseId === c.id && x.d === past.d)) return toast(`فيه ${c.work ? 'متابعة' : 'جلسة'} في نفس اليوم ده`);
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    const ok = await run(async () => {
+      await db.saveSession({ id, caseId: c.id, d: past.d, h: me.h, court: c.court || '', circuit: c.circuit || '', cc: c.cc || '', title: caseTitle(c), status: 'upcoming', ts: Date.now(), by: user.uid });
+      await db.patchSession(id, { decision: past.decision.trim(), note: past.note.trim(), status: 'done', doneAt: Date.now(), doneBy: user.uid });
+    }, `${c.work ? 'المتابعة' : 'الجلسة'} اتسجلت — سجّل اللي قبلها أو دوس «خلصت»`);
+    if (ok) setPast({ d: '', decision: '', note: '' });
   };
   const sendSession = async () => {
     const pr = sessionProblem(add, today()); if (pr) return toast(pr);
@@ -130,6 +143,7 @@ export function CaseFile({ id, cases, sessions, edits = [], extraEnts = [], arch
         <div class="acts" style={{ justifyContent: 'flex-start' }}>
           <button class="btn pri" onClick={startEdit}><Icon name="pencil" />{c.work ? 'اقترح تعديل بيانات العمل' : 'اقترح تعديل بيانات القضية'}</button>
           <button class="btn" onClick={() => { setAdd(''); setAddNote(''); setMode('session'); }}><Icon name="calendar-plus" />{c.work ? 'اقترح متابعة' : 'اقترح جلسة'}</button>
+          {settings.pastSessions && !c.pending && <button class="btn" onClick={() => { setPast({ d: '', decision: '', note: '' }); setMode('past'); }}><Icon name="history" />{c.work ? '+ متابعة قديمة' : '+ جلسة قديمة'}</button>}
           <button class="btn" onClick={() => { setText(''); setMode('note'); }}><Icon name="notebook-pen" />اقترح ملاحظة</button>
           {onExpense && <button class="btn" onClick={() => onExpense(c)}><Icon name="receipt" />مصروف على الملف</button>}
           {onTask && <button class="btn" onClick={() => onTask(c)}><Icon name="list-checks" />مهمة على الملف</button>}
@@ -148,6 +162,16 @@ export function CaseFile({ id, cases, sessions, edits = [], extraEnts = [], arch
         <Field label={c.work ? 'ميعاد المتابعة' : 'ميعاد الجلسة'}><DateInput value={add} min={today()} onInput={(e) => setAdd(e.target.value)} style={{ maxWidth: 220 }} /></Field>
         <Field label="ملاحظة (اختياري)"><input value={addNote} onInput={(e) => setAddNote(e.target.value)} /></Field>
         <div class="acts"><button class="btn pri" onClick={sendSession}>ابعت للاعتماد</button><button class="btn" onClick={() => setMode('view')}>إلغاء</button></div>
+      </div>}
+      {mode === 'past' && past && <div class="form">
+        <div class="alert amber" style={{ margin: 0 }}><Icon name="history" /><span>{c.work ? 'متابعة' : 'جلسة'} فاتت ومش متسجلة في الملف: بتتسجل على طول باسمك (المكتب فاتح تسجيل الشغل القديم دلوقتي).</span></div>
+        <div class="f2">
+          <Field label={c.work ? 'تاريخ المتابعة' : 'تاريخ الجلسة'}><DateInput value={past.d} max={addDays(today(), -1)} onInput={(e) => setPast({ ...past, d: e.target.value })} /></Field>
+          <Field label={c.work ? 'اللي تم' : 'القرار'}><input value={past.decision} list="past-dec" onInput={(e) => setPast({ ...past, decision: e.target.value })} placeholder={c.work ? 'مثلًا: تقديم الطلب' : 'مثلًا: تأجيل للاطلاع'} /><datalist id="past-dec">{(c.work ? [] : L.allDecisions || []).map((x) => <option key={x} value={x} />)}</datalist></Field>
+        </div>
+        <Field label="ملاحظة (اختياري)"><input value={past.note} onInput={(e) => setPast({ ...past, note: e.target.value })} /></Field>
+        {past.d && sessions.some((x) => x.caseId === c.id && x.d === past.d) && <div class="alert red" style={{ margin: 0 }}><Icon name="copy" />فيه {c.work ? 'متابعة' : 'جلسة'} متسجلة في نفس اليوم ده في الملف.</div>}
+        <div class="acts"><button class="btn pri" onClick={savePast}>سجّلها</button><button class="btn" onClick={() => setMode('view')}>خلصت</button></div>
       </div>}
       {mode === 'note' && <div class="form">
         <Field label={c.work ? 'ملاحظة المتابعة' : 'ملاحظة على الملف'} hint="بتتسجّل في الخط الزمني للملف بتاريخ النهارده واسمك بعد ما المكتب يعتمدها."><textarea value={text} onInput={(e) => setText(e.target.value)} rows={4} autofocus /></Field>
