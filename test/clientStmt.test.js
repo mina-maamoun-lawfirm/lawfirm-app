@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { clientSheet, nextPeriodStart } from '../src/core/clientStmt.js';
+import { clientSheet, nextPeriodStart, carriedDirs } from '../src/core/clientStmt.js';
 test('client sheet like the office template', () => {
   const rows = [
     { cc: 'A', d: '2026-01-01', ana: 'carry', o: 1800 },
@@ -15,4 +15,25 @@ test('client sheet like the office template', () => {
   expect(c).toMatchObject({ total: 50, prevDue: 500, due: 550 });
   expect(nextPeriodStart([{ to: '2026-01-31' }, { to: '2026-02-28' }], '2026-01-01').from).toBe('2026-03-01');
   expect(nextPeriodStart([], '2026-01-01').from).toBe('2026-01-01');
+});
+
+import fs from 'node:fs';
+import * as XLSX from 'xlsx';
+import { importWorkbook } from '../src/core/importSheet.js';
+import { allBalances } from '../src/core/calc.js';
+test('carried custody and carried expenses show apart; the amount due is unchanged', () => {
+  const r = importWorkbook(XLSX, fs.readFileSync('test/sheet.xlsm'));
+  const car = carriedDirs(r.lists), b = allBalances(r.rows, r.lists.officeCc);
+  let withCustody = 0;
+  for (const cc of Object.keys(b.ccs)) {
+    if (cc === r.lists.officeCc) continue;
+    for (const from of ['2026-01-01', '2026-03-01']) {
+      const s = clientSheet(r.rows, cc, { from, to: '2026-12-31', carried: car });
+      const net = s.prevLines.reduce((a, l) => a + (l.owed ? l.amt : -l.amt), 0);
+      expect(Math.round(net * 100) / 100).toBe(s.prevDue);
+      expect(s.due).toBeCloseTo(-b.ccs[cc], 2);
+      if (s.prevLines.some((l) => l.key === 'cIn')) withCustody++;
+    }
+  }
+  expect(withCustody).toBeGreaterThan(0);
 });

@@ -16,7 +16,7 @@ const yearStart = () => `${today().slice(0, 4)}-01-01`;
 
 export function sheetMessage(client, sheet, period, settings) {
   const due = sheet.due;
-  return `السيد/ ${client}\nتحية طيبة وبعد،\nمرفق كشف حساب المصروفات ${period}.\nإجمالي المصروفات: ${money2(sheet.total)} جنيه\nالعهدة المسلّمة: ${money2(sheet.dep)} جنيه${sheet.prevDue ? `\nرصيد الفترة السابقة: ${money2(Math.abs(sheet.prevDue))} جنيه ${sheet.prevDue > 0 ? '(مستحق للمكتب)' : '(لصالحكم)'}` : ''}\n${due >= 0 ? 'الرصيد المستحق للمكتب' : 'الرصيد لصالحكم'}: ${money2(Math.abs(due))} جنيه\n\n${settings.office?.name || 'مكتب مينا مأمون للاستشارات القانونية'}`;
+  return `السيد/ ${client}\nتحية طيبة وبعد،\nمرفق كشف حساب المصروفات ${period}.\nإجمالي المصروفات: ${money2(sheet.total)} جنيه\nالعهدة المسلّمة: ${money2(sheet.dep)} جنيه${(sheet.prevLines || []).map((l) => `\n${l.label}: ${money2(l.amt)} جنيه ${l.owed ? '(مستحق للمكتب)' : '(لصالحكم)'}`).join('')}\n${due >= 0 ? 'الرصيد المستحق للمكتب' : 'الرصيد لصالحكم'}: ${money2(Math.abs(due))} جنيه\n\n${settings.office?.name || 'مكتب مينا مأمون للاستشارات القانونية'}`;
 }
 
 /** Makes the client PDF (desktop), shows its folder and opens WhatsApp with the message. */
@@ -44,7 +44,7 @@ export function ClientSheetPanel({ cc }) {
   const office = { ...settings.office, color: settings.theme?.primary };
   if (!ent) return null;
   const pdf = () => printClientStatement({ office, client: ent.name, period, sheet, idx, details }, `كشف حساب ${ent.name} ${from} - ${to}.pdf`);
-  const xl = () => saveWorkbook([['كشف الحساب', sheetFromAoA([['كشف حساب لبند المصروفات الخاص بـ', ent.name], [period], [], ['م', 'البيان', 'المبلغ'], ...sheet.items.map((x, i) => [i + 1, idx.ana[x.ana]?.name, x.amt]), ['', 'الإجمالي', sheet.total], [], ...(sheet.prevDue ? [['', 'رصيد الفترة السابقة', sheet.prevDue]] : []), ['', 'العهدة المسلّمة', sheet.dep], ['', 'الرصيد المستحق', sheet.due]], [6, 40, 16])]], `كشف حساب ${ent.name}.xlsx`);
+  const xl = () => saveWorkbook([['كشف الحساب', sheetFromAoA([['كشف حساب لبند المصروفات الخاص بـ', ent.name], [period], [], ['م', 'البيان', 'المبلغ'], ...sheet.items.map((x, i) => [i + 1, idx.ana[x.ana]?.name, x.amt]), ['', 'الإجمالي', sheet.total], [], ...sheet.prevLines.map((l) => ['', `${l.label} (${l.owed ? 'مستحق للمكتب' : 'لصالح الموكل'})`, l.owed ? l.amt : -l.amt]), ['', 'العهدة المسلّمة', sheet.dep], ['', 'الرصيد المستحق', sheet.due]], [6, 40, 16])]], `كشف حساب ${ent.name}.xlsx`);
   const close = () => run(() => db.closePeriod(cc, [...list, { from, to, due: sheet.due, at: Date.now() }]), `اتقفلت الفترة لحد ${to}، الكشف الجاي هيبدأ من بعدها`);
   const undo = () => run(() => db.closePeriod(cc, list.slice(0, -1)), 'اتلغى آخر قفل');
   return (
@@ -60,7 +60,7 @@ export function ClientSheetPanel({ cc }) {
           {!sheet.items.length && <tr><td></td><td class="mute">مفيش مصروفات في الفترة دي</td><td></td></tr>}
           {sheet.items.map((x, i) => <tr key={x.ana}><td class="num">{toArDigits(i + 1)}</td><td><span class="row" style={{ gap: 8, flexWrap: 'nowrap' }}><Tile icon={idx.ana[x.ana]?.icon} color={idx.ana[x.ana]?.color} size={24} />{idx.ana[x.ana]?.name}</span></td><td class="n"><Money v={x.amt} /></td></tr>)}
           <tr style={{ fontWeight: 700, background: 'var(--soft)' }}><td></td><td>الإجمالي</td><td class="n"><Money v={sheet.total} /></td></tr>
-          {sheet.prevDue !== 0 && <tr><td></td><td>رصيد الفترة السابقة ({sheet.prevDue > 0 ? 'مستحق للمكتب' : 'لصالح الموكل'})</td><td class="n"><Money v={Math.abs(sheet.prevDue)} /></td></tr>}
+          {sheet.prevLines.map((l) => <tr key={l.key}><td></td><td>{l.label} ({l.owed ? 'مستحق للمكتب' : 'لصالح الموكل'})</td><td class="n"><Money v={l.amt} cls={l.owed ? '' : 'inc'} /></td></tr>)}
           <tr><td></td><td>العهدة المسلّمة</td><td class="n"><Money v={sheet.dep} cls="inc" /></td></tr>
           <tr style={{ fontWeight: 700, background: '#fff7e0', color: '#633806' }}><td></td><td>الرصيد المستحق {sheet.due > 0 ? '(مستحق للمكتب)' : sheet.due < 0 ? '(لصالح الموكل)' : ''}</td><td class="n"><Money v={Math.abs(sheet.due)} /></td></tr>
         </tbody>

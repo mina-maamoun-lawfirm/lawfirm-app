@@ -135,7 +135,7 @@ export function clientStatementHtml({ office = {}, client, period, sheet, idx, d
   <table><thead><tr><th class="c">م</th><th>البيــــــان</th><th class="n">المبلغ</th></tr></thead><tbody>${items}
   <tr class="t"><td></td><td>الإجمالي</td><td class="n">${money2(s.total)}</td></tr>
   <tr class="gap"><td colspan="3"></td></tr>
-  ${s.prevDue ? `<tr><td></td><td>رصيد الفترة السابقة (${s.prevDue > 0 ? 'مستحق للمكتب' : 'لصالحكم'})</td><td class="n">${money2(Math.abs(s.prevDue))}</td></tr>` : ''}
+  ${(s.prevLines || []).map((l) => `<tr><td></td><td>${esc(l.label)} (${l.owed ? 'مستحق للمكتب' : 'لصالحكم'})</td><td class="n">${money2(l.amt)}</td></tr>`).join('')}
   <tr><td></td><td>العهدة المسلّمة</td><td class="n">${money2(s.dep)}</td></tr>
   <tr class="due"><td></td><td>الرصيد المستحق ${due > 0 ? '(مستحق للمكتب)' : due < 0 ? '(لصالحكم)' : ''}</td><td class="n">${money2(Math.abs(due))}</td></tr>
   </tbody></table>

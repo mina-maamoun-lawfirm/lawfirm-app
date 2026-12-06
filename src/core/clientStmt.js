@@ -10,20 +10,30 @@ const r2 = (v) => Math.round(v * 100) / 100;
 export function clientSheet(rows, cc, { from = '0000-01-01', to = '9999-12-31', carried } = {}) {
   // carried-forward balances (year close) belong to «رصيد الفترة السابقة», not to the period's items
   const isCarried = (r) => carried && carried.has(r.dir);
-  let before = 0;
+  let before = 0, carriedOut = 0, carriedIn = 0;
   const items = {}, detail = [];
   let total = 0, dep = 0;
   for (const r of rows) {
     if (r.cc !== cc) continue;
-    if (r.d < from || isCarried(r)) { if (r.d <= to) before += n(r.i) - n(r.o); continue; }
+    if (r.d < from || isCarried(r)) {
+      if (r.d > to) continue;
+      if (isCarried(r)) { carriedOut += n(r.o); carriedIn += n(r.i); } else before += n(r.i) - n(r.o);
+      continue;
+    }
     if (r.d > to) continue;
     if (n(r.o)) { items[r.ana] = r2((items[r.ana] || 0) + n(r.o)); total += n(r.o); }
     if (n(r.i)) dep += n(r.i);
     detail.push(r);
   }
   detail.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : n(a.ts) - n(b.ts)));
-  const prevDue = r2(-before);
-  return { items: Object.entries(items).map(([ana, amt]) => ({ ana, amt })).sort((a, b) => b.amt - a.amt), total: r2(total), dep: r2(dep), prevDue, due: r2(prevDue + total - dep), detail };
+  // what came before the period, line by line: carried expenses and carried custody (year close) shown apart, so the
+  // custody carried for the client is seen, not netted away inside one number
+  const prevLines = [];
+  if (r2(carriedOut)) prevLines.push({ key: 'cOut', label: 'مصروفات مرحّلة من سنة سابقة', amt: r2(carriedOut), owed: true });
+  if (r2(carriedIn)) prevLines.push({ key: 'cIn', label: 'عهدة مرحّلة من سنة سابقة', amt: r2(carriedIn), owed: false });
+  if (r2(before)) prevLines.push({ key: 'prev', label: 'رصيد الفترات السابقة', amt: r2(Math.abs(before)), owed: before < 0 });
+  const prevDue = r2(carriedOut - carriedIn - before);
+  return { items: Object.entries(items).map(([ana, amt]) => ({ ana, amt })).sort((a, b) => b.amt - a.amt), total: r2(total), dep: r2(dep), prevDue, prevLines, due: r2(prevDue + total - dep), detail };
 }
 
 /** Last closing of a client (sorted list of {to, due}), and where the next statement starts. */
