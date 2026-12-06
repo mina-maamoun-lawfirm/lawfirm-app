@@ -16,6 +16,7 @@
 //   pbooks/{book}…          the owner's personal / home books
 import { TREASURY } from '../core/calc.js';
 import { caseSummary } from '../core/cases.js';
+import { mergeCompanyDocs } from '../core/merge.js';
 
 /** Tell the screens Firebase refused for quota (one event the bar listens to). */
 export const quotaOut = () => { try { window.dispatchEvent(new Event('lf-quota')); } catch { /* not in a browser */ } };
@@ -245,6 +246,58 @@ export function createDb(F, fs) {
     watchCompanies: (cb, err) => snap(c('companies'), (s) => cb(Object.fromEntries(s.docs.map((x) => [x.id, x.data()]))), err),
     saveCompany: (id, v) => F.setDoc(d('companies', id), JSON.parse(JSON.stringify({ ...v, upd: Date.now() }))),
     deleteCompany: (id) => F.deleteDoc(d('companies', id)),
+
+    /**
+     * Merge client fromId into keepId: every record that points at fromId moves to keepId, its company file joins the
+     * kept one, and fromId stays in the lists as {off, mergedInto: keepId} — money moves (closed years included) are
+     * counted on keepId when read (aliasRows), so nothing is rewritten in the ledger and nothing is lost.
+     */
+    async mergeClients(keepId, fromId, onStep = () => {}) {
+      if (!keepId || !fromId || keepId === fromId) throw new Error('اختار اسمين مختلفين');
+      const commitAll = async (writes) => { for (let i = 0; i < writes.length; i += 400) { const b = F.writeBatch(fs); for (const w of writes.slice(i, i + 400)) w(b); await b.commit(); } };
+      let moved = 0; const failed = [];
+      // single client field
+      for (const col of ['requests', 'fees', 'cases', 'sessions', 'archive', 'bailiffs', 'tasks', 'portalUsers', 'newclients', 'caseedits', 'stmts']) {
+        onStep(col);
+        let snapQ; try { snapQ = await F.getDocs(F.query(c(col), F.where('cc', '==', fromId))); } catch { continue; } // a collection this user can't read
+        const ws = snapQ.docs.map((x) => (b) => b.update(x.ref, { cc: keepId }));
+        try { await commitAll(ws); moved += ws.length; } catch { failed.push(col); }
+      }
+      // several clients on one record (POAs, archive files)
+      for (const col of ['poas', 'archive']) {
+        let snapQ; try { snapQ = await F.getDocs(F.query(c(col), F.where('ccs', 'array-contains', fromId))); } catch { continue; }
+        const ws = snapQ.docs.map((x) => (b) => b.update(x.ref, { ccs: [...new Set((x.data().ccs || []).map((v) => (v === fromId ? keepId : v)))] }));
+        try { await commitAll(ws); moved += ws.length; } catch { failed.push(col); }
+      }
+      // company files: the merged one joins the kept one; a person merged is renamed inside every company he's in
+      onStep('companies');
+      const cs = await F.getDocs(c('companies'));
+      const all = Object.fromEntries(cs.docs.map((x) => [x.id, x.data()]));
+      const ws = [];
+      if (all[fromId]) { ws.push((b) => b.set(d('companies', keepId), JSON.parse(JSON.stringify({ ...mergeCompanyDocs(all[keepId], all[fromId], fromId, keepId), upd: Date.now() })))); ws.push((b) => b.delete(d('companies', fromId))); }
+      for (const [id, co] of Object.entries(all)) {
+        if (id === fromId || !(co.people || []).some((p) => p.cc === fromId)) continue;
+        const base = id === keepId && all[fromId] ? mergeCompanyDocs(all[keepId], all[fromId], fromId, keepId) : co;
+        const people = (base.people || []).map((p) => (p.cc === fromId ? { ...p, cc: keepId } : p));
+        ws.push((b) => b.set(d('companies', id), JSON.parse(JSON.stringify({ ...base, people, upd: Date.now() }))));
+      }
+      await commitAll(ws);
+      // phone, statement closings
+      try { const ph = await F.getDoc(d('config', 'phones')); const map = { ...(ph.exists() ? ph.data().map || {} : {}) }; if (map[fromId]) { if (!map[keepId]) map[keepId] = map[fromId]; delete map[fromId]; await F.setDoc(d('config', 'phones'), { map }); } } catch { /* not allowed */ }
+      try {
+        const a = await F.getDoc(d('closings', fromId));
+        if (a.exists()) { const k = await F.getDoc(d('closings', keepId)); const list = [...(k.exists() ? k.data().list || [] : []), ...(a.data().list || [])]; await F.setDoc(d('closings', keepId), { list }); await F.deleteDoc(d('closings', fromId)); }
+      } catch { /* not allowed */ }
+      // the lists: the merged name stays as an old name of the kept one
+      onStep('lists');
+      await api.updateLists((cur) => {
+        const ents = cur.entities || [], from = ents.find((e) => e.id === fromId);
+        return { ...cur, entities: ents.map((e) => (e.id === fromId ? { ...e, off: true, mergedInto: keepId }
+          : e.id === keepId ? { ...e, aka: [...new Set([...(e.aka || []), from?.name, ...(from?.aka || [])].filter(Boolean))] }
+          : e.mergedInto === fromId ? { ...e, mergedInto: keepId } : e)) };
+      });
+      return { moved, failed };
+    },
     // ---------- bailiffs' paper: one document per paper handed to a bailiffs' office (a case's announcement or a warning)
     // ---------- client portal (office side writes; the client app only reads its own two documents)
     watchPortalUsers: (cb, err) => snap(c('portalUsers'), (s) => cb(s.docs.map((x) => ({ uid: x.id, ...x.data() }))), err),

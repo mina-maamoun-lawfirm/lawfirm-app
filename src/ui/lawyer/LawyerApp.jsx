@@ -5,6 +5,7 @@ import { OpenCaseCtx } from '../caseLink.jsx';
 import { useSessionsFeed } from '../sessionsFeed.js';
 import { DoorSurface } from '../IconSurface.jsx';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { aliasMap, aliasRows } from '../../core/merge.js';
 import { useBack } from '../back.js';
 import { useApp, Money, Icon, Tile, Combo, Field, Modal, run, toast, Empty, SureButton, useLocal, DateInput } from '../kit.jsx';
 import { fmtDate, parseAmount, today, timeAgo, toArDigits, money, ymLabel } from '../format.js';
@@ -51,7 +52,10 @@ const DOOR_GROUPS = {
 export function LawyerApp() {
   const app = useApp();
   const { db, me, user, lists, idx, auth } = app;
-  const [rows, setRows] = useState(null);
+  const [rawRows, setRows] = useState(null);
+  // money moves of a merged client count on the one it was merged into
+  const alias = useMemo(() => aliasMap(lists?.entities), [lists]);
+  const rows = useMemo(() => aliasRows(rawRows, alias), [rawRows, alias]);
   const [reqs, setReqs] = useState([]);
   const [checks, setChecks] = useState([]), [fixes, setFixes] = useState([]), [leaves, setLeaves] = useState([]), [slips, setSlips] = useState([]);
   const [outs, setOuts] = useState([]), [tasks, setTasks] = useState([]);

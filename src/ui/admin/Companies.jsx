@@ -3,6 +3,7 @@
 import { h } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
+import { DupesButton } from './MergeClients.jsx';
 import { Icon, Modal, Field, Combo, DateInput, Empty, run, toast, SureButton } from '../kit.jsx';
 import { fmtDate, today, toArDigits, MONTHS } from '../format.js';
 import { newId } from '../../data/db.js';
@@ -47,6 +48,7 @@ export function Companies() {
     <>
       <Top title="الشركات">
         {(can('clients') || can('settings')) && <button class="btn pri" onClick={() => setAdd(true)}><Icon name="building-2" />شركة جديدة</button>}
+        <DupesButton kind="company" />
       </Top>
       <div class="page">
         {companiesErr && <div class="alert red"><Icon name="shield-alert" /><span>مش قادر أقرا ملفات الشركات. غالبًا لازم تنشر ملف <b>firestore.rules</b> الجديد من Firebase (Firestore ← Rules ← Publish).</span></div>}
@@ -103,7 +105,7 @@ function NewCompany({ onClose, onDone }) {
 
 // ================================================================ the file of one company
 export function CompanyFile({ id, onClose }) {
-  const { idx, lists, companies = {}, db, can, cases = [], poas = [], openCase, login, user } = useAdmin();
+  const { idx, lists, companies = {}, db, can, cases = [], poas = [], openCase, login, user, rows = [], fees = [], requests = [], archive = [] } = useAdmin();
   const nameOf = useNameOf();
   const ent = idx.ent[id];
   const edit = can('clients') || can('settings');
@@ -246,6 +248,7 @@ export function CompanyFile({ id, onClose }) {
       {due && <DueEditor it0={due} onSave={(it) => { saveDue(it); setDue(null); }} onDelete={(did) => { setCo((c) => ({ ...c, custom: c.custom.filter((x) => x.id !== did) })); setDue(null); }} onClose={() => setDue(null)} isOld={(co.custom || []).some((x) => x.id === due.id)} />}
       {client && <ClientModal id={client} onClose={() => setClient(null)} />}
       {tasks && <RepTasks name={ent.name} lawyers={lawyers} db={db} by={user.uid} onClose={() => setTasks(false)} />}
+      {edit && <DeleteCompany id={id} name={ent.name} links={{ rows: rows.filter((r) => r.cc === id).length, cases: cases.filter((c) => c.cc === id).length, fees: fees.filter((f) => f.cc === id).length, poas: myPoas.length, reqs: requests.filter((r) => r.cc === id).length, files: archive.filter((f) => f.cc === id || (f.ccs || []).includes(id)).length }} onDone={onClose} />}
     </Modal>
   );
 }
@@ -334,5 +337,32 @@ function RepTasks({ name, lawyers, db, by, onClose }) {
       </div>
       <div class="acts"><button class="btn pri" onClick={go}>ابعت المهام</button><button class="btn" onClick={onClose}>إلغاء</button></div>
     </Modal>
+  );
+}
+
+/**
+ * Removing a company. With nothing linked to it, it goes for good (the client and its company file). With money moves,
+ * cases, fees or POAs on it, it can't be deleted without breaking those records: it is closed instead — gone from every
+ * list, its history kept — and can be opened again from «القوايم والتكويد» (تفعيل).
+ */
+function DeleteCompany({ id, name, links, onDone }) {
+  const { db } = useAdmin();
+  const L = [['rows', 'حركة فلوس'], ['cases', 'قضية أو عمل إداري'], ['fees', 'اتفاق أتعاب'], ['poas', 'توكيل'], ['reqs', 'طلب محامي'], ['files', 'ملف في الأرشيف']].filter(([k]) => links[k] > 0);
+  const del = () => run(async () => {
+    await db.updateLists((cur) => ({ ...cur, entities: (cur.entities || []).filter((e) => e.id !== id) }));
+    await db.deleteCompany(id).catch(() => {});
+  }, `اتمسحت «${name}»`).then((ok) => ok && onDone());
+  const off = () => run(() => db.updateLists((cur) => ({ ...cur, entities: (cur.entities || []).map((e) => (e.id === id ? { ...e, off: true } : e)) })), `اتقفلت «${name}»`).then((ok) => ok && onDone());
+  return (
+    <section class="card" style={{ marginTop: 10, borderColor: 'color-mix(in srgb, var(--exp) 40%, var(--line))' }}>
+      <h3 class="sh"><Icon name="trash-2" />مسح الشركة</h3>
+      {L.length ? <>
+        <div class="mute" style={{ fontSize: 14 }}>مربوط بالشركة دي: {L.map(([k, l]) => `${toArDigits(links[k])} ${l}`).join('، ')}. مسحها خالص هيبوّظ الحسابات والقضايا دي، فبدل المسح تقدر تقفلها: بتختفي من كل القوايم وتاريخها بيفضل محفوظ. ولو احتجتها تاني ترجّعها من «الإدارة ← القوايم والتكويد» (تفعيل).</div>
+        <div style={{ marginTop: 10 }}><SureButton cls="btn bad" armed="دوس تاني علشان تتقفل" onClick={off}><Icon name="archive-x" size={16} />اقفل الشركة</SureButton></div>
+      </> : <>
+        <div class="mute" style={{ fontSize: 14 }}>مفيش أي حاجة مربوطة بالشركة دي، فتقدر تمسحها خالص هي وملفها.</div>
+        <div style={{ marginTop: 10 }}><SureButton cls="btn bad" armed="دوس تاني علشان تتمسح خالص" onClick={del}><Icon name="trash-2" size={16} />امسح الشركة خالص</SureButton></div>
+      </>}
+    </section>
   );
 }

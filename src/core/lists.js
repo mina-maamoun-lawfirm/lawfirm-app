@@ -30,7 +30,10 @@ export const ENT_TYPES = { office: 'مكتب', person: 'شخص', company: 'شر�
 
 export function makeIndex(lists) {
   const by = (arr) => Object.fromEntries((arr || []).map((x) => [x.id, x]));
-  return { ent: by(lists.entities), dir: by(lists.dirs), ana: by(lists.anas), hol: by(lists.holders) };
+  const ent = by(lists.entities);
+  // a merged client (mergedInto) reads as the one it was merged into, so old records show the kept name
+  for (const e of lists.entities || []) if (e.mergedInto) { let t = ent[e.mergedInto], n = 0; while (t?.mergedInto && n++ < 20) t = ent[t.mergedInto]; if (t) ent[e.id] = t; }
+  return { ent, dir: by(lists.dirs), ana: by(lists.anas), hol: by(lists.holders) };
 }
 
 /** Cost centres allowed for a direction (التوجيه → مركز التكلفة يفتح). */

@@ -814,3 +814,5 @@ button.chip:disabled { opacity: .55; cursor: default; }
 .md-x:hover { background: var(--soft); }
 .mback { display: flex; align-items: center; gap: 8px; padding: 10px 14px 0; }
 .mback .btn { gap: 6px; }
+.btn.warn { border-color: #e0b45a; background: #fdf3dc; color: #7a5410; }
+:root[data-mode=dark] .btn.warn { background: #3a2c0c; color: #f5d48a; border-color: #8a6a22; }

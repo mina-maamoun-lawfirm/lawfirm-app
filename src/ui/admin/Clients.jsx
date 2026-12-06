@@ -1,6 +1,7 @@
 import { h } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
+import { DupesButton } from './MergeClients.jsx';
 import { Modal, Field, Icon, Empty, run, toast, Combo, SureButton } from '../kit.jsx';
 import { ArchiveTable, ArchiveModal, PoaTable, PoaModal, archSettings } from '../ArchiveParts.jsx';
 import { boxStats, clientIssues, suggestSame, officeLike, isCompany, poasByClient } from '../../core/archive.js';
@@ -89,6 +90,7 @@ export function Clients() {
     <>
       <Top title="الموكلين والشركات">
         {can('settings') && <button class="btn pri" onClick={() => setAdd(true)}><Icon name="user-plus" />موكل جديد</button>}
+        <DupesButton kind="all" />
       </Top>
       <div class="page">
         <PendingClients />

@@ -6,6 +6,7 @@ import { UpdateBanner } from '../updates.jsx';
 import { TopEnd } from '../TopBar.jsx';
 const SHORT = { 'القضايا والمهام': 'القضايا', 'الموكلين والملفات': 'الموكلين', 'إدارة المكتب': 'الإدارة' }; // one-line names on the top bar
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { aliasMap, aliasRows } from '../../core/merge.js';
 import { DoorSurface } from './HomeGrid.jsx';
 import { useApp, Icon, useLocal, toast } from '../kit.jsx';
 import { allBalances, treasuryCheck, holderAlerts, feeAlerts, TREASURY } from '../../core/calc.js';
@@ -57,7 +58,10 @@ export const AdminCtx = { current: null };
 export function AdminApp() {
   const app = useApp();
   const { db, can, isOwner, lists, settings, me, auth } = app;
-  const [rows, setRows] = useState(null);
+  const [rawRows, setRows] = useState(null);
+  // money moves of a merged client count on the one it was merged into
+  const alias = useMemo(() => aliasMap(lists?.entities), [lists]);
+  const rows = useMemo(() => aliasRows(rawRows, alias), [rawRows, alias]);
   const [requests, setRequests] = useState([]);
   const [bills, setBills] = useState([]);
   const [stMarks, setStMarks] = useState({}), [closings, setClosings] = useState({});
