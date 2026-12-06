@@ -52,3 +52,17 @@ test('company files join: kept values win, blanks filled, people and dates added
   expect(m.people.map((p) => p.cc)).toEqual(['p1', 'p2']);
   expect(m.custom.map((p) => p.id)).toEqual(['x', 'y']);
 });
+
+test('spelling slips and a different ending still match the same brand', () => {
+  const ents = [
+    { id: 'a', name: 'شركة بليكونى مصر لصناعة اغطية العبوات', type: 'company' },
+    { id: 'b', name: 'شركة بيلكونى مصر لصناعة اغطية الزجاجات (بليكونى مصر)', type: 'company' },
+    { id: 'c', name: 'شركة النيل لصناعة اغطية العبوات', type: 'company' },
+    { id: 'd', name: 'شركة كامبين ماركيتينج', type: 'company' },
+    { id: 'e', name: 'شركة كيان ستوك', type: 'company' },
+    { id: 'f', name: 'شركة مار السعودية للصناعات', type: 'company' },
+    { id: 'g', name: 'شركة السعودية للصناعات الغذائية', type: 'company' },
+  ];
+  const g = findDuplicates(ents).map((x) => x.items.map((e) => e.id).sort().join());
+  expect(g).toEqual(['a,b']);
+});

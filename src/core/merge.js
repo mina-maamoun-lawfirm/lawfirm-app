@@ -15,14 +15,41 @@ export function nameKey(name, company) {
 }
 const wordsOf = (name, company) => { let s = String(name || '').replace(/[()«»"'.,،\-_/]/g, ' '); s = company ? s.replace(COMPANY_WORDS, ' ') : s.replace(PERSON_WORDS, ' '); return s.split(/\s+/).map((w) => loose(w).replace(/^ال(?=.{3})/, '')).filter((w) => w.length > 1); };
 
-/** How sure we are that two clients are the same (0 = not). */
-function sameScore(a, b, company) {
+/** Two words are the same if equal, or (5+ letters) one letter off or two letters swapped: بليكوني / بيلكوني. */
+export function nearWord(x, y) {
+  if (x === y) return true;
+  if (Math.min(x.length, y.length) < 5 || Math.abs(x.length - y.length) > 1) return false;
+  if (x.length === y.length) {
+    const diff = []; for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) diff.push(i);
+    if (diff.length === 1) return true;
+    return diff.length === 2 && diff[1] === diff[0] + 1 && x[diff[0]] === y[diff[1]] && x[diff[1]] === y[diff[0]];
+  }
+  const [s, l] = x.length < y.length ? [x, y] : [y, x];
+  for (let i = 0; i < l.length; i++) if (l.slice(0, i) + l.slice(i + 1) === s) return true;
+  return false;
+}
+// words that say what kind of business, not which one: sharing them proves nothing
+const GENERIC = new Set(['لصناعه', 'صناعه', 'للصناعات', 'صناعات', 'تجاره', 'لتجاره', 'للاستثمار', 'استثمار', 'للتنميه', 'تنميه', 'عقاريه', 'للمقاولات', 'مقاولات', 'للخدمات', 'خدمات', 'هندسيه', 'للتوريدات', 'توريدات', 'دوليه', 'الدوليه', 'العالميه', 'عالميه', 'المتحده', 'للنقل', 'نقل', 'سياحيه', 'للسياحه', 'للتطوير', 'تطوير', 'للاغذيه', 'اغذيه', 'مصريه', 'المصريه', 'العربيه', 'عربيه', 'القابضه', 'قابضه']);
+
+/** How sure we are that two clients are the same (0 = not). rare: words found in only a few companies. */
+function sameScore(a, b, company, rare) {
   const ka = nameKey(a.name, company), kb = nameKey(b.name, company);
   if (!ka || !kb) return 0;
   if (ka === kb) return 3;
   if (company) {
     const [s, l] = ka.length <= kb.length ? [ka, kb] : [kb, ka];
-    return s.length >= 6 && l.includes(s) ? 2 : 0;
+    if (s.length >= 6 && l.includes(s)) return 2;
+    // most of their words shared, one of them a distinctive word (the brand), spelling slips allowed
+    const wa = [...new Set(wordsOf(a.name, true).filter((w) => w.length >= 3))], wb = [...new Set(wordsOf(b.name, true).filter((w) => w.length >= 3))];
+    if (!wa.length || !wb.length) return 0;
+    // the name itself (its first distinctive word) must be the same in both, e.g. بليكوني / بيلكوني
+    const first = (w) => w.find((x) => !GENERIC.has(x));
+    const fa = first(wa), fb = first(wb);
+    if (!fa || !fb || !(nearWord(fa, fb) || wb.some((y) => nearWord(fa, y)) && wa.some((y) => nearWord(fb, y)))) return 0;
+    const shared = wa.filter((x) => wb.some((y) => nearWord(x, y)));
+    const brand = shared.some((x) => !GENERIC.has(x) && (!rare || rare(x)));
+    const small = Math.min(wa.length, wb.length);
+    return brand && shared.length >= Math.min(2, small) && shared.length / small >= 0.6 ? 1 : 0;
   }
   // people: the same first three names (a fourth or a title can be missing on one of them)
   const wa = wordsOf(a.name, false), wb = wordsOf(b.name, false);
@@ -46,11 +73,15 @@ export function findDuplicates(entities = [], officeCc) {
     const put = (k, e) => { const b = buckets.get(k); if (!b) buckets.set(k, [e]); else if (!b.includes(e)) b.push(e); };
     for (const e of list) {
       const w = wordsOf(e.name, company);
-      if (company) { for (const x of w) if (x.length >= 3) put(x, e); } else if (w.length >= 3) put(w.slice(0, 3).join(' '), e);
+      if (company) { for (const x of w) if (x.length >= 3 && !GENERIC.has(x)) { put(x, e); if (x.length >= 5) put('~' + [...x].sort().join(''), e); } } else if (w.length >= 3) put(w.slice(0, 3).join(' '), e);
     }
+    // how many companies use each word: a brand word is rare
+    const freq = new Map();
+    if (company) for (const e of list) for (const x of new Set(wordsOf(e.name, true))) freq.set(x, (freq.get(x) || 0) + 1);
+    const rare = (x) => (freq.get(x) || 0) <= 3;
     for (const b of buckets.values()) {
       if (b.length > 400) continue;
-      for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) if (sameScore(b[i], b[j], company)) parent.set(root(b[j].id), root(b[i].id));
+      for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) if (sameScore(b[i], b[j], company, rare)) parent.set(root(b[j].id), root(b[i].id));
     }
     const groups = new Map();
     for (const e of list) { const r = root(e.id); (groups.get(r) || groups.set(r, []).get(r)).push(e); }

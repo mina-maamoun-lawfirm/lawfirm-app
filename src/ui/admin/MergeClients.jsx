@@ -73,7 +73,7 @@ function MergeModal({ kind, onClose }) {
   return (
     <Modal title={kind === 'company' ? 'شركات شكلها متكررة' : kind === 'person' ? 'أشخاص شكلهم متكررين' : 'موكلين شكلهم متكررين'} icon={<Icon name="combine" />} onClose={onClose} wide>
       <div class="alert"><Icon name="info" /><span>اختار الاسم اللي يفضل، والباقي يندمج فيه: القضايا والجلسات والأتعاب والطلبات والتوكيلات والأرشيف والمحضرين وحساب تطبيق الموكل والتليفون وملف الشركة بيتنقلوا عليه، وحركات الفلوس كلها (حتى السنين المقفولة) بتتحسب عليه. الاسم التاني بيفضل محفوظ كاسم قديم ليه، فمفيش حاجة بتضيع.</span></div>
-      {!groups.length ? <div class="alert green"><Icon name="circle-check" />مفيش أسامي شكلها متكررة.</div>
+      {!groups.length ? <div class="alert green"><Icon name="circle-check" />البرنامج ما لقاش أسامي شكلها متكررة. لو انت شايف اسمين لنفس الموكل، اختارهم تحت في «ادمج اسمين بإيدك».</div>
         : <div class="list">{groups.map((g) => <Group key={g.items.map((x) => x.id).join()} g={g} links={links} busy={busy} onMerge={merge} onNotSame={notSame} />)}</div>}
       <section class="card form" style={{ marginTop: 12 }}>
         <h3 class="sh"><Icon name="hand" />ادمج اسمين بإيدك</h3>
