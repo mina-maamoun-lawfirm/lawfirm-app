@@ -21,7 +21,7 @@ import fs from 'node:fs';
 import * as XLSX from 'xlsx';
 import { importWorkbook } from '../src/core/importSheet.js';
 import { allBalances } from '../src/core/calc.js';
-test('carried custody and carried expenses show apart; the amount due is unchanged', () => {
+test.skipIf(!fs.existsSync('test/sheet.xlsm'))('carried custody and carried expenses show apart; the amount due is unchanged', () => {
   const r = importWorkbook(XLSX, fs.readFileSync('test/sheet.xlsm'));
   const car = carriedDirs(r.lists), b = allBalances(r.rows, r.lists.officeCc);
   let withCustody = 0;
