@@ -1,3 +1,4 @@
+import { feeDetail } from '../../core/clientStmt.js';
 import { h } from 'preact';
 import * as XLSX from 'xlsx';
 import { Tile, Money } from '../kit.jsx';
@@ -116,7 +117,8 @@ export function clientStatementHtml({ office = {}, client, period, sheet, idx, d
   const s = sheet;
   const due = s.due;
   const items = s.items.map((x, i) => `<tr><td class="c">${i + 1}</td><td>${esc(N.ana(x.ana))}</td><td class="n">${money2(x.amt)}</td></tr>`).join('') || '<tr><td></td><td>لا توجد مصروفات في هذه الفترة</td><td></td></tr>';
-  const det = s.detail.map((r) => `<tr><td>${esc(fmtDate(r.d))}</td><td>${esc(N.ana(r.ana))}</td><td>${esc(r.st || '')}</td><td class="n">${+r.o ? money2(r.o) : ''}</td><td class="n">${+r.i ? money2(r.i) : ''}</td></tr>`).join('');
+  const feeRows = feeDetail(s.detail, N.ana), feeSum = feeRows.reduce((a, r) => a + +r.o, 0);
+  const det = feeRows.map((r) => `<tr><td>${esc(fmtDate(r.d))}</td><td>${esc(r.st || '')}</td><td class="n">${money2(r.o)}</td></tr>`).join('');
   return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف حساب ${esc(client)}</title><style>
   @page{size:A4;margin:16mm 14mm}
   body{font-family:'IBM Plex Sans Arabic','Segoe UI',Tahoma,sans-serif;color:#111;font-size:13.5px;margin:0}
@@ -140,7 +142,7 @@ export function clientStatementHtml({ office = {}, client, period, sheet, idx, d
   <tr class="due"><td></td><td>الرصيد المستحق ${due > 0 ? '(مستحق للمكتب)' : due < 0 ? '(لصالحكم)' : ''}</td><td class="n">${money2(Math.abs(due))}</td></tr>
   </tbody></table>
   <div class="foot"><span>تاريخ الإصدار: ${esc(fmtDateLong(today()))}</span><span>توقيع: ................................</span></div>
-  ${details && det ? `<div class="pb"></div><h2>تفاصيل الحركات</h2><div class="meta">${esc(period)}</div><table><thead><tr><th>التاريخ</th><th>البند</th><th>البيان</th><th class="n">مصروفات</th><th class="n">مسدد</th></tr></thead><tbody>${det}</tbody></table>` : ''}
+  ${details && det ? `<div class="pb"></div><h2>تفاصيل بند الرسوم</h2><div class="meta">${esc(period)}</div><table><thead><tr><th>التاريخ</th><th>البيان</th><th class="n">المبلغ</th></tr></thead><tbody>${det}<tr class="t"><td></td><td>إجمالي الرسوم</td><td class="n">${money2(feeSum)}</td></tr></tbody></table>` : ''}
   </body></html>`;
 }
 export const printClientStatement = (args, fileName, opts) => htmlToPdf(clientStatementHtml(args), fileName, opts);

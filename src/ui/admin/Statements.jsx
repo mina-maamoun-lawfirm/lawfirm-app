@@ -6,7 +6,7 @@ import { Money, Modal, Field, Combo, run, toast, Empty, Icon, Tile, SureButton, 
 import { fmtDate, today, toArDigits, money2, esc } from '../format.js';
 import { TREASURY } from '../../core/calc.js';
 import { anaOptions } from '../../core/lists.js';
-import { clientSheet, nextPeriodStart, carriedDirs } from '../../core/clientStmt.js';
+import { clientSheet, nextPeriodStart, carriedDirs, feeDetail } from '../../core/clientStmt.js';
 import { StatementModal } from './Holders.jsx';
 import { printClientStatement, sheetFromAoA, saveWorkbook } from './common.jsx';
 import { openWhatsApp, waPhone } from './Clients.jsx';
@@ -65,7 +65,7 @@ export function ClientSheetPanel({ cc }) {
           <tr style={{ fontWeight: 700, background: '#fff7e0', color: '#633806' }}><td></td><td>الرصيد المستحق {sheet.due > 0 ? '(مستحق للمكتب)' : sheet.due < 0 ? '(لصالح الموكل)' : ''}</td><td class="n"><Money v={Math.abs(sheet.due)} /></td></tr>
         </tbody>
       </table></div></div>
-      <label class="row" style={{ gap: 8 }}><input type="checkbox" checked={details} onChange={(e) => setDetails(e.target.checked)} style={{ width: 20, minHeight: 20, flex: 'none' }} /><span>ضيف صفحة بتفاصيل كل مصروف ({toArDigits(sheet.detail.length)} حركة)</span></label>
+      <label class="row" style={{ gap: 8 }}><input type="checkbox" checked={details} onChange={(e) => setDetails(e.target.checked)} style={{ width: 20, minHeight: 20, flex: 'none' }} /><span>ضيف صفحة بتفاصيل بند الرسوم ({toArDigits(feeDetail(sheet.detail, (id) => idx.ana[id]?.name).length)} حركة)</span></label>
       <div class="row" style={{ gap: 8, justifyContent: 'flex-start' }}>
         <button class="btn pri" onClick={pdf}><Icon name="file-text" />PDF</button>
         {(can('settings') || can('reports') || can('ledger_view')) && <button class="btn ok" onClick={() => sendClientSheet({ ent, phone: phones[cc] || '', sheet, period, settings, idx, details })}><Icon name="message-circle" />واتساب</button>}

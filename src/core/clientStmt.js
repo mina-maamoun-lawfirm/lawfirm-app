@@ -45,3 +45,7 @@ export function nextPeriodStart(closings = [], fallback) {
 }
 
 export const carriedDirs = (lists) => new Set((lists?.dirs || []).filter((d) => d.kind === 'carried').map((d) => d.id));
+
+/** The statement's detail page lists only the «رسوم» item (the fees paid at courts and offices). */
+export const isFeesAna = (name) => String(name || '').trim().replace(/^ال/, '') === 'رسوم';
+export const feeDetail = (detail, anaName) => detail.filter((r) => +r.o && isFeesAna(anaName(r.ana)));
