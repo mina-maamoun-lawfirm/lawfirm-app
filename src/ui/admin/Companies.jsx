@@ -12,6 +12,7 @@ import { caseTitle } from '../../core/cases.js';
 import {
   FORMS, ROLES, ROLES_BY_FORM, REP_ROLES, SIGN_CHOICES, REPEATS, DUE_PRESETS, COMPANY_LEAD, REP_CHANGE_STEPS,
   emptyCompany, legalReps, repLine, companyDues, companyIssues, poasOf, markDone,
+  regNext,
 } from '../../core/companies.js';
 import { ClientModal } from './Clients.jsx';
 
@@ -157,7 +158,8 @@ export function CompanyFile({ id, onClose }) {
           <div key={p.id} class="row" style={{ justifyContent: 'space-between', gap: 8 }}>
             <span><b>{nameOf(p.cc)}</b><br /><small class="mute">{ROLES[p.role] || ''}{p.sign && <>{' · التوقيع '}{p.sign}</>}{p.to && <>{' · لحد '}{fmtDate(p.to)}</>}</small></span>
             <button class="btn sm fixed" onClick={() => setClient(p.cc)}>افتح ملفه</button>
-          </div>))}</div> : <div class="mute">مفيش ممثل قانوني ساري. ضيف شخص من «الأشخاص والصفات» وعلّم عليه ممثل قانوني.</div>}
+          </div>))}</div> : <div class="mute">مفيش ممثل قانوني ساري.</div>}
+        {edit && <div style={{ marginTop: 10 }}><button class={'btn ' + (reps.length ? 'sm' : 'pri')} onClick={() => { const r = (ROLES_BY_FORM[form] || []).find((x) => REP_ROLES.has(x)) || 'manager'; setPe({ id: newId(), cc: '', role: r, rep: true }); }}><Icon name="user-plus" size={17} />{reps.length ? 'ضيف ممثل قانوني تاني' : 'ضيف الممثل القانوني'}</button></div>}
         {line && <div class="row" style={{ gap: 8, marginTop: 8, alignItems: 'stretch' }}>
           <div data-noi18n style={{ flex: 1, padding: '8px 10px', borderRadius: 10, background: 'var(--soft)', userSelect: 'all' }}>{line}</div>
           <button class="btn sm fixed" onClick={copyLine}><Icon name="copy" size={15} />انسخ صيغة الصفة</button>
@@ -188,39 +190,25 @@ export function CompanyFile({ id, onClose }) {
         </table></div> : <div class="mute">لسه مفيش أشخاص. الأشخاص بيتاخدوا من قايمة الموكلين.</div>}
       </section>
 
-      <div class="f2" style={{ marginBottom: 10, alignItems: 'start' }}>
-        <section class="card form">
-          <h3 class="sh"><Icon name="file-badge" />السجل التجاري</h3>
-          <Field label="رقم السجل">{inp('reg', 'no', { inputmode: 'numeric' })}</Field>
-          <Field label="مكتب السجل">{inp('reg', 'office')}</Field>
-          <div class="f2"><Field label="تاريخ الإصدار">{date('reg', 'issued')}</Field><Field label="ميعاد التجديد الجاي">{date('reg', 'renew')}</Field></div>
-        </section>
-        <section class="card form">
-          <h3 class="sh"><Icon name="receipt" />الضرائب والتأمينات</h3>
-          <Field label="رقم التسجيل الضريبي">{inp('tax', 'no', { inputmode: 'numeric' })}</Field>
-          <div class="f2"><Field label="المأمورية / المركز">{inp('tax', 'office')}</Field>
-            <Field label="نهاية السنة المالية"><select value={co.fyEnd || ''} onChange={(e) => up('fyEnd', +e.target.value || '')} disabled={!edit}><option value="">مش محددة</option>{MONTHS.map((m, i) => <option key={m} value={i + 1}>{'آخر '}{m}</option>)}</select></Field></div>
-          <label class="row" style={{ gap: 8 }}><input type="checkbox" checked={!!co.tax?.vat} onChange={(e) => upIn('tax', 'vat', e.target.checked)} disabled={!edit} style={{ width: 20, minHeight: 20, flex: 'none' }} /><span>مسجّلة في ضريبة القيمة المضافة</span></label>
-          <Field label="رقم المنشأة في التأمينات"><input value={co.ins || ''} onInput={(e) => up('ins', e.target.value)} disabled={!edit} /></Field>
-        </section>
-      </div>
+      <section class="card form" style={{ marginBottom: 10 }}>
+        <h3 class="sh"><Icon name="file-badge" />السجل التجاري</h3>
+        <div class="f2"><Field label="رقم السجل">{inp('reg', 'no', { inputmode: 'numeric' })}</Field><Field label="مكتب السجل">{inp('reg', 'office')}</Field></div>
+        <div class="f2" style={{ alignItems: 'end' }}>
+          <Field label="تاريخ آخر تجديد" hint="السجل بيتجدد كل ٥ سنين">{date('reg', 'last')}</Field>
+          {regNext(co) ? <div class={'alert ' + (regNext(co) < today() ? 'red' : 'amber')} style={{ margin: 0 }}><Icon name="calendar-clock" /><span>التجديد الجاي: <b>{fmtDate(regNext(co))}</b>{!co.reg?.last ? ' (مكتوب قبل كده — سجّل تاريخ آخر تجديد)' : ''}</span></div> : <div class="mute" style={{ fontSize: 13 }}>اكتب تاريخ آخر تجديد، وهيجيلك تنبيه قبل ميعاد التجديد الجاي.</div>}
+        </div>
+      </section>
 
-      <div class="f2" style={{ marginBottom: 10, alignItems: 'start' }}>
-        <section class="card form">
-          <h3 class="sh"><Icon name="building" />بيانات عامة</h3>
-          <Field label="المقر / المحل المختار للإعلانات"><input value={co.address || ''} onInput={(e) => up('address', e.target.value)} disabled={!edit} /></Field>
-          <Field label="النشاط"><input value={co.activity || ''} onInput={(e) => up('activity', e.target.value)} disabled={!edit} /></Field>
-          <div class="f2"><Field label="رأس المال"><input value={co.capital || ''} onInput={(e) => up('capital', e.target.value)} disabled={!edit} /></Field><Field label="تاريخ التأسيس"><DateInput value={co.founded || ''} onInput={(e) => up('founded', e.target.value)} disabled={!edit} /></Field></div>
-        </section>
-        <section class="card form">
-          <h3 class="sh"><Icon name="calculator" />{form === 'sa' ? 'المحاسب ومراقب الحسابات' : 'المحاسب'}</h3>
-          <div class="f2"><Field label="المحاسب"><input value={co.accountant?.name || ''} onInput={(e) => upIn('accountant', 'name', e.target.value)} disabled={!edit} /></Field><Field label="تليفونه"><input value={co.accountant?.phone || ''} onInput={(e) => upIn('accountant', 'phone', e.target.value)} disabled={!edit} inputmode="tel" /></Field></div>
-          {form === 'sa' && <>
-            <div class="f2"><Field label="مراقب الحسابات"><input value={co.auditor?.name || ''} onInput={(e) => upIn('auditor', 'name', e.target.value)} disabled={!edit} /></Field><Field label="تليفونه"><input value={co.auditor?.phone || ''} onInput={(e) => upIn('auditor', 'phone', e.target.value)} disabled={!edit} inputmode="tel" /></Field></div>
-            <Field label="آخر جمعية عامة اتعقدت" hint="الجمعية العامة السنوية لازم تتعقد خلال 6 شهور من نهاية السنة المالية. التذكير بيشتغل لما تحدد نهاية السنة المالية.">{date('ga', 'last')}</Field>
-          </>}
-        </section>
-      </div>
+      <section class="card form" style={{ marginBottom: 10 }}>
+        <h3 class="sh"><Icon name="building" />بيانات عامة</h3>
+        <Field label="المقر / المحل المختار للإعلانات"><input value={co.address || ''} onInput={(e) => up('address', e.target.value)} disabled={!edit} /></Field>
+        <Field label="النشاط"><input value={co.activity || ''} onInput={(e) => up('activity', e.target.value)} disabled={!edit} /></Field>
+        <div class="f2"><Field label="رأس المال"><input value={co.capital || ''} onInput={(e) => up('capital', e.target.value)} disabled={!edit} /></Field><Field label="تاريخ التأسيس"><DateInput value={co.founded || ''} onInput={(e) => up('founded', e.target.value)} disabled={!edit} /></Field></div>
+        {form === 'sa' && <div class="f2">
+          <Field label="نهاية السنة المالية" hint="منها بيتحسب ميعاد الجمعية العامة"><select value={co.fyEnd || ''} onChange={(e) => up('fyEnd', +e.target.value || '')} disabled={!edit}><option value="">مش محددة</option>{MONTHS.map((m, i) => <option key={m} value={i + 1}>{'آخر '}{m}</option>)}</select></Field>
+          <Field label="آخر جمعية عامة اتعقدت" hint="لازم تتعقد خلال ٦ شهور من نهاية السنة المالية">{date('ga', 'last')}</Field>
+        </div>}
+      </section>
 
       <section class="card" style={{ marginBottom: 10 }}>
         <div class="row" style={{ justifyContent: 'space-between' }}>
@@ -231,6 +219,7 @@ export function CompanyFile({ id, onClose }) {
           <div key={d.key} class="row" style={{ gap: 8, justifyContent: 'space-between' }}>
             <span class="row" style={{ gap: 8 }}><span class={'tag fixed ' + TAG[d.level]} style={{ minWidth: 86, textAlign: 'center' }}>{dueText(d)}</span><span>{toArDigits(d.label)}{d.repeat && d.repeat !== 'none' && <small class="mute">{' · '}{REPEATS[d.repeat]}</small>}</span></span>
             <span class="row fixed" style={{ gap: 6 }}><small class="mute">{fmtDate(d.date)}</small>
+              {edit && d.src === 'reg' && <button class="btn sm" title="يتسجل النهارده آخر تجديد، والجاي بعد ٥ سنين" onClick={() => setCo((c) => ({ ...c, reg: { ...(c.reg || {}), last: t, renew: '' } }))}><Icon name="check" size={15} />اتجدد</button>}
               {edit && d.src === 'custom' && <><button class="btn sm" onClick={() => setCo((c) => ({ ...c, custom: c.custom.map((x) => (x.id === d.itemId ? markDone(x, t) : x)) }))}><Icon name="check" size={15} />تم</button><button class="btn sm" onClick={() => setDue(co.custom.find((x) => x.id === d.itemId))}>تعديل</button></>}
             </span>
           </div>))}</div> : <div class="mute">مفيش مواعيد. تاريخ تجديد السجل ومدة المجلس والجمعية العامة بتظهر هنا لما تتسجل، وتقدر تضيف أي موعد تاني (رخصة، إقرار، عقد…).</div>}

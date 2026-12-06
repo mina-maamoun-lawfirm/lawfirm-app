@@ -25,6 +25,11 @@ export const SIGN_CHOICES = ['منفرد', 'مجتمعين', 'مع عضو آخر
 
 /** Alerts start this many days ahead (an item can set its own); red from half of it, at most 30 days. */
 export const COMPANY_LEAD = 60;
+/** The commercial register is renewed every 5 years. */
+export const REG_YEARS = 5;
+const addYears = (d, n) => { const [y, m, dd] = d.split('-').map(Number); const t = new Date(Date.UTC(y + n, m - 1, dd)); if (t.getUTCMonth() !== m - 1) t.setUTCDate(0); return t.toISOString().slice(0, 10); };
+/** Next renewal of the commercial register: 5 years after the last renewal he recorded (or an older «next renewal» typed by hand). */
+export const regNext = (co) => (co?.reg?.last ? addYears(co.reg.last, REG_YEARS) : co?.reg?.renew || '');
 export const redAt = (lead) => Math.min(30, Math.floor((+lead || COMPANY_LEAD) / 2));
 export const REPEATS = { none: 'مرة واحدة', monthly: 'كل شهر', quarterly: 'كل 3 شهور', yearly: 'كل سنة' };
 const STEP = { monthly: 1, quarterly: 3, yearly: 12 };
@@ -91,7 +96,8 @@ export function companyDues(co, today) {
   if (!co) return [];
   const out = [];
   const push = (o) => { const days = daysBetween(today, o.date); const lead = o.lead || COMPANY_LEAD; out.push({ lead, ...o, days, level: level(days, lead) }); };
-  if (co.reg?.renew) push({ key: 'reg', src: 'reg', label: 'تجديد السجل التجاري', date: co.reg.renew });
+  const regDue = regNext(co);
+  if (regDue) push({ key: 'reg', src: 'reg', label: 'تجديد السجل التجاري', date: regDue });
   // terms: a group (the board, the managers) is due when its active members' terms end; a group with only ended members is a late reminder to record the new one
   const groups = [['board', (p) => BOARD.has(p.role), 'مجلس الإدارة'], ['mgmt', (p) => MGMT.has(p.role), 'المديرين'], ['att', (p) => p.role === 'attorney', '']];
   for (const [g, inGroup, gName] of groups) {

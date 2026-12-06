@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { legalReps, repLine, companyDues, warnDues, nextGa, markDone, companyIssues, companyWatch, companiesOfPerson, poasOf, endOfMonth, addMonths, redAt } from '../src/core/companies.js';
+import { legalReps, repLine, companyDues, warnDues, nextGa, markDone, companyIssues, companyWatch, companiesOfPerson, poasOf, endOfMonth, addMonths, redAt, regNext } from '../src/core/companies.js';
 
 const T = '2026-12-02';
 const P = (cc, role, extra = {}) => ({ id: cc + role, cc, role, rep: ['chair', 'md', 'manager', 'owner', 'gp'].includes(role), ...extra });
@@ -96,4 +96,14 @@ test('the watch list and the badge count; companies of a person', () => {
   expect(w.rows.find((r) => r.ent.id === 'k3').issues[0].k).toBe('nofile');
   expect(w.count).toBe(1); // only the renewal of k1: amber notes are listed but not counted
   expect(companiesOfPerson('a', companies, T)).toEqual([{ id: 'k1', role: 'chair', active: true, rep: true }]);
+});
+
+test('the commercial register is due 5 years after its last renewal', () => {
+  expect(regNext({ reg: { last: '2022-03-15' } })).toBe('2027-03-15');
+  expect(regNext({ reg: { last: '2024-02-29' } })).toBe('2029-02-28');
+  expect(regNext({ reg: { renew: '2026-09-01' } })).toBe('2026-09-01'); // an older hand-typed next date still counts
+  expect(regNext({ reg: { last: '2022-03-15', renew: '2026-09-01' } })).toBe('2027-03-15');
+  expect(regNext({})).toBe('');
+  const due = companyDues({ reg: { last: '2021-12-20' }, people: [] }, '2026-12-06').find((d) => d.key === 'reg');
+  expect(due).toMatchObject({ date: '2026-12-20', days: 14 });
 });
