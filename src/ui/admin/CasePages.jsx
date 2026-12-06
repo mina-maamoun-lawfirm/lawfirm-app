@@ -1,4 +1,5 @@
 import { SubNav } from '../IconSurface.jsx';
+import { useBack } from '../back.js';
 // The owner's cases section: الجلسات · القضايا (cards) · المطلوب مني · توزيع القضايا · الأعمال الإدارية, and the case file page.
 import { h, createContext } from 'preact';
 import { FileList, ViewToggle, useFileView } from '../FileViews.jsx';
@@ -355,6 +356,7 @@ function CaseHero({ c }) {
 
 export function CaseFilePage() {
   const { caseFileId, closeCase, cases = [] } = useAdmin();
+  useBack(true, closeCase);
   const c = cases.find((x) => x.id === caseFileId);
   const back = <button class="btn" onClick={closeCase}><Icon name="arrow-right" />رجوع</button>;
   if (!c) return <><Top title="القضية">{back}</Top><div class="page"><Empty>القضية دي مش موجودة (يمكن اتمسحت)</Empty></div></>;

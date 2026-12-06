@@ -19,6 +19,8 @@ import { applyTheme } from './ui/theme.js';
 import { LockGate } from './ui/LockGate.jsx';
 import { applyPending, markGood } from './ui/ota.js';
 import { startUpdates } from './ui/updates.jsx';
+import { startBack } from './ui/back.js';
+startBack();
 import { getLang, startEnglish } from './ui/i18n.jsx';
 
 const demo = new URLSearchParams(location.search).has('demo');

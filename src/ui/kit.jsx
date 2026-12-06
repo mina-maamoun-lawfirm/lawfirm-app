@@ -1,5 +1,6 @@
 import { h, createContext } from 'preact';
 import { useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useBack } from './back.js';
 import { icons } from 'lucide-preact';
 import { loose } from '../core/lists.js';
 import { money } from './format.js';
@@ -31,10 +32,11 @@ export function Money({ v, sign, cls }) {
 
 export function Modal({ title, onClose, children, wide, icon }) {
   useEffect(() => { const k = (e) => e.key === 'Escape' && onClose?.(); addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [onClose]);
+  useBack(!!onClose, () => onClose?.()); // the phone's back button closes the window
   return (
     <div class="ov" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
       <div class={'md' + (wide ? ' wide' : '')} role="dialog" aria-modal="true">
-        <h2>{icon}{title}</h2>
+        <h2>{icon}{title}{onClose && <button type="button" class="md-x" aria-label="قفل" title="قفل" onClick={onClose}><Icon name="x" size={20} /></button>}</h2>
         {children}
       </div>
     </div>

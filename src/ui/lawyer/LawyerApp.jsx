@@ -5,6 +5,7 @@ import { OpenCaseCtx } from '../caseLink.jsx';
 import { useSessionsFeed } from '../sessionsFeed.js';
 import { DoorSurface } from '../IconSurface.jsx';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useBack } from '../back.js';
 import { useApp, Money, Icon, Tile, Combo, Field, Modal, run, toast, Empty, SureButton, useLocal, DateInput } from '../kit.jsx';
 import { fmtDate, parseAmount, today, timeAgo, toArDigits, money, ymLabel } from '../format.js';
 import { DEFAULT_WORKDAYS, DAY_NAMES, weekday } from '../../core/payroll.js';
@@ -233,6 +234,9 @@ export function LawyerApp() {
     {taskFor && <TaskForm x={null} preset={{ caseId: taskFor }} cases={cases} onClose={() => setTaskFor(null)} />}</>);
   const updBar = <UpdateBanner />;
   // on a page: a way back to its door's icons
+  // the phone's back button: a page → its door's icons (or home when the door has one page); the icons → home
+  useBack(!landing && cur !== 'home', () => (pageDoor.items.length > 1 ? openDoor(pageDoor) : go('home')));
+  useBack(!!landing, () => go('home'));
   const subRow = !landing && cur !== 'home' && pageDoor.items.length > 1 && <div class="sub back"><button class="bk" onClick={() => openDoor(pageDoor)}><Icon name="arrow-right" size={16} />{pageDoor.name}</button><span class="crumb">{PAGES[cur][0]}</span></div>;
 
   if (desk) {

@@ -2,6 +2,7 @@
 // Shared by the office app and the lawyer app. A door item is [key, label, icon, …, badge?] — the badge position is given.
 import { h } from 'preact';
 import { useState } from 'preact/hooks';
+import { useBack } from './back.js';
 import { Icon } from './kit.jsx';
 import { toArDigits } from './format.js';
 
@@ -28,6 +29,7 @@ export function DoorSurface({ door, open, red = true, at = 4 }) {
   const mem = 'lf.grp.' + door.name;
   const [g, setG0] = useState(() => { try { return sessionStorage.getItem(mem) || ''; } catch { return ''; } });
   const setG = (v) => { try { v ? sessionStorage.setItem(mem, v) : sessionStorage.removeItem(mem); } catch { /* ignore */ } setG0(v); };
+  useBack(!!(door.sections && g), () => setG(''));
   if (!door.sections) return <div class="dsurf"><h2 class="hh"><Icon name={door.icon} size={20} />{door.name}</h2>{tiles(door.items)}</div>;
   const secs = door.sections.map(([t, keys, icon]) => ({ t, icon, its: keys.map((k) => door.items.find((x) => x[0] === k)).filter(Boolean) })).filter((x) => x.its.length);
   const rest = door.items.filter((x) => !door.sections.some(([, keys]) => keys.includes(x[0])));
@@ -72,6 +74,7 @@ export function IconGrid({ groups, open, red = true, at = 4 }) {
  */
 export function SubNav({ title, items, cur, set, red = true }) {
   const shown = items.filter(Boolean);
+  useBack(!!cur, () => set(''));
   if (!cur) return <div class="hg subsurf">{shown.map((it) => <Tile key={it[0]} k={it[0]} label={it[1]} icon={it[2]} badge={it[3]} red={red} open={set} />)}</div>;
   const it = shown.find((x) => x[0] === cur);
   return (

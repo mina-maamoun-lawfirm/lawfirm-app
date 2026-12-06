@@ -2,6 +2,7 @@ import { h } from 'preact';
 import { FontQuick } from '../FontSize.jsx';
 import { FontSizePick } from '../FontSize.jsx';
 import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useBack } from '../back.js';
 import { useAdmin } from './AdminApp.jsx';
 import { Money, Icon, Empty, useLocal } from '../kit.jsx';
 import { money, toArDigits, fmtDate } from '../format.js';
@@ -36,6 +37,7 @@ export function AdminMobile({ pendCount }) {
   const { calc, can, isOwner, settings, me, auth } = A;
   const [tab, setTab] = useLocal('mTab', 'home');
   const [sub, setSub] = useState(null); // 'holders' | 'clients' inside المزيد
+  const [subFrom, setSubFrom] = useState('more'); // where its back goes: «المزيد» or home (opened from a home icon)
   const [entry, setEntry] = useState(false);
   const TABS = [
     ['home', 'الرئيسية', 'layout-dashboard', true],
@@ -50,8 +52,13 @@ export function AdminMobile({ pendCount }) {
   const open = (k) => {
     if (['sess', 'cases', 'follow', 'lawyers', 'works', 'bailiffs'].includes(k)) { try { sessionStorage.setItem('lf.casesTab', k); } catch { /* ignore */ } return go('cases'); }
     if (k === 'req' || k === 'books') return go(k);
-    A.closeCase?.(); setTab('more'); setSub(k);
+    A.closeCase?.(); setTab('more'); setSub(k); setSubFrom('home');
   };
+  const SUBS = { holders: 'عهد المحامين', clients: 'الموكلين', companies: 'الشركات', tasks: 'المهام', staff: 'الحضور والإجازات والمرتبات', stmts: 'كشوف الحساب' };
+  const subBack = () => (subFrom === 'home' ? go('home') : setSub(null));
+  // the phone's back button: a page under «المزيد» → back where it came from; any other tab → home
+  useBack(tab === 'more' && !!sub, subBack);
+  useBack(tab !== 'home' && !(tab === 'more' && sub), () => go('home'));
   const logo = settings.office?.logo;
   const todaySess = courtSessions(A.sessions || [], A.cases || []).filter((x) => x.d === today()).length;
   return (
@@ -74,7 +81,8 @@ export function AdminMobile({ pendCount }) {
         {tab === 'req' && <Requests />}
         {tab === 'cases' && <Cases />}
         {tab === 'books' && <Books />}
-        {tab === 'more' && (sub === 'holders' ? <Holders /> : sub === 'clients' ? <Clients /> : sub === 'companies' ? <Companies /> : sub === 'tasks' ? <Tasks /> : sub === 'staff' ? <Staff /> : sub === 'stmts' ? <Statements /> : <More setSub={setSub} />)}
+        {tab === 'more' && sub && <div class="mback"><button class="btn" onClick={subBack}><Icon name="arrow-right" size={18} />{subFrom === 'home' ? 'الرئيسية' : 'المزيد'}</button><b class="mute">{SUBS[sub] || ''}</b></div>}
+        {tab === 'more' && (sub === 'holders' ? <Holders /> : sub === 'clients' ? <Clients /> : sub === 'companies' ? <Companies /> : sub === 'tasks' ? <Tasks /> : sub === 'staff' ? <Staff /> : sub === 'stmts' ? <Statements /> : <More setSub={(k) => { setSub(k); setSubFrom('more'); }} />)}
       </div>
       <nav class="tabbar"><div>{TABS.map(([k, l, ic, , b]) => <button key={k} aria-current={tab === k && k !== 'add'} onClick={() => go(k)}><Icon name={ic} />{l}{b ? <span class="badge">{toArDigits(b)}</span> : null}</button>)}</div></nav>
       {entry && <EntryModal onClose={() => setEntry(false)} />}
