@@ -26,13 +26,11 @@ export function clientSheet(rows, cc, { from = '0000-01-01', to = '9999-12-31', 
     detail.push(r);
   }
   detail.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : n(a.ts) - n(b.ts)));
-  // what came before the period, line by line: carried expenses and carried custody (year close) shown apart, so the
-  // custody carried for the client is seen, not netted away inside one number
-  const prevLines = [];
-  if (r2(carriedOut)) prevLines.push({ key: 'cOut', label: 'مصروفات مرحّلة من سنة سابقة', amt: r2(carriedOut), owed: true });
-  if (r2(carriedIn)) prevLines.push({ key: 'cIn', label: 'عهدة مرحّلة من سنة سابقة', amt: r2(carriedIn), owed: false });
-  if (r2(before)) prevLines.push({ key: 'prev', label: 'رصيد الفترات السابقة', amt: r2(Math.abs(before)), owed: before < 0 });
   const prevDue = r2(carriedOut - carriedIn - before);
+  // everything before the statement's start (carried from last year + what was recorded before the period) is shown as ONE
+  // net line, and only when it isn't zero: the split lines (carried expenses / custody / earlier periods) confused more than
+  // they explained, e.g. 100 owed + 100 in the client's favour showing as two lines that cancel out
+  const prevLines = prevDue ? [{ key: 'prev', label: 'رصيد سابق', amt: Math.abs(prevDue), owed: prevDue > 0 }] : [];
   return { items: Object.entries(items).map(([ana, amt]) => ({ ana, amt })).sort((a, b) => b.amt - a.amt), total: r2(total), dep: r2(dep), prevDue, prevLines, due: r2(prevDue + total - dep), detail };
 }
 
