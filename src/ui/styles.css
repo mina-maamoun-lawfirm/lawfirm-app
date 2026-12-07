@@ -657,6 +657,31 @@ kbd { font: 600 11.5px 'IBM Plex Sans Arabic', sans-serif; background: rgba(255,
 .cbox { display: grid; gap: 4px; align-content: start; padding: 14px 16px; border-radius: var(--r); background: var(--card); border: 1px solid var(--line); border-inline-start: 5px solid var(--p); }
 .cbox.need.red { border-inline-start-color: #e24b4a; } .cbox.need.amber { border-inline-start-color: #ef9f27; } .cbox.need.ok { border-inline-start-color: var(--inc); }
 .cbox .okc { color: var(--inc); }
+/* case file in the old-program style: clients / middle / opponents */
+.kboxes { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 12px; }
+.kbox { padding: 12px 16px; border-radius: var(--r); background: var(--card); border: 1px solid var(--line); display: grid; gap: 6px; align-content: start; }
+.kbox h4 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: var(--mute); font-weight: 600; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.kbox b { font-size: 16px; line-height: 1.35; }
+.kbox small { font-size: 12.5px; }
+.kbox.mid { background: color-mix(in srgb, var(--p) 6%, var(--card)); border-inline-start: 5px solid var(--p); gap: 9px; }
+.kbox.mid > div { display: grid; gap: 1px; }
+.kbox.mid small { font-size: 11.5px; }
+.kbox.mid b { font-size: 15px; }
+.kneed { padding: 10px 14px; border-radius: var(--r); background: var(--card); border: 1px solid var(--line); border-inline-start: 5px solid var(--warn); display: grid; gap: 6px; }
+.kneed.red { border-inline-start-color: #e24b4a; } .kneed.amber { border-inline-start-color: #ef9f27; }
+.kneed-h { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14px; }
+@media (max-width: 900px) { .kboxes { grid-template-columns: 1fr; } }
+/* cases list: stat cards + table in the old-program style */
+.cstats { display: grid; grid-template-columns: repeat(2, minmax(0, 160px)); gap: 10px; }
+.ktbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.ktbl thead th { background: var(--soft); color: var(--mute); font-weight: 600; font-size: 12.5px; text-align: start; padding: 9px 10px; white-space: nowrap; position: sticky; top: 0; }
+.ktbl tbody td { padding: 9px 10px; border-top: 1px solid var(--line); vertical-align: middle; }
+.ktbl tbody tr { cursor: pointer; }
+.ktbl tbody tr:hover { background: color-mix(in srgb, var(--p) 6%, transparent); }
+.ktbl .ttl { font-weight: 600; min-width: 150px; }
+.ktbl .dec { color: var(--mute); max-width: 260px; }
+.ktbl .num { white-space: nowrap; }
+.ktbl-cases td:not(.dec):not(.ttl) { white-space: nowrap; }
 .nrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
 .nrow:first-of-type { border-top: 0; }
 .nrow .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: #ef9f27; } .nrow .dot.red { background: #e24b4a; }

@@ -32,6 +32,9 @@ export function CaseFile({ id, cases, sessions, edits = [], extraEnts = [], arch
   const ss = [...sessionsOf(sessions, c.id)].sort((a, b) => (a.d < b.d ? 1 : -1));
   const tl = caseTimeline(c, sessions);
   const status = caseStatus(c, ss);
+  const lastS = ss.find((s) => s.status === 'done');
+  const upc = ss.filter((s) => s.status !== 'done').sort((a, b) => (a.d < b.d ? -1 : 1));
+  const nextS = upc.find((s) => s.d >= today()) || upc[0];
   const mine = edits.filter((e) => e.caseId === c.id).sort((a, b) => b.ts - a.ts);
   const waiting = mine.filter((e) => e.status === 'pending'), rejected = mine.filter((e) => e.status === 'rejected');
   const follows = (c.lawyers || []).includes(me.h);
@@ -89,6 +92,15 @@ export function CaseFile({ id, cases, sessions, edits = [], extraEnts = [], arch
     <Modal title={caseTitle(c)} onClose={onClose} wide>
       {mode === 'view' && <div class="form">
         <div class="row" style={{ gap: 6 }}>{c.pending ? <span class="tag amber">مستنية اعتماد المكتب</span> : <span class={'tag ' + ST_TAG[status]}>{CASE_STATUS[status]}</span>}{c.degree && <span class="tag">{c.degree}</span>}{!follows && <span class="tag">مش متعيّنة عليك</span>}</div>
+        {!c.work && <div class="kboxes">
+          <div class="kbox"><h4><Icon name="users-round" size={15} />الموكلين</h4><b>{idx.ent[c.cc]?.name || '—'}</b>{c.clientRole ? <small class="mute">{c.clientRole}</small> : null}</div>
+          <div class="kbox mid">
+            <div><small class="mute">الجلسة القادمة</small>{nextS ? <b>{fmtDate(nextS.d)}{currentCircuit(c, ss) ? <span class="mute"> — دائرة {currentCircuit(c, ss)}</span> : ''}</b> : <b class="mute">مفيش حاجة جاية</b>}</div>
+            <div><small class="mute">آخر قرار</small>{lastS ? <b>{lastS.decision}{lastS.judgment ? ` (${lastS.judgment.outcome})` : ''} <span class="mute num">{fmtDate(lastS.d)}</span></b> : <b class="mute">لسه مفيش</b>}</div>
+            <div><small class="mute">رقم الدعوى</small><b class="num">{c.no || '—'}{c.year ? ' / ' + c.year : ''}</b></div>
+          </div>
+          <div class="kbox"><h4><Icon name="user-round-x" size={15} />الخصوم</h4><b>{c.opponent || '—'}</b>{c.oppRole ? <small class="mute">{c.oppRole}</small> : null}</div>
+        </div>}
         {[...waiting, ...rejected].map((e) => <Prop key={e.id} e={e} />)}
         {c.work && inoLabel(c) && <div style={{ fontSize: 15 }}><span class="mute">رقم الملف الداخلي: </span><b class="num">{toArDigits(inoLabel(c))}</b></div>}
         {c.work ? <div class="f2" style={{ fontSize: 15 }}>

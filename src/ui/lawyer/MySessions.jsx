@@ -15,7 +15,7 @@ import { boxStats } from '../../core/archive.js';
 import { indexEdits } from '../../core/edits.js';
 import { casesByStatus, STATUS_ORDER, STATUS_LABEL, fileInfo } from '../../core/lawyerSessions.js';
 import { CaseFile } from './CaseFile.jsx';
-import { FileList, ViewToggle, useFileView } from '../FileViews.jsx';
+import { FileList, CaseTable, ViewToggle, useFileView } from '../FileViews.jsx';
 import { SessionRow, dayName } from './SessionRow.jsx';
 import { SessionsCalendar } from './SessionsCalendar.jsx';
 import { TomorrowRoll } from './TomorrowRoll.jsx';
@@ -92,16 +92,17 @@ export function MySessions({ sessions: allS, cases: allC, onExp, all = [], me, e
     {tab === 'cal' && <SessionsCalendar mine={mineS} all={sessions} cIdx={cIdx} onDec={setDec} onExp={onExp} onOpen={setOpenCase} />}
     {tab === 'cases' && <>
       <div class="row" style={{ gap: 8 }}><button class="btn pri" onClick={() => setNewCase('case')}><Icon name="file-plus" />سجّل دعوى جديدة</button></div>
-      <div class="card"><div class="row" style={{ justifyContent: 'space-between', gap: 8 }}><b><Icon name="folder-open" /> قضايا المكتب ({toArDigits(cases.length)})</b><ViewToggle value={view} onChange={setView} /></div>
+      <div class="card"><div class="row" style={{ justifyContent: 'space-between', gap: 8 }}><b><Icon name="folder-open" /> قضايا المكتب ({toArDigits(cases.length)})</b><ViewToggle value={view} onChange={setView} table /></div>
         <input value={q} onInput={(e) => { setQ(e.target.value); setLimit(40); }} placeholder="دوّر برقم الدعوى أو الموكل أو الخصم أو المحكمة أو المحامي" style={{ margin: '8px 0' }} />
         <div class="tags" role="group" aria-label="الحالة" style={{ marginBottom: 8 }}>
           <button class={'chip' + (!st ? ' on' : '')} aria-pressed={!st} onClick={() => { setSt(''); setLimit(40); }}>الكل <b>{toArDigits(counts.all)}</b></button>
           {['pending', ...STATUS_ORDER].filter((x) => counts[x] > 0).map((x) => <button key={x} class={'chip' + (st === x ? ' on' : '')} aria-pressed={st === x} onClick={() => { setSt(st === x ? '' : x); setLimit(40); }}>{STATUS_LABEL[x]} <b>{toArDigits(counts[x])}</b></button>)}
         </div>
         {!shown.length && <div class="mute" style={{ padding: 8 }}>مفيش نتيجة</div>}
-        <FileList items={myCases.map((r) => fileInfo(r.c, all, L, t))} mode={view} onOpen={(c) => setOpenCase(c.id)}
+        {view === 'table' ? <CaseTable items={myCases.map((r) => fileInfo(r.c, all, L, t))} onOpen={(c) => setOpenCase(c.id)} />
+        : <FileList items={myCases.map((r) => fileInfo(r.c, all, L, t))} mode={view} onOpen={(c) => setOpenCase(c.id)}
           badgeOf={({ c }) => (pendOf[c.id] ? <small class="tag amber">اقتراح مستني</small> : null)}
-          extraOf={({ c, st: cs }) => { const fa = archive.find((f) => f.caseId === c.id); return fa ? <small class="mute">{fa.pending ? 'طلب الحفظ مستني' : `محفوظ: ${fa.box}`}</small> : !c.pending && !c.work && (cs === 'closed' || cs === 'judged') && (c.lawyers || []).includes(me.h) ? <button class="btn sm" onClick={async () => { const ss = await db.getCaseSessions(c.id).catch(() => all); setArch(fileFromCase(c, ss)); }}><Icon name="archive" size={15} />اطلب حفظ الملف</button> : null; }} />
+          extraOf={({ c, st: cs }) => { const fa = archive.find((f) => f.caseId === c.id); return fa ? <small class="mute">{fa.pending ? 'طلب الحفظ مستني' : `محفوظ: ${fa.box}`}</small> : !c.pending && !c.work && (cs === 'closed' || cs === 'judged') && (c.lawyers || []).includes(me.h) ? <button class="btn sm" onClick={async () => { const ss = await db.getCaseSessions(c.id).catch(() => all); setArch(fileFromCase(c, ss)); }}><Icon name="archive" size={15} />اطلب حفظ الملف</button> : null; }} />}
         {shown.length > limit && <button class="btn" style={{ marginTop: 8 }} onClick={() => setLimit(limit + 60)}>اعرض أكتر ({toArDigits(shown.length - limit)} لسه)</button>}
       </div>
     </>}

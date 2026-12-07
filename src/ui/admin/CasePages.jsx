@@ -2,7 +2,7 @@ import { SubNav } from '../IconSurface.jsx';
 import { useBack } from '../back.js';
 // The owner's cases section: الجلسات · القضايا (cards) · المطلوب مني · توزيع القضايا · الأعمال الإدارية, and the case file page.
 import { h, createContext } from 'preact';
-import { FileList, ViewToggle, useFileView } from '../FileViews.jsx';
+import { FileList, CaseTable, ViewToggle, useFileView } from '../FileViews.jsx';
 import { fileInfo } from '../../core/lawyerSessions.js';
 import { useContext, useEffect, useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
@@ -152,7 +152,7 @@ export function CasesBody() {
   const [court, setCourt] = useState(''), [cir, setCir] = useState('');
   const [lim, setLim] = useState(PAGE);
   const [nu, setNu] = useState(false);
-  const [view, setView] = useFileView('casesView', 'grid');
+  const [view, setView] = useFileView('casesView', 'table');
   useEffect(() => setLim(PAGE), [q, st, who, quick, court, cir]);
   const L = useMemo(() => legalLists(settings, cases), [settings, cases]);
   const ct = findCourt(L.courts, court);
@@ -174,12 +174,14 @@ export function CasesBody() {
       {ct && <select value={cir} onChange={(e) => setCir(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="">كل الدوائر</option>{ct.circuits.map((d) => <option value={d.name}>دائرة {d.name}{d.desc ? ` (${d.desc})` : ''}</option>)}</select>}
       <select value={st} onChange={(e) => setSt(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="active">مفتوحة</option>{Object.entries(CASE_STATUS).map(([k2, l]) => <option value={k2}>{l}</option>)}<option value="all">الكل</option></select>
       <select value={who} onChange={(e) => setWho(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="">كل المحامين</option>{lawyers.map((x) => <option value={x.id}>{x.name}</option>)}</select>
-      <ViewToggle value={view} onChange={setView} />
+      <ViewToggle value={view} onChange={setView} table />
       <button class="btn pri" onClick={() => setNu(true)}><Icon name="plus" />قضية جديدة</button>
     </div>
     <div class="qf">{QUICK.map(([f, l]) => { const n = count(f); return (f === 'all' || n > 0 || quick === f) ? <button key={f} aria-pressed={quick === f} onClick={() => setQuick(f)}>{l}<b class="num">{num(n)}</b></button> : null; })}</div>
+    {cases.length > 0 && <div class="cstats"><div class="stat"><b class="num">{num(list.length)}</b><small>الإجمالي</small></div><div class="stat"><b class="num">{num(Math.min(lim, list.length))}</b><small>المعروض الآن</small></div></div>}
     {!list.length ? <Empty>{cases.length ? 'مفيش قضايا بالشكل ده' : 'ابدأ بإضافة أول قضية، ومعاها ميعاد أول جلسة'}</Empty> : (<>
-      {view === 'grid' ? <div class="cgrid">{list.slice(0, lim).map((x) => <CaseCardView key={x.c.id} x={x} onOpen={openCase} />)}</div>
+      {view === 'table' ? <CaseTable items={list.slice(0, lim).map((x) => fileInfo(x.c, x.ss, L, today()))} onOpen={openCase} />
+        : view === 'grid' ? <div class="cgrid">{list.slice(0, lim).map((x) => <CaseCardView key={x.c.id} x={x} onOpen={openCase} />)}</div>
         : <div class="card"><FileList items={list.slice(0, lim).map((x) => fileInfo(x.c, x.ss, L, today()))} mode="list" onOpen={openCase} /></div>}
       {list.length > lim && <div style={{ textAlign: 'center' }}><button class="btn" onClick={() => setLim(lim + PAGE)}>{`اعرض ${num(Math.min(PAGE, list.length - lim))} قضية كمان (باقي ${num(list.length - lim)})`}</button></div>}
     </>)}
@@ -336,21 +338,26 @@ function CaseHero({ c }) {
   const x = useMemo(() => caseCard(c, ss, t, { noNext: nonext }), [c, ss, t, nonext]);
   const { next, last, needs, tone } = x;
   const circuit = next?.circuit || currentCircuit(c, ss);
+  const client = idx.ent[c.cc]?.name || '—';
   return (
-    <div class="chero">
-      <div class="cbox">
-        <small class="mute">{c.work ? 'المتابعة الجاية' : 'الجلسة الجاية'}</small>
-        {next ? <><b style={{ fontSize: 18 }}>{dayName(next.d)} {fmtDate(next.d)}</b><span class="tag fixed green" style={{ justifySelf: 'start' }}>{rel(next.d, t)}</span><small class="mute">{next.court || c.court}{circuit ? ` — دائرة ${circuit}` : ''}{next.h ? ` · ${firstName(idx, next.h)}` : ''}</small></> : <b class="mute">مفيش حاجة جاية</b>}
+    <>
+      <div class="kboxes">
+        <div class="kbox">
+          <h4><Icon name="users-round" size={15} />{c.work ? 'الموكل' : 'الموكلين'}</h4>
+          <b>{client}</b>{!c.work && c.clientRole ? <small class="mute">{c.clientRole}</small> : null}
+        </div>
+        <div class="kbox mid">
+          <div><small class="mute">{c.work ? 'المتابعة الجاية' : 'الجلسة القادمة'}</small>{next ? <b>{dayName(next.d)} {fmtDate(next.d)}{next.court && next.court !== c.court ? '' : ''}{circuit ? <span class="mute"> — دائرة {circuit}</span> : ''}</b> : <b class="mute">مفيش حاجة جاية</b>}</div>
+          <div><small class="mute">{c.work ? 'آخر ما تم' : 'آخر قرار'}</small>{last ? <b>{last.decision}{last.judgment ? ` (${last.judgment.outcome})` : ''} <span class="mute num">{fmtDate(last.d)}</span></b> : <b class="mute">لسه مفيش</b>}</div>
+          {!c.work && <div><small class="mute">رقم الدعوى</small><b class="num">{c.no || '—'}{c.year ? ' / ' + c.year : ''}</b></div>}
+        </div>
+        <div class="kbox">
+          <h4><Icon name="user-round-x" size={15} />{c.work ? 'الجهة' : 'الخصوم'}</h4>
+          <b>{c.work ? c.court : (c.opponent || '—')}</b>{!c.work && c.oppRole ? <small class="mute">{c.oppRole}</small> : null}
+        </div>
       </div>
-      <div class="cbox">
-        <small class="mute">{c.work ? 'آخر ما تم' : 'آخر قرار'}</small>
-        {last ? <><b style={{ fontSize: 18 }}>{last.decision}{last.judgment ? ` (${last.judgment.outcome})` : ''}</b><small class="mute">{dayName(last.d)} {fmtDate(last.d)}{last.note ? ` — ${last.note}` : ''}</small></> : <b class="mute">لسه مفيش جلسة اتسجلت</b>}
-      </div>
-      <div class={'cbox need ' + (needs.length ? tone : 'ok')}>
-        <small class="mute">المطلوب مني</small>
-        {needs.length ? needs.map((n, i) => <NeedRow key={n.k + i} n={n} c={c} ss={ss} />) : <b class="okc"><Icon name="circle-check" size={16} /> مفيش حاجة مطلوبة</b>}
-      </div>
-    </div>
+      {needs.length > 0 && <div class={'kneed ' + tone}><div class="kneed-h"><Icon name="bell" size={15} />المطلوب مني</div>{needs.map((n, i) => <NeedRow key={n.k + i} n={n} c={c} ss={ss} />)}</div>}
+    </>
   );
 }
 

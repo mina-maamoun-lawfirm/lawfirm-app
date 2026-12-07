@@ -9,8 +9,9 @@ import { FILE_STATUS, FILE_TONE } from '../core/lawyerSessions.js';
 
 /** The list / cards switch and its saved value. */
 export function useFileView(key = 'filesView', init = 'list') { return useLocal(key, init); }
-export function ViewToggle({ value, onChange }) {
+export function ViewToggle({ value, onChange, table }) {
   return <span class="seg fixed" role="group" aria-label="طريقة العرض">
+    {table && <button aria-pressed={value === 'table'} title="جدول" onClick={() => onChange('table')}><Icon name="table" size={16} /> جدول</button>}
     <button aria-pressed={value === 'list'} title="ليست" onClick={() => onChange('list')}><Icon name="list" size={16} /> ليست</button>
     <button aria-pressed={value === 'grid'} title="مربعات" onClick={() => onChange('grid')}><Icon name="layout-grid" size={16} /> مربعات</button>
   </span>;
@@ -62,6 +63,34 @@ export function FileItem({ x, mode, onOpen, extra, badge }) {
         {extra && <div onClick={(e) => e.stopPropagation()} style={{ marginTop: 4 }}>{extra}</div>}
       </div>
       <span class="fixed tags" style={{ justifyContent: 'flex-end' }}>{tag}{badge}</span>
+    </div>
+  );
+}
+
+/** The files as a table, in the old-program «كل القضايا» style. `items` are fileInfo rows. A tap on a row opens it. */
+export function CaseTable({ items, onOpen }) {
+  const { idx } = useApp();
+  return (
+    <div class="card" style={{ padding: 0, overflowX: 'auto' }}>
+      <table class="ktbl ktbl-cases">
+        <thead><tr>
+          <th>رقم الملف</th><th>العنوان</th><th>المحكمة</th><th>الموكل</th><th>الخصم</th><th>رقم الدعوى</th><th>السنة</th><th>أحدث جلسة</th><th>آخر قرار</th><th>الجلسة القادمة</th><th>الحالة</th>
+        </tr></thead>
+        <tbody>{items.map(({ c, st, next, last }) => { const circuit = next?.circuit || c.circuit; return (
+          <tr key={c.id} role="button" tabIndex={0} onClick={() => onOpen(c)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onOpen(c))}>
+            <td class="num">{c.fileNo || '—'}</td>
+            <td class="ttl">{c.subject || titleOf(c)}</td>
+            <td>{c.court || '—'}{circuit ? <small class="mute"> — د {circuit}</small> : ''}</td>
+            <td>{idx.ent[c.cc]?.name || '—'}</td>
+            <td>{c.work ? '—' : (c.opponent || '—')}</td>
+            <td class="num">{c.no || '—'}</td>
+            <td class="num">{c.year || '—'}</td>
+            <td class="num">{last ? fmtDate(last.d) : '—'}</td>
+            <td class="dec">{last ? `${last.decision || ''}${last.judgment ? ` (${last.judgment.outcome})` : ''}` : '—'}</td>
+            <td class="num">{next ? fmtDate(next.d) : '—'}</td>
+            <td><span class={'tag fixed ' + (FILE_TONE[st] || '')}>{FILE_STATUS[st] || st}</span></td>
+          </tr>); })}</tbody>
+      </table>
     </div>
   );
 }
