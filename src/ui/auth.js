@@ -3,9 +3,20 @@ import { firebaseConfig } from '../data/firebaseConfig.js';
 
 // The idle lock asks for the same password used to sign in. A salted hash of it is kept on this device
 // so the lock opens offline too; the password itself is never stored here.
-async function sha(s) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join(''); }
-async function keepPw(uid, pw) { try { const salt = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('lf.pw.' + uid, JSON.stringify({ salt, hash: await sha(salt + ':' + pw) })); } catch { /* ignore */ } }
-async function checkLocal(uid, pw) { try { const v = JSON.parse(localStorage.getItem('lf.pw.' + uid) || 'null'); if (!v) return null; return (await sha(v.salt + ':' + pw)) === v.hash; } catch { return null; } }
+// The hash is slow on purpose (PBKDF2, many rounds) so a copy of it can't be turned back into the code quickly.
+import { localHash, checkLocalHash } from '../core/pwhash.js';
+async function keepPw(uid, pw) { try { localStorage.setItem('lf.pw.' + uid, JSON.stringify(await localHash(pw))); } catch { /* ignore */ } }
+async function checkLocal(uid, pw) {
+  try {
+    const v = JSON.parse(localStorage.getItem('lf.pw.' + uid) || 'null'); if (!v) return null;
+    const ok = await checkLocalHash(v, pw);
+    if (ok && !v.v) await keepPw(uid, pw); // an old quick hash: replace it with the slow one
+    return ok;
+  } catch { return null; }
+}
+// a lawyer still on an old short code is asked to change it before he goes on (see WeakCode.jsx)
+import { weakKey } from '../core/secure.js';
+function markWeak(uid, pw) { try { if (/^\d+$/.test(pw) && pw.length < 8) localStorage.setItem(weakKey(uid), '1'); else localStorage.removeItem(weakKey(uid)); } catch { /* ignore */ } }
 const fresh = () => { try { sessionStorage.setItem('lf.fresh', '1'); } catch { /* ignore */ } };
 
 export async function createAuth(demo) {
@@ -21,7 +32,7 @@ export async function createAuth(demo) {
     async signIn(email, pw, remember = true) {
       try { await A.setPersistence(auth, remember ? A.indexedDBLocalPersistence : A.browserSessionPersistence); } catch { /* keep default */ }
       const c = await A.signInWithEmailAndPassword(auth, email, pw);
-      await keepPw(c.user.uid, pw); fresh();
+      await keepPw(c.user.uid, pw); markWeak(c.user.uid, pw); fresh();
       const E = window.lawfirm;
       if (E?.saveLogin) { if (remember) await E.saveLogin({ email, pw }); else await E.clearLogin(); }
       return c;
@@ -45,14 +56,14 @@ export async function createAuth(demo) {
       const u = auth.currentUser;
       await A.reauthenticateWithCredential(u, A.EmailAuthProvider.credential(u.email, oldPw));
       await A.updatePassword(u, newPw);
-      await keepPw(u.uid, newPw);
+      await keepPw(u.uid, newPw); markWeak(u.uid, newPw);
     },
     /** idle lock: the sign-in password; checked on the device, or online if this device has no copy yet */
     async verifyPassword(pw) {
       const u = auth.currentUser; if (!u) return false;
       const local = await checkLocal(u.uid, pw);
-      if (local !== null) return local;
-      try { await A.reauthenticateWithCredential(u, A.EmailAuthProvider.credential(u.email, pw)); await keepPw(u.uid, pw); return true; }
+      if (local !== null) { if (local) markWeak(u.uid, pw); return local; }
+      try { await A.reauthenticateWithCredential(u, A.EmailAuthProvider.credential(u.email, pw)); await keepPw(u.uid, pw); markWeak(u.uid, pw); return true; }
       catch (e) { if (e?.code === 'auth/network-request-failed') throw e; return false; }
     },
     resetEmail: (email) => A.sendPasswordResetEmail(auth, email),
@@ -69,12 +80,12 @@ function fakeAuth() {
   return {
     onChange: (cb) => { subs.add(cb); setTimeout(() => cb(cur)); return () => subs.delete(cb); },
     async autoSignIn() { return false; },
-    async signIn(email, pw) { const u = users[email]; if (!u || u.pw !== pw) throw err('auth/invalid-credential'); cur = { uid: u.uid, email }; sessionStorage.setItem('demo.cur', email); fresh(); emit(); },
+    async signIn(email, pw) { const u = users[email]; if (!u || u.pw !== pw) throw err('auth/invalid-credential'); cur = { uid: u.uid, email }; sessionStorage.setItem('demo.cur', email); markWeak(u.uid, pw); fresh(); emit(); },
     async verifyPassword(pw) { return !!cur && users[cur.email]?.pw === pw; },
     async signUp(email, pw) { if (users[email]) throw err('auth/email-already-in-use'); users[email] = { uid: 'u' + Math.random().toString(36).slice(2, 9), pw }; save(); await this.signIn(email, pw); return cur; },
     async signOut() { cur = null; sessionStorage.removeItem('demo.cur'); emit(); },
     async createOther(email, pw) { if (users[email]) throw err('auth/email-already-in-use'); users[email] = { uid: 'u' + Math.random().toString(36).slice(2, 9), pw }; save(); return users[email].uid; },
-    async changePassword(o, n) { const u = users[cur.email]; if (u.pw !== o) throw err('auth/wrong-password'); u.pw = n; save(); },
+    async changePassword(o, n) { const u = users[cur.email]; if (u.pw !== o) throw err('auth/wrong-password'); u.pw = n; save(); markWeak(cur.uid, n); },
     async resetEmail() {},
   };
 }

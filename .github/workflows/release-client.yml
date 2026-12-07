@@ -39,6 +39,8 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - run: npm ci
+      - name: Newer SheetJS (the npm copy has known holes when reading crafted Excel files)
+        run: npm install --no-save https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz
       - run: npm test
       - run: npm run build:client
       - name: Create Android project

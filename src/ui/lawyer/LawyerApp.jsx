@@ -1,4 +1,6 @@
 import { h } from 'preact';
+import { WeakCodeGate } from '../WeakCode.jsx';
+import { LAWYER_CODE_MIN, strongLawyerCode } from '../../core/secure.js';
 import { QuotaBar } from '../QuotaBar.jsx';
 import { FontQuick } from '../FontSize.jsx';
 import { OpenCaseCtx } from '../caseLink.jsx';
@@ -50,6 +52,9 @@ const DOOR_GROUPS = {
 };
 
 export function LawyerApp() {
+  return <><LawyerMain /><WeakCodeGate /></>;
+}
+function LawyerMain() {
   const app = useApp();
   const { db, me, user, lists, idx, auth } = app;
   const [rawRows, setRows] = useState(null);
@@ -428,7 +433,7 @@ function Account() {
   const { auth, deputy, switchView } = useApp();
   const [old, setOld] = useState(''), [n1, setN1] = useState(''), [n2, setN2] = useState('');
   const change = async (e) => {
-    e.preventDefault(); if (!/^\d{6,}$/.test(n1)) return toast('الكود الجديد لازم يكون 6 أرقام على الأقل'); if (n1 !== n2) return toast('الكودين مش زي بعض');
+    e.preventDefault(); if (!strongLawyerCode(n1)) return toast(`الكود الجديد لازم يكون ${LAWYER_CODE_MIN} أرقام على الأقل`); if (n1 !== n2) return toast('الكودين مش زي بعض');
     if (await run(() => auth.changePassword(old, n1), 'اتغيّر الكود')) { setOld(''); setN1(''); setN2(''); }
   };
   return (<>

@@ -29,7 +29,7 @@ export function printCover(f, idx, office) {
 }
 export function printBox(box, files, idx, office) {
   const list = files.filter((f) => f.box === box.name && !f.pending).sort((a, b) => a.no - b.no);
-  const html = `${PAGE}<h1>${esc(office?.name || '')} — كشف ${esc(box.name)}</h1><div>${esc([box.cabinet && 'الدولاب ' + box.cabinet, box.shelf && 'الرف ' + box.shelf, box.place].filter(Boolean).join(' · '))} — عدد الملفات: ${list.filter((f) => f.status !== 'تم إعدامه').length}</div><br><table><tr><th>م الحفظ</th><th>الموكل</th><th>الخصم</th><th>رقم الدعوى</th><th>الموضوع</th><th>آخر ما تم</th><th>الحالة</th></tr>${list.map((f) => `<tr><td>${f.no}</td><td>${esc(entName(idx, f))}</td><td>${esc(f.opponent)}</td><td>${esc(f.caseNo)}${f.year ? ' / ' + esc(f.year) : ''}</td><td>${esc(f.subject)}</td><td>${esc(f.last)}</td><td>${esc(f.status)}</td></tr>`).join('')}</table></body></html>`;
+  const html = `${PAGE}<h1>${esc(office?.name || '')} — كشف ${esc(box.name)}</h1><div>${esc([box.cabinet && 'الدولاب ' + box.cabinet, box.shelf && 'الرف ' + box.shelf, box.place].filter(Boolean).join(' · '))} — عدد الملفات: ${list.filter((f) => f.status !== 'تم إعدامه').length}</div><br><table><tr><th>م الحفظ</th><th>الموكل</th><th>الخصم</th><th>رقم الدعوى</th><th>الموضوع</th><th>آخر ما تم</th><th>الحالة</th></tr>${list.map((f) => `<tr><td>${esc(f.no)}</td><td>${esc(entName(idx, f))}</td><td>${esc(f.opponent)}</td><td>${esc(f.caseNo)}${f.year ? ' / ' + esc(f.year) : ''}</td><td>${esc(f.subject)}</td><td>${esc(f.last)}</td><td>${esc(f.status)}</td></tr>`).join('')}</table></body></html>`;
   return htmlToPdf(html, `كشف ${box.name}.pdf`, { sub: 'الحفظ' });
 }
 

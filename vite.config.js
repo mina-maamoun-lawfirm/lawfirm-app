@@ -12,6 +12,6 @@ export default defineConfig(({ mode }) => {
     build: client
       ? { outDir: 'dist-client', chunkSizeWarningLimit: 4000, target: 'es2020', rollupOptions: { input: 'client.html' } }
       : { outDir: 'dist', chunkSizeWarningLimit: 4000, target: 'es2020' },
-    test: { environment: 'node' },
+    test: { environment: 'node', exclude: ['**/node_modules/**', 'test/rules/**'] },
   };
 });

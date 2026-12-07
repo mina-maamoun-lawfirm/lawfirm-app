@@ -1,7 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 const inv = (c) => (a) => ipcRenderer.invoke(c, a);
 contextBridge.exposeInMainWorld('lawfirm', {
-  version: require('../package.json').version,
+  version: ipcRenderer.sendSync('appVersion'), // sandboxed preload: no require() of files
   openExternal: inv('openExternal'), reveal: inv('reveal'), saveFile: inv('saveFile'), pdf: inv('pdf'),
   backupFolders: inv('backupFolders'), setBackupFolders: inv('setBackupFolders'), pickFolder: inv('pickFolder'),
   lastBackup: inv('lastBackup'), writeBackup: inv('writeBackup'),

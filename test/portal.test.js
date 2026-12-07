@@ -115,7 +115,7 @@ describe('client portal: helpers', () => {
 
   it('login code becomes an e-mail, passwords are readable, the message carries both', () => {
     expect(clientEmail(' 123456 ', 'clients.x.app')).toBe('123456@clients.x.app');
-    expect(genClientPassword()).toMatch(/^[a-z2-9]{6}$/);
+    expect(genClientPassword()).toMatch(/^[a-z2-9]{8}$/);
     const m = loginMessage({ name: 'أحمد', code: '123456', password: 'abc234', office: 'مكتب مينا', link: 'https://x/y.apk' });
     expect(m).toContain('123456'); expect(m).toContain('abc234'); expect(m).toContain('https://x/y.apk');
   });

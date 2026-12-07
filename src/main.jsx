@@ -1,4 +1,5 @@
 import { h, render } from 'preact';
+import { WeakCodeGate } from './ui/WeakCode.jsx';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import '@fontsource/ibm-plex-sans-arabic/400.css';
 import '@fontsource/ibm-plex-sans-arabic/500.css';
@@ -80,7 +81,7 @@ function Root() {
   // a lawyer who is also the deputy works in his lawyer screens and can switch to the office screens
   const deputy = !isOwner && me?.role === 'lawyer' && me.h && staff;
   if (deputy && view !== 'admin') return <Ctx.Provider value={{ ...ctx, deputy: true }}><LockGate><LawyerApp /></LockGate></Ctx.Provider>;
-  if (staff) return <Ctx.Provider value={{ ...ctx, deputy }}><LockGate><AdminApp /></LockGate></Ctx.Provider>;
+  if (staff) return <Ctx.Provider value={{ ...ctx, deputy }}><LockGate><AdminApp />{deputy && <WeakCodeGate />}</LockGate></Ctx.Provider>;
   if (me?.active && me.h) return <Ctx.Provider value={ctx}><LockGate><LawyerApp /></LockGate></Ctx.Provider>;
   return (
     <div class="login"><div class="box" style={{ textAlign: 'center' }}>

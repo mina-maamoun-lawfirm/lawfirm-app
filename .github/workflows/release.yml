@@ -32,6 +32,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
+      - name: Newer SheetJS (the npm copy has known holes when reading crafted Excel files)
+        run: npm install --no-save https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz
       - run: npm test
       - run: npx vite build
       - name: Build installer and publish (updates repo + this repo for older installs)
@@ -49,6 +51,13 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - run: npm ci
+      - name: Newer SheetJS (the npm copy has known holes when reading crafted Excel files)
+        run: npm install --no-save https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz
+      - name: Public key for checking phone updates (from the APK release key)
+        run: node scripts/ota-sign.cjs pubkey
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       - run: npx vite build
       - name: Create Android project
         run: |
@@ -64,16 +73,20 @@ jobs:
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon
       - name: Upload APK to the release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           V=$(node -p "require('./package.json').version")
           cp android/app/build/outputs/apk/release/app-release.apk "MINA-MAAMOUN-LAWFIRM-${V}.apk"
           gh release upload "v${V}" "MINA-MAAMOUN-LAWFIRM-${V}.apk" --clobber -R mina-maamoun-lawfirm/lawfirm-updates
           M=$(node -p "require('./package.json').apkMin")
           (cd dist && zip -qr "../web-${V}-apk${M}.zip" .)
+          node scripts/ota-sign.cjs sign "web-${V}-apk${M}.zip" "$V" "$M"
+          gh release upload "v${V}" "web-${V}-apk${M}.zip.sig" --clobber -R mina-maamoun-lawfirm/lawfirm-updates
           gh release upload "v${V}" "web-${V}-apk${M}.zip" --clobber -R mina-maamoun-lawfirm/lawfirm-updates
           B="https://github.com/mina-maamoun-lawfirm/lawfirm-updates/releases/download/v${V}"
-          printf '{"version":"%s","apkMin":"%s","web":"%s/web-%s-apk%s.zip","apk":"%s/MINA-MAAMOUN-LAWFIRM-%s.apk"}' "$V" "$M" "$B" "$V" "$M" "$B" "$V" > latest.json
+          printf '{"version":"%s","apkMin":"%s","web":"%s/web-%s-apk%s.zip","sig":"%s/web-%s-apk%s.zip.sig","apk":"%s/MINA-MAAMOUN-LAWFIRM-%s.apk"}' "$V" "$M" "$B" "$V" "$M" "$B" "$V" "$M" "$B" "$V" > latest.json
           gh release upload "v${V}" latest.json --clobber -R mina-maamoun-lawfirm/lawfirm-updates
           gh release upload "v${V}" "MINA-MAAMOUN-LAWFIRM-${V}.apk" --clobber -R mina-maamoun-lawfirm/lawfirm-app || true
-        env:
-          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}

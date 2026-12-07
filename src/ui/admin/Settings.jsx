@@ -1,4 +1,5 @@
 import { h } from 'preact';
+import { newLawyerCode, randomFrom } from '../../core/secure.js';
 import { FontSizePick } from '../FontSize.jsx';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { LangSeg } from '../i18n.jsx';
@@ -264,7 +265,7 @@ function IconPick({ icon, color, onIcon }) {
 }
 
 // ---------------------------------------------------------------- users & permissions
-const genCode = () => String(Math.floor(100000 + Math.random() * 900000));
+const genCode = newLawyerCode;
 function Users() {
   const { users, lists, db, auth, login, isOwner, user } = useAdmin();
   const [add, setAdd] = useState(null);
@@ -277,7 +278,7 @@ function Users() {
   };
   const makeLawyer = async (h_) => {
     const hol = lists.holders.find((x) => x.id === h_); if (!hol) return toast('اختار صاحب العهدة');
-    const code = genCode(); const email = `${h_}.${Math.random().toString(36).slice(2, 6)}@${LAWYER_MAIL_DOMAIN}`;
+    const code = genCode(); const email = `${h_}.${randomFrom('abcdefghijkmnpqrstuvwxyz23456789', 6)}@${LAWYER_MAIL_DOMAIN}`;
     return run(async () => {
       const uid = await auth.createOther(email, code);
       // the old login of the same lawyer is removed (his movements stay, they're tied to his name, not his login)

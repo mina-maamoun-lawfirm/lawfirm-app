@@ -5,6 +5,7 @@
 //  - a decision that is bad news (حكم / شطب / وقف, or any session carrying a judgment) is HELD: the client only
 //    reads «المكتب سيتواصل معك»; it appears once the office publishes it (session.pub = true);
 //  - the office can also hide any single decision (session.pub = false).
+import { randomDigits, randomFrom } from './secure.js';
 import { caseTitle, caseStatus, CASE_STATUS } from './cases.js';
 import { feeStatus } from './calc.js';
 import { companyDues } from './companies.js';
@@ -116,9 +117,9 @@ export function fingerprint(obj) {
 
 /** Login code → the e-mail used behind the scenes (the client never sees it). */
 export const clientEmail = (code, domain) => `${String(code).trim().toLowerCase()}@${domain}`;
-export const genClientCode = () => String(Math.floor(100000 + Math.random() * 900000));
+export const genClientCode = () => randomDigits(6);
 const PW = 'abcdefghjkmnpqrstuvwxyz23456789';
-export const genClientPassword = () => Array.from({ length: 6 }, () => PW[Math.floor(Math.random() * PW.length)]).join('');
+export const genClientPassword = () => randomFrom(PW, 8);
 
 /** The message the office sends the client with his login. */
 export function loginMessage({ name, code, password, office, link }) {

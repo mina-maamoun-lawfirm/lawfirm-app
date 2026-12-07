@@ -5,6 +5,8 @@
 // kept for the next launches, so a broken download can never leave the app unusable; installing a newer
 // APK always resets back to the screens inside the APK.
 import { appVersion, cmpVer, isAndroid } from './platform.js';
+import { verifyOta, safeZipName } from '../core/otaVerify.js';
+import { OTA_PUBKEY } from '../core/otaKey.js';
 
 const REPO = 'mina-maamoun-lawfirm/lawfirm-updates';
 const NEXT = 'lf.ota.next'; // {version, path} downloaded, waiting for the next start
@@ -19,9 +21,9 @@ export const pendingNext = () => get(NEXT);
 function log(msg) { const l = otaLog(); l.unshift(new Date().toLocaleString('ar-EG') + ' — ' + msg); put(LOG, l.slice(0, 8)); }
 
 async function core() { return import('@capacitor/core'); }
-async function http(url, blob) {
+async function http(url, blob, text) {
   const { CapacitorHttp } = await core();
-  const r = await CapacitorHttp.get({ url, responseType: blob ? 'blob' : 'json', headers: { 'Cache-Control': 'no-cache' } });
+  const r = await CapacitorHttp.get({ url, responseType: blob ? 'blob' : text ? 'text' : 'json', headers: { 'Cache-Control': 'no-cache' } });
   if (r.status < 200 || r.status >= 300) throw new Error('HTTP ' + r.status);
   return r.data;
 }
@@ -41,12 +43,12 @@ export async function findUpdate() {
     const assets = j.assets || [];
     const web = assets.find((a) => /^web-.*\.zip$/.test(a.name));
     rel = { version: (j.tag_name || '').replace(/^v/, ''), apk: assets.find((a) => a.name.endsWith('.apk'))?.browser_download_url,
-      web: web?.browser_download_url, apkMin: web && (web.name.match(/-apk([\d.]+)\.zip$/) || [])[1] };
+      web: web?.browser_download_url, sig: web && assets.find((a) => a.name === web.name + '.sig')?.browser_download_url, apkMin: web && (web.name.match(/-apk([\d.]+)\.zip$/) || [])[1] };
   }
   if (!rel?.version || cmpVer(rel.version, appVersion) <= 0) return null;
   const native = await nativeVersion();
   const webOk = rel.web && rel.apkMin && cmpVer(native, rel.apkMin) >= 0;
-  return { version: rel.version, web: webOk ? rel.web : null, apk: rel.apk, native };
+  return { version: rel.version, web: webOk ? rel.web : null, sig: rel.sig || (rel.web ? rel.web + '.sig' : ''), apkMin: rel.apkMin, apk: rel.apk, native };
 }
 
 function b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
@@ -58,11 +60,19 @@ export async function download(u, onStep = () => {}) {
   onStep('بينزّل…');
   const data = await http(u.web, true);
   const bin = Uint8Array.from(atob(String(data).replace(/^data:[^,]*,/, '').replace(/\s+/g, '')), (c) => c.charCodeAt(0));
+  // nothing is unpacked unless the release key signed exactly this zip for this version
+  let sig = '';
+  try { sig = String(await http(u.sig, false, true)).trim(); } catch { /* no signature */ }
+  if (!(await verifyOta({ zip: bin, version: u.version, apkMin: u.apkMin, sig, pubKey: OTA_PUBKEY }))) {
+    log(`رفض النسخة ${u.version}: التوقيع مش سليم`);
+    throw Object.assign(new Error('ملف التحديث مش موقّع من المكتب'), { code: 'ota-signature' });
+  }
   const files = unzipSync(bin);
   if (!files['index.html']) throw new Error('الملف ناقص');
   const dir = 'ota/' + u.version;
   try { await Filesystem.rmdir({ path: dir, directory: Directory.Data, recursive: true }); } catch { /* new */ }
   const names = Object.keys(files).filter((n) => !n.endsWith('/'));
+  if (names.some((n) => !safeZipName(n))) throw Object.assign(new Error('ملف التحديث فيه مسارات غريبة'), { code: 'ota-signature' });
   let i = 0;
   for (const n of names) {
     await Filesystem.writeFile({ path: `${dir}/${n}`, data: b64(files[n]), directory: Directory.Data, recursive: true });

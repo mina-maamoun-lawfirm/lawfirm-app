@@ -38,10 +38,14 @@ async function phoneCheck() {
     if (!u.web) return set({ kind: 'apk', version: u.version, url: u.apk || '', msg: '' });
     const n = pendingNext();
     if (n?.version === u.version) return set({ kind: 'ready', version: u.version, path: n.path, msg: '' });
-    set({ kind: 'downloading', version: u.version, msg: 'بينزّل…' });
+    set({ kind: 'downloading', version: u.version, apk: u.apk || '', msg: 'بينزّل…' });
     const path = await download(u, (m) => set({ msg: m }));
     set({ kind: 'ready', version: u.version, path, msg: '' });
-  } catch (e) { set({ kind: 'error', msg: 'ما قدرش يدوّر على تحديث: ' + (e?.message || e) + ' — اتأكد من النت' }); }
+  } catch (e) {
+    // an update that isn't signed by the office is never opened; the signed APK is offered instead
+    if (e?.code === 'ota-signature') return set({ kind: 'apk', version: st.version, url: st.apk || '', msg: '' });
+    set({ kind: 'error', msg: 'ما قدرش يدوّر على تحديث: ' + (e?.message || e) + ' — اتأكد من النت' });
+  }
 }
 
 let started = false;

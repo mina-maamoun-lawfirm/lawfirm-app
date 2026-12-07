@@ -7,6 +7,7 @@ const { pathToFileURL } = require('url');
 const APP = 'MINA MAAMOUN LAWFIRM';
 app.setAppUserModelId('com.minamaamoun.lawfirm');
 if (!app.requestSingleInstanceLock()) { app.quit(); }
+const { okExternal, inside } = require('./safe.cjs');
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
 
 const docs = () => path.join(app.getPath('documents'), APP);
@@ -27,12 +28,13 @@ function createWindow() {
     width: 1360, height: 860, minWidth: 900, minHeight: 600, title: APP,
     icon: path.join(__dirname, '..', 'build-res', 'icon.png'),
     backgroundColor: '#00463c', autoHideMenuBar: true,
-    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: false, spellcheck: false },
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, spellcheck: false },
   });
   Menu.setApplicationMenu(null);
   win.loadURL('app://lawfirm/index.html');
-  win.webContents.setWindowOpenHandler(({ url }) => { if (/^(https?|whatsapp|mailto):/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
-  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('app://')) { e.preventDefault(); shell.openExternal(url); } });
+  win.webContents.setWindowOpenHandler(({ url }) => { if (okExternal(url)) shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('app://lawfirm/')) { e.preventDefault(); if (okExternal(url)) shell.openExternal(url); } });
+  win.webContents.on('will-attach-webview', (e) => e.preventDefault());
   win.webContents.on('before-input-event', (e, i) => { if (i.control && i.shift && i.key.toLowerCase() === 'i') win.webContents.toggleDevTools(); });
 }
 
@@ -43,7 +45,7 @@ app.whenReady().then(() => {
     const u = new URL(req.url);
     let p = decodeURIComponent(u.pathname); if (p === '/' || !p) p = '/index.html';
     const file = path.normalize(path.join(root, p));
-    if (!file.startsWith(root)) return new Response('no', { status: 403 });
+    if (u.host !== 'lawfirm' || !inside(root, file)) return new Response('no', { status: 403 });
     return net.fetch(pathToFileURL(file).toString());
   });
   createWindow();
@@ -53,14 +55,16 @@ app.on('window-all-closed', () => app.quit());
 
 // ---------------- IPC
 const hello = require('./hello.cjs');
+ipcMain.on('appVersion', (e) => { e.returnValue = require('../package.json').version; });
 ipcMain.handle('bioAvailable', () => hello.available());
 ipcMain.handle('bioVerify', async (e, msg) => {
   const r = await hello.verify(String(msg || '').slice(0, 120));
   const w = BrowserWindow.fromWebContents(e.sender); if (w) { if (w.isMinimized()) w.restore(); w.show(); w.focus(); }
   return r;
 });
-ipcMain.handle('openExternal', (_e, url) => { if (/^(https?|whatsapp|mailto|tel):/.test(url)) return shell.openExternal(url); });
-ipcMain.handle('reveal', (_e, p) => p && shell.showItemInFolder(p));
+ipcMain.handle('openExternal', (_e, url) => { if (okExternal(url)) return shell.openExternal(url); });
+// only files the program wrote itself (its documents folder or a backup folder the person picked)
+ipcMain.handle('reveal', (_e, p) => { const c = readCfg(); if (typeof p === 'string' && [docs(), ...(c.backupFolders || defaultBackupFolders())].some((r) => inside(r, p))) shell.showItemInFolder(p); });
 ipcMain.handle('saveFile', async (_e, { name, data, folder }) => {
   const dir = path.join(docs(), safe(folder || 'تصدير')); fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, safe(name)); fs.writeFileSync(file, Buffer.from(data)); return file;
