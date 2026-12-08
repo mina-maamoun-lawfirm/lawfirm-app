@@ -417,10 +417,14 @@ export function createDb(F, fs) {
 
     // ---------- new clients from lawyers, statement closings
     watchNewClients: (cb, err, { uid, h } = {}) => snap(h ? F.query(c('newclients'), F.where('h', '==', h)) : uid ? F.query(c('newclients'), F.where('uid', '==', uid)) : c('newclients'), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
-    proposeClient: (v) => F.setDoc(d('newclients', v.id), JSON.parse(JSON.stringify({ name: v.name, type: v.type, uid: v.uid, h: v.h, status: 'pending', ts: Date.now() }))),
+    // a lawyer proposes a client (person or company) with its data; it waits for the office. `phone` and `company` (registry/legal-rep data) ride along and are applied on approval
+    proposeClient: (v) => F.setDoc(d('newclients', v.id), JSON.parse(JSON.stringify({ name: v.name, type: v.type, uid: v.uid, h: v.h, status: 'pending', ts: Date.now(), phone: v.phone || '', note: v.note || '', company: v.company || null }))),
     approveClient: async (nc, patch = {}) => {
-      await api.updateLists((cur) => (cur.entities || []).some((e) => e.id === nc.id) ? cur : { ...cur, entities: [...(cur.entities || []), { id: nc.id, name: (patch.name || nc.name).trim(), type: patch.type || nc.type }] });
-      await F.updateDoc(d('newclients', nc.id), { status: 'approved', name: patch.name || nc.name, type: patch.type || nc.type });
+      const type = patch.type || nc.type;
+      await api.updateLists((cur) => (cur.entities || []).some((e) => e.id === nc.id) ? cur : { ...cur, entities: [...(cur.entities || []), { id: nc.id, name: (patch.name || nc.name).trim(), type }] });
+      if (nc.phone) { try { const ph = await F.getDoc(d('config', 'phones')); const map = { ...(ph.exists() ? ph.data().map || {} : {}) }; if (!map[nc.id]) { map[nc.id] = String(nc.phone); await F.setDoc(d('config', 'phones'), { map }); } } catch { /* ignore */ } }
+      if (type === 'company' && nc.company) { try { const ex = await F.getDoc(d('companies', nc.id)); if (!ex.exists()) await F.setDoc(d('companies', nc.id), JSON.parse(JSON.stringify({ ...nc.company, upd: Date.now() }))); } catch { /* ignore */ } }
+      await F.updateDoc(d('newclients', nc.id), { status: 'approved', name: patch.name || nc.name, type });
     },
     rejectClient: (id) => F.deleteDoc(d('newclients', id)),
     watchClosings: (cb, err) => snap(c('closings'), (s) => cb(Object.fromEntries(s.docs.map((x) => [x.id, x.data().list || []]))), err),

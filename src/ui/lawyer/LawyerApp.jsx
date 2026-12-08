@@ -41,10 +41,10 @@ import { worksWatch } from '../../core/lawyerWork.js';
 import { paperWatch, bailiffOpts } from '../../core/bailiffs.js';
 import { taskWatch } from '../../core/tasks.js';
 
-/** The four doors, same on desktop (top bar) and phone (tab bar). Every page belongs to one door. */
-const DOOR_OF = { home: 'اليوم', sess: 'القضايا', works: 'القضايا', tasks: 'اليوم', bf: 'القضايا', poas: 'القضايا', arch: 'القضايا', new: 'فلوسي', reqs: 'فلوسي', stmt: 'فلوسي', cust: 'فلوسي', att: 'الإعدادات', rep: 'الإعدادات', acct: 'الإعدادات' };
-// «اليوم» is what is his (sessions, works, papers, tasks); «القضايا» is the whole office's work
-const DOOR_LIST = [['اليوم', 'house', ['home', 'tasks']], ['القضايا', 'scale', ['sess', 'works', 'bf', 'poas', 'arch']], ['فلوسي', 'wallet', ['new', 'reqs', 'stmt', 'cust']], ['الإعدادات', 'settings', ['att', 'rep', 'acct']]];
+/** The doors, same on desktop (top bar) and phone (tab bar). Every page belongs to one door. */
+const DOOR_OF = { home: 'اليوم', sess: 'القضايا', works: 'القضايا', tasks: 'اليوم', bf: 'القضايا', poas: 'القضايا', arch: 'القضايا', clients: 'الموكلين', companies: 'الموكلين', new: 'فلوسي', reqs: 'فلوسي', stmt: 'فلوسي', cust: 'فلوسي', att: 'الإعدادات', rep: 'الإعدادات', acct: 'الإعدادات' };
+// «اليوم» is what is his (sessions, works, papers, tasks); «القضايا» is the whole office's work; «الموكلين» is the office's clients and companies
+const DOOR_LIST = [['اليوم', 'house', ['home', 'tasks']], ['القضايا', 'scale', ['sess', 'works', 'bf', 'poas', 'arch']], ['الموكلين', 'users', ['clients', 'companies']], ['فلوسي', 'wallet', ['new', 'reqs', 'stmt', 'cust']], ['الإعدادات', 'settings', ['att', 'rep', 'acct']]];
 // like the office «المالية»: a door with many pages opens big group tiles first, each with its own pages
 const DOOR_GROUPS = {
   'القضايا': [['شغل المحاكم', ['sess', 'works', 'bf'], 'gavel'], ['التوكيلات والحفظ', ['poas', 'arch'], 'archive']],
@@ -65,6 +65,7 @@ function LawyerMain() {
   const [checks, setChecks] = useState([]), [fixes, setFixes] = useState([]), [leaves, setLeaves] = useState([]), [slips, setSlips] = useState([]);
   const [outs, setOuts] = useState([]), [tasks, setTasks] = useState([]);
   const [cases, setCases] = useState([]), [sessionsRaw, setSessions] = useState([]), [myClients, setMyClients] = useState([]), [edits, setEdits] = useState([]);
+  const [companies, setCompanies] = useState({});
   const [archiveAll, setArchive] = useState(null), [boxes, setBoxes] = useState([]), [poas, setPoas] = useState([]), [myFiles, setMyFiles] = useState([]);
   // archive, boxes and POAs are read only when a screen needs them (they're thousands of documents a lawyer rarely opens)
   const [needFiles, setNeedFiles] = useState(false);
@@ -76,6 +77,7 @@ function LawyerMain() {
   const [openCase, setOpenCase] = useState(null), [taskFor, setTaskFor] = useState(null);
   const [landing, setLanding] = useState(null); // name of the door whose icon surface is showing (instead of a page)
   const [edit, setEdit] = useState(null);
+  const [addCl, setAddCl] = useState(false); // 'person' | 'company' while adding a client from the الموكلين/الشركات screens
   const prev = useRef(null);
   // every case of the office is visible to every lawyer; if the security rules in Firebase are not updated yet, fall back to the cases he is assigned to
   const watchAllCases = () => { let off = db.watchCases(setCases, () => { off(); off = db.watchCases(setCases, () => {}, { h: me.h }); }); return () => off(); };
@@ -87,7 +89,8 @@ function LawyerMain() {
       watchAllCases(), db.watchNewClients(setMyClients, () => {}, { h: me.h }), db.watchCaseEdits(setEdits, () => {}, { h: me.h }),
       // the files he borrowed (for the home reminder); the whole archive, boxes and POAs only once a screen needs them (below)
       db.watchArchive(setMyFiles, () => {}, { toH: me.h }),
-      db.watchPhones(setPhones, () => {}), db.watchRecentBailiffs((m) => { setBailiffs(m); setBfErr(''); }, (e) => setBfErr(e?.code || 'error'), addDays(today(), -60))];
+      db.watchPhones(setPhones, () => {}), db.watchCompanies(setCompanies, () => {}),
+      db.watchRecentBailiffs((m) => { setBailiffs(m); setBfErr(''); }, (e) => setBfErr(e?.code || 'error'), addDays(today(), -60))];
     return () => offs.forEach((f) => f());
   }, [me.h, user.uid]);
   // sessions: recent + upcoming + undecided (once the office has the case summaries), plus the whole history of the open case file
@@ -191,7 +194,7 @@ function LawyerMain() {
   const needTasks = taskWatch(tasks, today()).need.length;
   // page → [title, icon, badge]
   const homeN = (missN || 0) + lateWorks + (bfWatch.count || 0);
-  const PAGES = { home: ['اليوم', 'house', homeN], sess: ['القضايا والجلسات', 'scale'], works: ['الأعمال الإدارية', 'landmark'], tasks: ['مهامي', 'list-checks', needTasks], bf: ['المحضرين', 'mailbox'], poas: ['التوكيلات', 'stamp'], arch: ['الحفظ', 'archive', archOut],
+  const PAGES = { home: ['اليوم', 'house', homeN], sess: ['القضايا والجلسات', 'scale'], works: ['الأعمال الإدارية', 'landmark'], tasks: ['مهامي', 'list-checks', needTasks], bf: ['المحضرين', 'mailbox'], poas: ['التوكيلات', 'stamp'], arch: ['الحفظ', 'archive', archOut], clients: ['الموكلين', 'users'], companies: ['الشركات', 'building-2'],
     new: ['مصروف جديد', 'circle-plus'], reqs: ['طلباتي', 'inbox', rejected.length], stmt: ['كشف حسابي', 'file-text'], cust: ['العهدة والتسوية', 'hand-coins'], att: ['حضوري وإجازاتي', 'calendar-days'], rep: ['تقريري', 'chart-column'], acct: ['حسابي', 'user-round'] };
   const sumBadge = (keys) => { let n = 0; for (const k of keys) { const b = PAGES[k][2]; if (b === '!') return '!'; n += b || 0; } return n; };
   const DOORS = DOOR_LIST.map(([name, icon, keys]) => ({ name, icon, sections: DOOR_GROUPS[name], items: keys.filter((k) => desk || k !== 'new').map((k) => [k, ...PAGES[k]]), badge: sumBadge(keys) }));
@@ -211,6 +214,8 @@ function LawyerMain() {
   const badgeOf = (b) => (typeof b === 'string' ? b : toArDigits(b));
   const newForm = <NewExpense extraEnts={extraEnts} reqs={reqs} rows={rows} preset={preset} />;
   const pages = {
+    clients: <LawyerClients phones={phones} myClients={myClients} onAdd={() => setAddCl('person')} />,
+    companies: <LawyerCompanies companies={companies} phones={phones} myClients={myClients} onAdd={() => setAddCl('company')} />,
     home: <DayHome doors={homeDoors} red={RED} rows={rows} reqs={reqs} checks={checks} fixes={fixes} leaves={leaves} outs={outs} go={go} onQuick={quick} onEdit={setEdit} onOpenCase={setOpenCase} onExp={sessExp}
       mine={mine} allSessions={sessions} cases={cases} edits={edits} tasks={tasks} missN={missN} archLate={archLate} todayCourts={todayCourts} works={worksRows} papers={bfWatch} />,
     new: newForm,
@@ -228,6 +233,7 @@ function LawyerMain() {
     acct: <><DisplayPrefs /><Account /></>,
   };
   const editModal = edit && <Modal title="تعديل الطلب" onClose={() => setEdit(null)}><NewExpense req={edit} extraEnts={extraEnts} reqs={reqs} rows={rows} onDone={() => setEdit(null)} /></Modal>;
+  const addClModal = addCl && <NewClientModal initType={addCl === 'company' ? 'company' : 'person'} onClose={() => setAddCl(false)} />;
   const palPages = ['home', 'sess', 'works', 'tasks', 'bf', 'poas', 'arch', 'reqs', 'stmt', 'cust', 'att', 'rep'].map((k) => [k, PAGES[k][0], PAGES[k][1]]);
   const palData = { cases, sessions, poas, archive, phones };
   const searchModals = (<>
@@ -263,7 +269,7 @@ function LawyerMain() {
           {cur !== 'home' && !landing && <div class="topbar"><h1>{PAGES[cur][0]}</h1><div class="sp" /><span class="tag" style={{ fontSize: 14 }}>عهدتك <b class="num">{rows ? money(bal) : '…'}</b></span></div>}
           <div class={'page page-in' + (['new', 'cust', 'acct'].includes(cur) ? ' narrow' : '')} key={landing || cur} style={cur === 'home' ? { paddingTop: 22 } : undefined}><QuotaBar />{updBar}{lateBar}{surface || pages[cur]}</div>
         </main>
-        {editModal}{caseModal}{searchModals}
+        {editModal}{addClModal}{caseModal}{searchModals}
       </div>
     </OpenCaseCtx.Provider>);
   }
@@ -286,7 +292,7 @@ function LawyerMain() {
       <nav class="tabbar"><div>{TABS.map(([k, l, ic, b]) => k === 'new'
         ? <button key={k} class="plus" aria-label="مصروف جديد" aria-current={on(k)} onClick={() => go('new')}><span><Icon name="plus" /></span></button>
         : <button key={k} aria-current={on(k)} onClick={() => openDoor(DOORS.find((d) => d.name === DOOR_OF[k]))}><Icon name={ic} />{l}{b ? <span class="badge">{badgeOf(b)}</span> : null}</button>)}</div></nav>
-      {editModal}{caseModal}{searchModals}
+      {editModal}{addClModal}{caseModal}{searchModals}
     </div>
   </OpenCaseCtx.Provider>);
 }
@@ -450,26 +456,94 @@ function Account() {
   </>);
 }
 
-/** A lawyer proposes a new client; it can be used right away and the office approves the name later. */
-export function NewClientModal({ onClose, onDone }) {
+/** A lawyer proposes a new client (person or company) with its data; it can be used right away and the office approves and applies the data later. */
+export function NewClientModal({ onClose, onDone, initType = 'person' }) {
   const { db, me, user, lists } = useApp();
-  const [name, setName] = useState(''), [type, setType] = useState('person');
+  const [name, setName] = useState(''), [type, setType] = useState(initType);
+  const [phone, setPhone] = useState(''), [note, setNote] = useState('');
+  const [regNo, setRegNo] = useState(''), [regOffice, setRegOffice] = useState(''), [regLast, setRegLast] = useState(''), [rep, setRep] = useState('');
   const save = async () => {
-    const n = name.trim(); if (n.length < 3) return toast('اكتب اسم الموكل كامل');
+    const n = name.trim(); if (n.length < 3) return toast(type === 'company' ? 'اكتب اسم الشركة كامل' : 'اكتب اسم الموكل كامل');
     const k = n.replace(/\s+/g, ' ');
     const same = lists.entities.find((e) => e.name.replace(/\s+/g, ' ') === k);
-    if (same) { toast('الاسم ده موجود، اخترناه'); return onDone(same.id); }
+    if (same) { toast('الاسم ده موجود، اخترناه'); return onDone ? onDone(same.id) : onClose(); }
     const id = 'e' + Date.now().toString(36);
-    if (await run(() => db.proposeClient({ id, name: n, type, uid: user.uid, h: me.h }), 'اتضاف، وهيتراجع من المكتب')) onDone(id);
+    const payload = { id, name: n, type, uid: user.uid, h: me.h, phone: phone.trim(), note: note.trim() };
+    if (type === 'company') {
+      const company = {};
+      if (regNo.trim() || regOffice.trim() || regLast) company.reg = { no: regNo.trim(), office: regOffice.trim(), last: regLast || '' };
+      const notes = [note.trim(), rep.trim() ? 'الممثل القانوني: ' + rep.trim() : ''].filter(Boolean).join('\n');
+      if (notes) company.notes = notes;
+      if (Object.keys(company).length) payload.company = company;
+    }
+    if (await run(() => db.proposeClient(payload), 'اتضاف، وهيتراجع من المكتب')) { onDone ? onDone(id) : onClose(); }
   };
   return (
-    <Modal title="موكل جديد" onClose={onClose}>
+    <Modal title={type === 'company' ? 'شركة جديدة' : 'موكل جديد'} onClose={onClose}>
       <div class="form">
         <Field label="الاسم بالكامل"><input value={name} onInput={(e) => setName(e.target.value)} autofocus /></Field>
         <Field label="النوع"><div class="seg"><button type="button" aria-pressed={type === 'person'} onClick={() => setType('person')}>شخص</button><button type="button" aria-pressed={type === 'company'} onClick={() => setType('company')}>شركة</button></div></Field>
-        <small class="mute">تقدر تسجل عليه مصاريف وقضايا على طول. المكتب هيراجع الاسم ويعتمده.</small>
+        <Field label="تليفون"><input value={phone} inputmode="tel" onInput={(e) => setPhone(e.target.value)} /></Field>
+        {type === 'company' && <>
+          <Field label="رقم السجل التجاري"><input value={regNo} onInput={(e) => setRegNo(e.target.value)} /></Field>
+          <Field label="مكتب السجل"><input value={regOffice} onInput={(e) => setRegOffice(e.target.value)} /></Field>
+          <Field label="تاريخ آخر تجديد"><input type="date" value={regLast} onInput={(e) => setRegLast(e.target.value)} /></Field>
+          <Field label="الممثل القانوني"><input value={rep} onInput={(e) => setRep(e.target.value)} /></Field>
+        </>}
+        <Field label="ملاحظات"><textarea value={note} onInput={(e) => setNote(e.target.value)} /></Field>
+        <small class="mute">تقدر تسجل عليه مصاريف وقضايا على طول. المكتب هيراجع كل البيانات ويعتمدها.</small>
       </div>
       <div class="acts"><button class="btn pri" onClick={save}>إضافة</button><button class="btn" onClick={onClose}>إلغاء</button></div>
     </Modal>
+  );
+}
+
+/** The lawyer's الموكلين screen: every person-client in the office, searchable, with his own pending proposals on top. */
+export function LawyerClients({ phones = {}, myClients = [], onAdd }) {
+  const { lists } = useApp();
+  const [q, setQ] = useState('');
+  const persons = (lists.entities || []).filter((e) => e.type !== 'company' && e.id !== lists.officeCc);
+  const pend = (myClients || []).filter((x) => x.status === 'pending' && x.type !== 'company');
+  const term = q.trim();
+  const show = term ? persons.filter((e) => (e.name || '').includes(term)) : persons;
+  return (
+    <div class="body">
+      <div class="act" style={{ gap: 8 }}>
+        <input value={q} onInput={(e) => setQ(e.target.value)} placeholder="دوّر باسم الموكل" />
+        <button class="btn pri fixed" onClick={onAdd}><Icon name="user-plus" />موكل جديد</button>
+      </div>
+      {pend.map((x) => <div class="card" key={x.id} style={{ borderInlineStart: '3px solid #ef9f27' }}><b>{x.name}</b> <span class="mute" style={{ fontSize: 12 }}>مستني اعتماد المكتب</span></div>)}
+      <div class="list">
+        {show.map((e) => <div class="row card" key={e.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><b>{e.name}</b>{phones[e.id] ? <span class="mute fixed" dir="ltr">{phones[e.id]}</span> : null}</div>)}
+      </div>
+      {!show.length && !pend.length && <Empty>مفيش موكلين</Empty>}
+    </div>
+  );
+}
+
+/** The lawyer's الشركات screen: every company-client in the office with its registry data, plus his own pending proposals. */
+export function LawyerCompanies({ companies = {}, phones = {}, myClients = [], onAdd }) {
+  const { lists } = useApp();
+  const [q, setQ] = useState('');
+  const cos = (lists.entities || []).filter((e) => e.type === 'company');
+  const pend = (myClients || []).filter((x) => x.status === 'pending' && x.type === 'company');
+  const term = q.trim();
+  const show = term ? cos.filter((e) => (e.name || '').includes(term)) : cos;
+  return (
+    <div class="body">
+      <div class="act" style={{ gap: 8 }}>
+        <input value={q} onInput={(e) => setQ(e.target.value)} placeholder="دوّر باسم الشركة" />
+        <button class="btn pri fixed" onClick={onAdd}><Icon name="plus" />شركة جديدة</button>
+      </div>
+      {pend.map((x) => <div class="card" key={x.id} style={{ borderInlineStart: '3px solid #ef9f27' }}><b>{x.name}</b> <span class="mute" style={{ fontSize: 12 }}>مستني اعتماد المكتب</span></div>)}
+      <div class="list">
+        {show.map((e) => { const co = companies[e.id] || {}; return (
+          <div class="row card" key={e.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+            <div><b>{e.name}</b>{co.reg?.no ? <small class="mute"> — سجل {co.reg.no}</small> : ''}</div>
+            {phones[e.id] ? <span class="mute fixed" dir="ltr">{phones[e.id]}</span> : null}
+          </div>); })}
+      </div>
+      {!show.length && !pend.length && <Empty>مفيش شركات</Empty>}
+    </div>
   );
 }

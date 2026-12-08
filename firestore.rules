@@ -130,7 +130,7 @@ service cloud.firestore {
     match /newclients/{id} {
       allow read: if can('clients') || can('approve') || mine();
       allow create: if active() && request.resource.data.uid == request.auth.uid && request.resource.data.h == me().h && request.resource.data.status == 'pending'
-        && request.resource.data.keys().hasOnly(['name', 'type', 'uid', 'h', 'status', 'ts']);
+        && request.resource.data.keys().hasOnly(['name', 'type', 'uid', 'h', 'status', 'ts', 'phone', 'company', 'note']);
       allow update, delete: if can('clients');
     }
     // closed periods of client statements
@@ -153,9 +153,9 @@ service cloud.firestore {
       allow update, delete: if active() && resource.data.pending == true && resource.data.by == request.auth.uid
         && (request.method == 'delete' || request.resource.data.pending == true);
     }
-    // ---- companies (legal representative, registry / tax data, due dates): the office only; lawyers don't read it
+    // ---- companies (legal representative, registry data, due dates): the office manages them; active lawyers may read them (الشركات screen) and propose a new one through newclients
     match /companies/{id} {
-      allow read: if can('clients') || can('cases') || can('settings') || can('reports');
+      allow read: if can('clients') || can('cases') || can('settings') || can('reports') || active();
       allow write: if can('clients') || can('settings');
     }
     // ---- bailiffs' paper (announcements and warnings handed to a bailiffs' office): the office sees and changes all of them;
