@@ -112,6 +112,7 @@ export function ArchiveModal({ f0, files, boxes, entities, settings, db, by, req
       </div>
       <div class="acts">
         <button class="btn pri" onClick={save}>{editingApproved ? 'ابعت التعديل للمكتب' : ro ? 'ابعت طلب الحفظ' : f0?.pending ? 'اعتمد واحفظ' : 'حفظ'}</button>
+        <button class="btn" title="يغيّر نوع الملف مع الاحتفاظ بكل بياناته" onClick={() => setF((x) => ({ ...x, type: x.type === 'عمل إداري' ? (A.types[0] || 'قضية') : 'عمل إداري' }))}><Icon name="repeat" />{isWork ? 'حوّله لقضية' : 'حوّله لعمل إداري'}</button>
         {!isNew && !ro && !editingApproved && <button class="btn" onClick={() => printCover(f, idx, settings.office)}><Icon name="printer" />غلاف الملف</button>}
         {!isNew && !editingApproved && <SureButton cls="btn bad" onClick={() => run(() => db.deleteArchive(f.id), 'اتمسح').then(onClose)}>{f0?.pending ? 'رفض الطلب' : 'مسح'}</SureButton>}
         <button class="btn" onClick={onClose}>إلغاء</button>
