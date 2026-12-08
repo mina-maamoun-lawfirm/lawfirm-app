@@ -12,7 +12,8 @@ import { useBack } from '../back.js';
 import { useApp, Money, Icon, Tile, Combo, Field, Modal, run, toast, Empty, SureButton, useLocal, DateInput } from '../kit.jsx';
 import { fmtDate, parseAmount, today, timeAgo, toArDigits, money, ymLabel } from '../format.js';
 import { DEFAULT_WORKDAYS, DAY_NAMES, weekday } from '../../core/payroll.js';
-import { lawyerAnaOptions, lawyerDirFor } from '../../core/lists.js';
+import { lawyerAnaOptions, lawyerDirFor, loose, ENT_TYPES } from '../../core/lists.js';
+import { legalReps } from '../../core/companies.js';
 import { statement } from '../../core/calc.js';
 import { frequentCombos, findDuplicates } from '../../core/habits.js';
 import { Shortcuts, DupBox, usePins } from '../Shortcuts.jsx';
@@ -214,8 +215,8 @@ function LawyerMain() {
   const badgeOf = (b) => (typeof b === 'string' ? b : toArDigits(b));
   const newForm = <NewExpense extraEnts={extraEnts} reqs={reqs} rows={rows} preset={preset} />;
   const pages = {
-    clients: <LawyerClients phones={phones} myClients={myClients} onAdd={() => setAddCl('person')} />,
-    companies: <LawyerCompanies companies={companies} phones={phones} myClients={myClients} onAdd={() => setAddCl('company')} />,
+    clients: <LawyerClients phones={phones} myClients={myClients} cases={cases} poas={poas} archive={archive} onAdd={() => setAddCl('person')} onOpen={setClientId} />,
+    companies: <LawyerCompanies companies={companies} phones={phones} myClients={myClients} cases={cases} onAdd={() => setAddCl('company')} onOpen={setClientId} />,
     home: <DayHome doors={homeDoors} red={RED} rows={rows} reqs={reqs} checks={checks} fixes={fixes} leaves={leaves} outs={outs} go={go} onQuick={quick} onEdit={setEdit} onOpenCase={setOpenCase} onExp={sessExp}
       mine={mine} allSessions={sessions} cases={cases} edits={edits} tasks={tasks} missN={missN} archLate={archLate} todayCourts={todayCourts} works={worksRows} papers={bfWatch} />,
     new: newForm,
@@ -498,52 +499,77 @@ export function NewClientModal({ onClose, onDone, initType = 'person' }) {
   );
 }
 
-/** The lawyer's الموكلين screen: every person-client in the office, searchable, with his own pending proposals on top. */
-export function LawyerClients({ phones = {}, myClients = [], onAdd }) {
+/** Running cases / POAs / archive files per client — same counts the office screen shows. */
+function clientCounts(cases = [], poas = [], archive = []) {
+  const o = {}; const at = (id) => (o[id] ||= { cases: 0, poas: 0, files: 0 });
+  for (const c of cases) if (!c.pending && !c.closed && c.cc) at(c.cc).cases++;
+  for (const p of poas) for (const id of new Set(p.ccs || [])) at(id).poas++;
+  for (const f of archive) if (f.cc) at(f.cc).files++;
+  return o;
+}
+const dashCell = <span class="mute">—</span>;
+
+/** The lawyer's الموكلين screen — same table formatting as the office, plus add-with-data (waits for the office). */
+export function LawyerClients({ phones = {}, myClients = [], cases = [], poas = [], archive = [], onAdd, onOpen }) {
   const { lists } = useApp();
-  const [q, setQ] = useState('');
-  const persons = (lists.entities || []).filter((e) => e.type !== 'company' && e.id !== lists.officeCc);
+  const [q, setQ] = useState(''); const [lim, setLim] = useState(150);
+  const counts = useMemo(() => clientCounts(cases, poas, archive), [cases, poas, archive]);
   const pend = (myClients || []).filter((x) => x.status === 'pending' && x.type !== 'company');
-  const term = q.trim();
-  const show = term ? persons.filter((e) => (e.name || '').includes(term)) : persons;
+  const list = useMemo(() => { const k = loose(q); return (lists.entities || []).filter((e) => e.type !== 'company' && e.type !== 'office' && e.id !== lists.officeCc && (!k || loose(e.name).includes(k) || (phones[e.id] || '').includes(q))).sort((a, b) => a.name.localeCompare(b.name, 'ar')); }, [lists, q, phones]);
   return (
-    <div class="body">
-      <div class="act" style={{ gap: 8 }}>
-        <input value={q} onInput={(e) => setQ(e.target.value)} placeholder="دوّر باسم الموكل" />
+    <div class="page">
+      {pend.length > 0 && <div class="card" style={{ border: '1px solid #ef9f27' }}><b><Icon name="clock" /> مستني اعتماد المكتب ({toArDigits(pend.length)})</b>{pend.map((x) => <div key={x.id} class="mute" style={{ fontSize: 13 }}>{x.name}</div>)}</div>}
+      <div class="card row">
+        <input placeholder="دوّر بالاسم أو التليفون" value={q} onInput={(e) => setQ(e.target.value)} style={{ flex: '2 1 240px' }} />
         <button class="btn pri fixed" onClick={onAdd}><Icon name="user-plus" />موكل جديد</button>
       </div>
-      {pend.map((x) => <div class="card" key={x.id} style={{ borderInlineStart: '3px solid #ef9f27' }}><b>{x.name}</b> <span class="mute" style={{ fontSize: 12 }}>مستني اعتماد المكتب</span></div>)}
-      <div class="list">
-        {show.map((e) => <div class="row card" key={e.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><b>{e.name}</b>{phones[e.id] ? <span class="mute fixed" dir="ltr">{phones[e.id]}</span> : null}</div>)}
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th>الموكل</th><th>التليفون</th><th class="n">قضايا شغالة</th><th class="n">توكيلات</th><th class="n">ملفات حفظ</th></tr></thead>
+          <tbody>{list.slice(0, lim).map((e) => { const n = counts[e.id] || {}; return (
+            <tr key={e.id} class="click" onClick={() => onOpen && onOpen(e.id)}>
+              <td><span class="cell-main"><span class="tag">{ENT_TYPES[e.type]}</span>{e.name}</span></td>
+              <td class="num">{phones[e.id] || dashCell}</td>
+              <td class="n">{n.cases ? toArDigits(n.cases) : dashCell}</td><td class="n">{n.poas ? toArDigits(n.poas) : dashCell}</td><td class="n">{n.files ? toArDigits(n.files) : dashCell}</td>
+            </tr>); })}
+          </tbody>
+        </table>
       </div>
-      {!show.length && !pend.length && <Empty>مفيش موكلين</Empty>}
+      {list.length > lim && <button class="btn" style={{ marginTop: 8 }} onClick={() => setLim(lim + 200)}>اعرض أكتر ({toArDigits(list.length - lim)} لسه)</button>}
+      {!list.length && !pend.length && <Empty>مفيش موكلين</Empty>}
     </div>
   );
 }
 
-/** The lawyer's الشركات screen: every company-client in the office with its registry data, plus his own pending proposals. */
-export function LawyerCompanies({ companies = {}, phones = {}, myClients = [], onAdd }) {
+/** The lawyer's الشركات screen — same table formatting as the office, plus add-with-data (waits for the office). */
+export function LawyerCompanies({ companies = {}, phones = {}, myClients = [], cases = [], onAdd, onOpen }) {
   const { lists } = useApp();
-  const [q, setQ] = useState('');
-  const cos = (lists.entities || []).filter((e) => e.type === 'company');
+  const [q, setQ] = useState(''); const [lim, setLim] = useState(150);
+  const live = useMemo(() => { const o = {}; for (const c of cases) if (!c.pending && !c.closed && c.cc) o[c.cc] = (o[c.cc] || 0) + 1; return o; }, [cases]);
   const pend = (myClients || []).filter((x) => x.status === 'pending' && x.type === 'company');
-  const term = q.trim();
-  const show = term ? cos.filter((e) => (e.name || '').includes(term)) : cos;
+  const list = useMemo(() => { const k = loose(q); return (lists.entities || []).filter((e) => e.type === 'company' && (!k || loose(e.name).includes(k))).sort((a, b) => a.name.localeCompare(b.name, 'ar')); }, [lists, q]);
   return (
-    <div class="body">
-      <div class="act" style={{ gap: 8 }}>
-        <input value={q} onInput={(e) => setQ(e.target.value)} placeholder="دوّر باسم الشركة" />
+    <div class="page">
+      {pend.length > 0 && <div class="card" style={{ border: '1px solid #ef9f27' }}><b><Icon name="clock" /> مستني اعتماد المكتب ({toArDigits(pend.length)})</b>{pend.map((x) => <div key={x.id} class="mute" style={{ fontSize: 13 }}>{x.name}</div>)}</div>}
+      <div class="card row">
+        <input placeholder="دوّر باسم الشركة" value={q} onInput={(e) => setQ(e.target.value)} style={{ flex: '2 1 240px' }} />
         <button class="btn pri fixed" onClick={onAdd}><Icon name="plus" />شركة جديدة</button>
       </div>
-      {pend.map((x) => <div class="card" key={x.id} style={{ borderInlineStart: '3px solid #ef9f27' }}><b>{x.name}</b> <span class="mute" style={{ fontSize: 12 }}>مستني اعتماد المكتب</span></div>)}
-      <div class="list">
-        {show.map((e) => { const co = companies[e.id] || {}; return (
-          <div class="row card" key={e.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <div><b>{e.name}</b>{co.reg?.no ? <small class="mute"> — سجل {co.reg.no}</small> : ''}</div>
-            {phones[e.id] ? <span class="mute fixed" dir="ltr">{phones[e.id]}</span> : null}
-          </div>); })}
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th>الشركة</th><th>الممثل القانوني</th><th>التليفون</th><th class="n">قضايا شغالة</th></tr></thead>
+          <tbody>{list.slice(0, lim).map((e) => { const co = companies[e.id] || {}; const rep = legalReps(co, today())[0]; return (
+            <tr key={e.id} class="click" onClick={() => onOpen && onOpen(e.id)}>
+              <td><span class="cell-main"><span class="tag">{ENT_TYPES.company}</span>{e.name}</span></td>
+              <td>{rep ? rep.name : dashCell}</td>
+              <td class="num">{phones[e.id] || dashCell}</td>
+              <td class="n">{live[e.id] ? toArDigits(live[e.id]) : dashCell}</td>
+            </tr>); })}
+          </tbody>
+        </table>
       </div>
-      {!show.length && !pend.length && <Empty>مفيش شركات</Empty>}
+      {list.length > lim && <button class="btn" style={{ marginTop: 8 }} onClick={() => setLim(lim + 200)}>اعرض أكتر ({toArDigits(list.length - lim)} لسه)</button>}
+      {!list.length && !pend.length && <Empty>مفيش شركات</Empty>}
     </div>
   );
 }
