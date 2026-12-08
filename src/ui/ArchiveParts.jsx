@@ -1,7 +1,7 @@
 // Archive (الحفظ) and power of attorney (التوكيلات) pieces shared by the office and the lawyers.
 import { h } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
-import { Modal, Field, Combo, run, toast, Icon, SureButton, Empty, DateInput } from './kit.jsx';
+import { Modal, Field, Combo, run, toast, Icon, SureButton, Empty, DateInput, useSortDir, SortToggle, byDir } from './kit.jsx';
 import { fmtDate, today, toArDigits, esc } from './format.js';
 import { htmlToPdf } from './platform.js';
 import { loose } from '../core/lists.js';
@@ -124,11 +124,13 @@ export function ArchiveModal({ f0, files, boxes, entities, settings, db, by, req
 /** Search table of archived files. */
 export function ArchiveTable({ files, idx, onOpen, q, limit = 300, kind = 'case' }) {
   const k = loose(q || '');
-  const list = useMemo(() => files.filter((f) => !k || k.split(/\s+/).every((w) => fileKey(f, entName(idx, f)).includes(w))).sort((a, b) => (a.d < b.d ? 1 : -1)), [files, k]);
+  const [dir, setDir] = useSortDir('archive');
+  const sorted = useMemo(() => files.filter((f) => !k || k.split(/\s+/).every((w) => fileKey(f, entName(idx, f)).includes(w))).sort((a, b) => (a.d < b.d ? 1 : -1)), [files, k]);
+  const list = byDir(sorted, dir);
   if (!list.length) return <Empty>مفيش ملفات</Empty>;
   const work = kind === 'work';
   return (<>
-    <div class="mute" style={{ fontSize: 13 }}>{toArDigits(list.length)} ملف</div>
+    <div class="row" style={{ justifyContent: 'space-between' }}><span class="mute" style={{ fontSize: 13 }}>{toArDigits(list.length)} ملف</span><SortToggle value={dir} onChange={setDir} /></div>
     <div class="tbl-wrap"><table class="tbl">
       <thead>{work
         ? <tr><th>الموكل</th><th>الجهة</th><th>نوع العمل</th><th>الموضوع / آخر ما تم</th><th>الصندوق</th><th>الحالة</th></tr>
@@ -229,10 +231,12 @@ export function PoaModal({ p0, poas, entities, cases = [], settings, db, by, req
 
 export function PoaTable({ poas, idx, onOpen, q, limit = 300 }) {
   const k = loose(q || '');
-  const list = useMemo(() => poas.filter((p) => !k || k.split(/\s+/).every((w) => poaKey(p).includes(w))).sort((a, b) => (+b.seq || 0) - (+a.seq || 0)), [poas, k]);
+  const [dir, setDir] = useSortDir('poas');
+  const sorted = useMemo(() => poas.filter((p) => !k || k.split(/\s+/).every((w) => poaKey(p).includes(w))).sort((a, b) => (+b.seq || 0) - (+a.seq || 0)), [poas, k]);
+  const list = byDir(sorted, dir);
   if (!list.length) return <Empty>مفيش توكيلات</Empty>;
   return (<>
-    <div class="mute" style={{ fontSize: 13 }}>{toArDigits(list.length)} توكيل</div>
+    <div class="row" style={{ justifyContent: 'space-between' }}><span class="mute" style={{ fontSize: 13 }}>{toArDigits(list.length)} توكيل</span><SortToggle value={dir} onChange={setDir} /></div>
     <div class="tbl-wrap"><table class="tbl">
       <thead><tr><th>م</th><th>الموكل</th><th>التوكيل</th><th>مكتب التوثيق / النوع</th><th>الحالة</th><th></th></tr></thead>
       <tbody>{list.slice(0, limit).map((p) => (

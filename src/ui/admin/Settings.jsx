@@ -84,9 +84,67 @@ export function Settings() {
   );
 }
 
+// ---------------------------------------------------------------- stamp & signature
+/** A photo of a stamp or a signature on white paper → the ink alone on a clear background, trimmed to its edges. */
+function inkOnly(file, max = 520) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const r = Math.min(max / img.width, max / img.height, 1);
+      const w = Math.max(1, Math.round(img.width * r)), hh = Math.max(1, Math.round(img.height * r));
+      const c = document.createElement('canvas'); c.width = w; c.height = hh;
+      const x = c.getContext('2d'); x.drawImage(img, 0, 0, w, hh);
+      const im = x.getImageData(0, 0, w, hh), d = im.data;
+      let x0 = w, y0 = hh, x1 = -1, y1 = -1;
+      for (let i = 0; i < d.length; i += 4) {
+        const lum = (d[i] + d[i + 1] + d[i + 2]) / 3;
+        const a = lum >= 215 ? 0 : lum <= 150 ? 255 : Math.round(((215 - lum) / 65) * 255); // paper fades out, ink stays
+        d[i + 3] = Math.min(d[i + 3], a);
+        if (d[i + 3] > 40) { const p = i / 4, px = p % w, py = (p - px) / w; if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py; }
+      }
+      if (x1 < 0) return reject(new Error('مش لاقي حبر في الصورة'));
+      x.putImageData(im, 0, 0);
+      const pad = 4; x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(w - 1, x1 + pad); y1 = Math.min(hh - 1, y1 + pad);
+      const o = document.createElement('canvas'); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1;
+      o.getContext('2d').drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
+      resolve(o.toDataURL('image/png'));
+    };
+    img.onerror = () => reject(new Error('الصورة مش بتفتح'));
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+/** The office stamp and signature printed on the client statements. Owner only; stored apart from the settings. */
+function SealCard() {
+  const { db } = useAdmin();
+  const [seal, setSealS] = useState(null);
+  useEffect(() => db.watchSeal((v) => setSealS(v), () => setSealS({})), [db]);
+  if (!seal) return null;
+  const put = (v) => run(() => db.saveSeal({ ...seal, ...v }), 'اتحفظ');
+  const pick = (k) => async (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try { await put({ [k]: await inkOnly(f), on: seal.on ?? true }); } catch (er) { toast(er.message || 'الصورة مش نافعة'); }
+  };
+  const box = (k, label) => (
+    <Field label={label}><div class="row" style={{ gap: 8 }}>
+      {seal[k] && <img src={seal[k]} alt={label} style={{ height: 70, maxWidth: 160, objectFit: 'contain', flex: 'none', background: '#fff', border: '1px solid var(--line)', borderRadius: 8, padding: 4 }} />}
+      <input type="file" accept="image/*" onChange={pick(k)} />
+      {seal[k] && <button class="btn sm fixed" onClick={() => put({ [k]: '' })}>شيل</button>}
+    </div></Field>
+  );
+  return (
+    <section class="card form">
+      <h3><Icon name="stamp" />الختم والتوقيع على كشوف الحساب</h3>
+      <div class="mute" style={{ fontSize: 13 }}>صوّر الختم والتوقيع على ورقة بيضا في نور كويس. البرنامج بيشيل الخلفية البيضا لوحده، وبيحطهم مكان «توقيع» في آخر كشف حساب الموكل (PDF والواتساب). الصور دي مش بتوصل لأجهزة المحامين.</div>
+      <div class="f2">{box('stamp', 'ختم المكتب')}{box('sign', 'التوقيع')}</div>
+      <label class="row" style={{ gap: 8 }}><input type="checkbox" checked={!!seal.on} onChange={(e) => put({ on: e.target.checked })} style={{ width: 20, minHeight: 20, flex: 'none' }} /><span>اطبع الختم والتوقيع تلقائيًا على كشوف الحساب</span></label>
+    </section>
+  );
+}
+
 // ---------------------------------------------------------------- office & look
 function Office() {
-  const { settings, db, login, lists } = useAdmin();
+  const { settings, db, login, lists, isOwner } = useAdmin();
   const [tr, setTr] = useState(() => ({ ...defaultTravel(lists), ...(settings.travel || {}), min: String(settings.travel?.min ?? '') }));
   const [o, setO] = useState(() => ({ name: 'مكتب مينا للاستشارات القانونية', owner: 'الأستاذ مينا مأمون جرجس', title: 'المحامي بالاستئناف العالي ومجلس الدولة', address: '54 شارع عمار بن ياسر، مصر الجديدة', phone: '', ...(settings.office || {}) }));
   const [th, setTh] = useState(() => ({ primary: '#1B3E63', ink: '#ffffff', ...(settings.theme || {}) }));
@@ -122,6 +180,7 @@ function Office() {
           <Field label="اللوجو"><div class="row">{o.logo && <img src={o.logo} style={{ width: 48, height: 48, objectFit: 'contain', flex: 'none' }} />}<input type="file" accept="image/*" onChange={logo} />{o.logo && <button class="btn sm fixed" onClick={() => setO({ ...o, logo: '' })}>شيل</button>}</div></Field>
         </div>
       </section>
+      {isOwner && <SealCard />}
       <section class="card form">
         <h3><Icon name="palette" />شكل البرنامج</h3>
         <Field label="اللون الأساسي">

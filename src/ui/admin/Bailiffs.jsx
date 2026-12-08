@@ -4,7 +4,7 @@
 import { h } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
-import { Icon, Modal, Field, Combo, DateInput, Empty, run, toast, SureButton, useLocal } from '../kit.jsx';
+import { Icon, Modal, Field, Combo, DateInput, Empty, run, toast, SureButton, useLocal, OrderSelect, orderBy } from '../kit.jsx';
 import { fmtDate, today, toArDigits } from '../format.js';
 import { newId } from '../../data/db.js';
 import { loose } from '../../core/lists.js';
@@ -26,7 +26,7 @@ export function Bailiffs() { return <><Top title="المحضرين" /><div class
 /** The list itself — also a tab of the phone's cases screen. */
 export function BailiffsBody() {
   const { bailiffs = {}, bailiffsErr, idx, settings, db } = useAdmin();
-  const [q, setQ] = useState(''), [kind, setKind] = useState(''), [show, setShow] = useLocal('bfShow', 'out');
+  const [q, setQ] = useState(''), [kind, setKind] = useState(''), [show, setShow] = useLocal('bfShow', 'out'); const [ord, setOrd] = useLocal('sort.bailiffs', 'desc');
   const [open, setOpen] = useState(null); // {id} to edit, {kind} for a new one
   const t = today();
   const bfo = useMemo(() => bailiffOpts(settings), [settings]);
@@ -35,9 +35,10 @@ export function BailiffsBody() {
   const [lim, setLim] = useState(100);
   const rows = useMemo(() => {
     const k = loose(q);
-    return sortPapers(all.filter((p) => (!kind || p.kind === kind) && (show === 'all' || (show === 'out' ? !p.got : !!p.got))
-      && (!k || loose([idx.ent[p.cc]?.name, p.opp, p.court, p.office, p.no, p.note].join(' ')).includes(k))));
-  }, [all, q, kind, show, idx]);
+    const fl = all.filter((p) => (!kind || p.kind === kind) && (show === 'all' || (show === 'out' ? !p.got : !!p.got))
+      && (!k || loose([idx.ent[p.cc]?.name, p.opp, p.court, p.office, p.no, p.note].join(' ')).includes(k)));
+    return orderBy(fl, ord, (p) => String(p.handed || p.session || ''), sortPapers(fl));
+  }, [all, q, kind, show, idx, ord]);
   const patch = (p, v) => run(() => db.saveBailiff(p.id, { ...strip(p), ...v }));
   return (
     <>
@@ -54,6 +55,7 @@ export function BailiffsBody() {
             <button aria-pressed={show === 'back'} onClick={() => setShow('back')}>رجعت</button>
             <button aria-pressed={show === 'all'} onClick={() => setShow('all')}>الكل</button>
           </div>
+          <OrderSelect value={ord} onChange={setOrd} />
         </div>
         {rows.length > 0 && narrow() && <div class="card">{rows.slice(0, lim).map((p) => { const lv = paperLevel(p, t, bfo); return (
           <div key={p.id} class={'act bfc' + (lv.level ? ' hl-' + lv.level : '')} onClick={() => setOpen({ id: p.id })} style={{ cursor: 'pointer', alignItems: 'flex-start' }}>

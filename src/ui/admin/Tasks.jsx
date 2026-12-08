@@ -1,7 +1,7 @@
 import { h } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
-import { Modal, Field, run, toast, Empty, Icon, SureButton, useLocal, DateInput } from '../kit.jsx';
+import { Modal, Field, run, toast, Empty, Icon, SureButton, useLocal, DateInput, OrderSelect, orderBy } from '../kit.jsx';
 import { fmtDate, today, toArDigits, timeAgo } from '../format.js';
 import { TREASURY } from '../../core/calc.js';
 import { sortTasks, taskLevel } from '../../core/tasks.js';
@@ -15,12 +15,13 @@ export function Tasks() {
   useEffect(() => db.watchTasks(setTasks, () => {}), []);
   const [f, setF] = useLocal('taskFilter', 'open');
   const [who, setWho] = useState('');
+  const [ord, setOrd] = useLocal('sort.tasks', 'desc');
   const [edit, setEdit] = useState(null);
   const t = today();
   // lawyers who have a login (from the login list, so the deputy can assign too)
   const lawyers = (login?.lawyers || []).map((x) => ({ h: x.h, name: idx.hol[x.h]?.name || x.name })).filter((x) => x.h);
   const list = tasks.filter((x) => (f === 'all' || (f === 'open' ? x.status !== 'done' : x.status === 'done')) && (!who || x.h === who))
-  const shown = f === 'done' ? list.sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)) : sortTasks(list, t);
+  const shown = orderBy(list, ord, (x) => +x.ts || 0, f === 'done' ? list.slice().sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)) : sortTasks(list, t));
   const cIdx = useMemo(() => Object.fromEntries(cases.map((c) => [c.id, c])), [cases]);
   const late = tasks.filter((x) => x.status !== 'done' && x.due && x.due < t).length;
   return (
@@ -28,6 +29,7 @@ export function Tasks() {
       <Top title="المهام">
         <div class="seg"><button aria-pressed={f === 'open'} onClick={() => setF('open')}>مفتوحة</button><button aria-pressed={f === 'done'} onClick={() => setF('done')}>خلصت</button><button aria-pressed={f === 'all'} onClick={() => setF('all')}>الكل</button></div>
         <select value={who} onChange={(e) => setWho(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="">كل المحامين</option>{lawyers.map((u) => <option value={u.h}>{u.name}</option>)}</select>
+        <OrderSelect value={ord} onChange={setOrd} />
         <button class="btn pri" onClick={() => setEdit({})}><Icon name="plus" />مهمة جديدة</button>
       </Top>
       <div class="page">

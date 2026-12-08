@@ -5,6 +5,7 @@ import { QuotaBar } from '../QuotaBar.jsx';
 import { UpdateBanner } from '../updates.jsx';
 import { TopEnd } from '../TopBar.jsx';
 const SHORT = { 'الموظفون والمرتبات': 'الموظفين', 'التقارير والإحصائيات': 'التقارير', 'الخزينة والحسابات': 'الحسابات', 'حساباتي الخاصة': 'حساباتي' }; // one-line names on the top bar
+import { setSeal } from './common.jsx';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { aliasMap, aliasRows } from '../../core/merge.js';
 import { DoorSurface } from './HomeGrid.jsx';
@@ -113,6 +114,8 @@ export function AdminApp() {
   const portalCaseIds = useMemo(() => { const ccs = new Set(portalUsers.filter((u) => u.on !== false).map((u) => u.cc)); return cases.filter((c) => c.portal === true && ccs.has(c.cc)).map((c) => c.id); }, [portalUsers, cases]);
   const feed = useSessionsFeed(db, { on: can('cases') && !!settings._ok, windowed, full: [caseFileId, ...portalCaseIds] });
   useEffect(() => { if (feed) got('sessions', setSessions)(feed); }, [feed]);
+  // the stamp and signature for the client statements (read only by who prints them)
+  useEffect(() => ((can('reports') || can('ledger_view') || can('settings')) ? db.watchSeal(setSeal, () => setSeal({})) : undefined), [db]);
   // once: give every case its summary from all sessions, then stop reading old sessions (only the owner does it)
   const backfill = useRef(false);
   useEffect(() => {

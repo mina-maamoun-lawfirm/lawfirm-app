@@ -1,7 +1,7 @@
 import { h } from 'preact';
 import { FontSizePick } from '../FontSize.jsx';
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { useApp, Icon, Tile, Money, Field, Modal, run, toast, DateInput } from '../kit.jsx';
+import { useApp, Icon, Tile, Money, Field, Modal, run, toast, DateInput, useLocal, OrderSelect, orderBy } from '../kit.jsx';
 import { fmtDate, today, toArDigits, money, timeAgo, ymLabel, thisMonth } from '../format.js';
 import { newId } from '../../data/db.js';
 import { addMonths } from '../../core/recurring.js';
@@ -61,7 +61,9 @@ export function TasksCard({ tasks, all, cases = [], onOpenCase }) {
   const [form, setForm] = useState(null);
   const t = today();
   const cIdx = useMemo(() => Object.fromEntries(cases.map((c) => [c.id, c])), [cases]);
-  const list = useMemo(() => sortTasks(tasks, t), [tasks, t]);
+  const [ord, setOrd] = useLocal('sort.tasks', 'desc');
+  const list0 = useMemo(() => sortTasks(tasks, t), [tasks, t]);
+  const list = all ? orderBy(list0, ord, (x) => +x.ts || 0, list0) : list0; // the home card keeps «what needs you first»
   const open = list.filter((x) => x.status !== 'done');
   const done = list.filter((x) => x.status === 'done').slice(0, all ? 20 : 0);
   const [note, setNote] = useState({});
@@ -85,7 +87,7 @@ export function TasksCard({ tasks, all, cases = [], onOpenCase }) {
   };
   return (<>
     <div class="card">
-      <div class="row" style={{ justifyContent: 'space-between' }}><b><Icon name="list-checks" /> مهامي {open.length ? `(${toArDigits(open.length)})` : ''}</b>{all && <button class="btn sm pri" onClick={() => setForm({})}><Icon name="plus" size={16} />مهمة لنفسي</button>}</div>
+      <div class="row" style={{ justifyContent: 'space-between' }}><b><Icon name="list-checks" /> مهامي {open.length ? `(${toArDigits(open.length)})` : ''}</b>{all && <OrderSelect value={ord} onChange={setOrd} />}{all && <button class="btn sm pri" onClick={() => setForm({})}><Icon name="plus" size={16} />مهمة لنفسي</button>}</div>
       {!open.length && <div class="mute" style={{ padding: 8 }}>مفيش مهام مفتوحة.</div>}
       {open.map((x) => <Row key={x.id} x={x} />)}
       {done.length > 0 && <><div class="mute" style={{ marginTop: 8, fontSize: 13 }}>اللي خلصت</div>{done.map((x) => <Row key={x.id} x={x} />)}</>}

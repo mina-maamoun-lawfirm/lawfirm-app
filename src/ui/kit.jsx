@@ -111,6 +111,24 @@ export function useLocal(key, init) {
   return [v, setV];
 }
 
+/** Newest-first ('desc') or oldest-first ('asc'), remembered per screen on this device. */
+export function useSortDir(key, init = 'desc') { return useLocal('sort.' + key, init); }
+/** Shows a list in the chosen order. `natural` is the order the list already comes in. */
+export const byDir = (list, dir, natural = 'desc') => (dir === natural ? list : [...list].reverse());
+export function SortToggle({ value, onChange, labels }) {
+  const [newL, oldL] = labels || ['الأحدث أولًا', 'الأقدم أولًا'];
+  return <button type="button" class="btn sm fixed" title="غيّر ترتيب العرض" onClick={() => onChange(value === 'desc' ? 'asc' : 'desc')}>
+    <Icon name={value === 'desc' ? 'arrow-down-wide-narrow' : 'arrow-up-narrow-wide'} size={16} />{value === 'desc' ? newL : oldL}</button>;
+}
+
+/** For lists that also have a smart «what needs you first» order: newest / oldest / by importance. */
+export function OrderSelect({ value, onChange }) {
+  return <select class="fixed" value={value} onChange={(e) => onChange(e.target.value)} title="ترتيب العرض" style={{ width: 'auto', flex: 'none' }}>
+    <option value="desc">الأحدث أولًا</option><option value="asc">الأقدم أولًا</option><option value="urgent">حسب الأهمية</option></select>;
+}
+/** `urgent` is the list already in its importance order; `dateOf` gives a comparable date (all numbers or all strings). */
+export const orderBy = (list, ord, dateOf, urgent) => (ord === 'urgent' ? urgent : list.slice().sort((a, b) => { const x = dateOf(a), y = dateOf(b); return (x < y ? -1 : x > y ? 1 : 0) * (ord === 'asc' ? 1 : -1); }));
+
 export function Empty({ children }) { return <div class="empty">{children}</div>; }
 
 // ---------------------------------------------------------------- dates: always shown day/month/year

@@ -3,7 +3,7 @@
 import { h } from 'preact';
 import { CaseLink } from './caseLink.jsx';
 import { useState } from 'preact/hooks';
-import { useApp, Icon, Empty, DateInput } from './kit.jsx';
+import { useApp, Icon, Empty, DateInput, useSortDir, SortToggle, byDir } from './kit.jsx';
 import { fmtDate, today, toArDigits } from './format.js';
 import { addDays, caseTitle, daysBetween } from '../core/cases.js';
 import { legalLists, toRecord, TRANSFER, workChoices } from '../core/legal.js';
@@ -56,13 +56,15 @@ function Line({ s, c, L, showLawyer, canCases, all }) {
 export function SessionsDone({ sessions, cases, showLawyer, canCases, work }) {
   const { settings } = useApp();
   const [limit, setLimit] = useState(30);
+  const [sdir, setSdir] = useSortDir('toRecord', 'asc');
   const L = legalLists(settings, cases);
   const cIdx = Object.fromEntries(cases.map((c) => [c.id, c]));
-  const list = toRecord(sessions, today());
+  const list = byDir(toRecord(sessions, today()), sdir, 'asc');
   if (!list.length) return <Empty>{work ? 'كله اتسجل — مفيش متابعات مستنية تسجيل' : 'كله اتسجل — مفيش جلسات مستنية قرار'}</Empty>;
   const late = list.filter((s) => s.d < today()).length;
   return (<>
     <div class="mute" style={{ fontSize: 13 }}>{work ? <>{late ? `فيه ${toArDigits(late)} متابعة عدّت من غير ما يتسجل اللي تم فيها، وفوقهم الأقدم. ` : ''}اكتب اللي تم وميعاد المتابعة الجاية واحفظ.</> : <>{late ? `فيه ${toArDigits(late)} جلسة عدّت من غير قرار، وفوقهم الأقدم. ` : ''}اختار القرار وميعاد الجلسة الجاية واحفظ، والجلسة الجاية هتترحّل على جدول الجلسات لوحدها.</>}</div>
+    <div class="row" style={{ justifyContent: 'flex-end' }}><SortToggle value={sdir} onChange={setSdir} /></div>
     {list.slice(0, limit).map((s) => <Line key={s.id} s={s} c={cIdx[s.caseId]} L={L} showLawyer={showLawyer} canCases={canCases} all={sessions} />)}
     {list.length > limit && <button class="btn" onClick={() => setLimit(limit + 30)}>اعرض أكتر ({toArDigits(list.length - limit)} لسه)</button>}
   </>);

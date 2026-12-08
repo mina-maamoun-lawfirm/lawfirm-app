@@ -153,6 +153,7 @@ export function CasesBody() {
   const [lim, setLim] = useState(PAGE);
   const [nu, setNu] = useState(false);
   const [view, setView] = useFileView('casesView', 'table');
+  const [ord, setOrd] = useLocal('sort.cases', 'desc'); // desc | asc | urgent
   useEffect(() => setLim(PAGE), [q, st, who, quick, court, cir]);
   const L = useMemo(() => legalLists(settings, cases), [settings, cases]);
   const ct = findCourt(L.courts, court);
@@ -165,7 +166,8 @@ export function CasesBody() {
       && (!k || loose([c.no, c.year, c.opponent, c.subject, c.court, currentCircuit(c, x.ss), c.poa, c.box, c.fileNo, idx.ent[c.cc]?.name].join(' ')).includes(k));
   });
   const count = (f) => base.filter(CARD_FILTERS[f]).length;
-  const list = base.filter(CARD_FILTERS[quick] || CARD_FILTERS.all);
+  const list0 = base.filter(CARD_FILTERS[quick] || CARD_FILTERS.all);
+  const list = ord === 'urgent' ? list0 : list0.slice().sort((a, b) => ((+a.c.ts || 0) - (+b.c.ts || 0) || String(a.c.year || '').localeCompare(String(b.c.year || ''))) * (ord === 'asc' ? 1 : -1));
   return (<>
     <WorkConvertAlert />
     <div class="row" style={{ gap: 8 }}>
@@ -174,6 +176,7 @@ export function CasesBody() {
       {ct && <select value={cir} onChange={(e) => setCir(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="">كل الدوائر</option>{ct.circuits.map((d) => <option value={d.name}>دائرة {d.name}{d.desc ? ` (${d.desc})` : ''}</option>)}</select>}
       <select value={st} onChange={(e) => setSt(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="active">مفتوحة</option>{Object.entries(CASE_STATUS).map(([k2, l]) => <option value={k2}>{l}</option>)}<option value="all">الكل</option></select>
       <select value={who} onChange={(e) => setWho(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="">كل المحامين</option>{lawyers.map((x) => <option value={x.id}>{x.name}</option>)}</select>
+      <select value={ord} onChange={(e) => setOrd(e.target.value)} title="ترتيب العرض" style={{ width: 'auto', flex: 'none' }}><option value="desc">الأحدث أولًا</option><option value="asc">الأقدم أولًا</option><option value="urgent">حسب الأهمية</option></select>
       <ViewToggle value={view} onChange={setView} table />
       <button class="btn pri" onClick={() => setNu(true)}><Icon name="plus" />قضية جديدة</button>
     </div>

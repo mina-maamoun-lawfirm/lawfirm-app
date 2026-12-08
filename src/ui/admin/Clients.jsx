@@ -2,7 +2,7 @@ import { h } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
 import { DupesButton } from './MergeClients.jsx';
-import { Modal, Field, Icon, Empty, run, toast, Combo, SureButton } from '../kit.jsx';
+import { Modal, Field, Icon, Empty, run, toast, Combo, SureButton, useSortDir, SortToggle, byDir } from '../kit.jsx';
 import { ArchiveTable, ArchiveModal, PoaTable, PoaModal, archSettings } from '../ArchiveParts.jsx';
 import { boxStats, clientIssues, suggestSame, officeLike, isCompany, poasByClient } from '../../core/archive.js';
 import { caseStatus, caseTitle } from '../../core/cases.js';
@@ -128,6 +128,7 @@ export function ClientModal({ id, onClose }) {
   const isCo = isCompany(idx.ent[id]);
   const inCos = isCo ? [] : companiesOfPerson(id, companies, today());
   const [tab, setTab] = useState('cases');
+  const [sdir, setSdir] = useSortDir('clientCases');
   const [openP, setOpenP] = useState(null), [openF, setOpenF] = useState(null);
   const setType = (t) => run(() => db.updateLists((cur) => ({ ...cur, entities: cur.entities.map((x) => (x.id === id ? { ...x, type: t } : x)) })), t === 'company' ? 'اتحول لشركة: مش مطلوب تليفون ولا اسم رباعي' : 'اتحول لشخص');
   const savePhone = () => run(() => db.savePhones({ ...phones, [id]: phone.trim() }), 'اتحفظ التليفون');
@@ -149,7 +150,8 @@ export function ClientModal({ id, onClose }) {
         {(can('clients') || can('settings')) && idx.ent[id] && idx.ent[id].type !== 'office' && <div class="seg" title="النوع" style={{ flex: 'none', flexWrap: 'nowrap' }}>{[['person', 'شخص'], ['company', 'شركة']].map(([t, l]) => <button key={t} aria-pressed={(isCompany(idx.ent[id]) ? 'company' : 'person') === t} onClick={() => setType(t)}>{l}</button>)}</div>}
         {(can('settings') || can('reports')) && <span class="row" style={{ gap: 6 }}><input value={phone} onInput={(e) => setPhone(e.target.value)} placeholder={isCompany(idx.ent[id]) ? 'تليفون (اختياري)' : 'تليفون الموكل (للواتساب)'} style={{ width: 170 }} inputmode="tel" /><button class="btn sm" onClick={savePhone}>حفظ</button></span>}
       </div>
-      {tab === 'cases' && (myCases.length ? <div class="list">{myCases.map((c) => <button key={c.id} class="act" style={{ width: '100%', background: 'none', border: 0, textAlign: 'start', font: 'inherit', cursor: 'pointer' }} onClick={() => { onClose(); openCase(c); }}><span><b>{caseTitle(c)}</b><br /><small class="mute">{c.work ? c.court : `${c.court || ''}${c.opponent ? ` · ضد ${c.opponent}` : ''}`}</small></span><span class={'tag' + (c.pending ? ' amber' : c.closed ? '' : ' green')}>{c.pending ? 'مستنية اعتماد' : c.closed ? 'منتهية' : 'مفتوحة'}</span></button>)}</div> : <Empty>مفيش قضايا للموكل ده</Empty>)}
+      {tab === 'cases' && myCases.length > 1 && <div class="row" style={{ justifyContent: 'flex-end' }}><SortToggle value={sdir} onChange={setSdir} /></div>}
+      {tab === 'cases' && (myCases.length ? <div class="list">{byDir(myCases, sdir).map((c) => <button key={c.id} class="act" style={{ width: '100%', background: 'none', border: 0, textAlign: 'start', font: 'inherit', cursor: 'pointer' }} onClick={() => { onClose(); openCase(c); }}><span><b>{caseTitle(c)}</b><br /><small class="mute">{c.work ? c.court : `${c.court || ''}${c.opponent ? ` · ضد ${c.opponent}` : ''}`}</small></span><span class={'tag' + (c.pending ? ' amber' : c.closed ? '' : ' green')}>{c.pending ? 'مستنية اعتماد' : c.closed ? 'منتهية' : 'مفتوحة'}</span></button>)}</div> : <Empty>مفيش قضايا للموكل ده</Empty>)}
       {tab === 'poa' && <>{(can('cases') || can('clients')) && <button class="btn sm" onClick={() => setOpenP({ ccs: [id] })}><Icon name="plus" />توكيل جديد</button>}<PoaTable poas={myPoas} idx={idx} onOpen={(can('cases') || can('clients')) ? setOpenP : null} /></>}
       {tab === 'arch' && <>
         <div class="row" style={{ gap: 8, marginBottom: 6, flexWrap: 'wrap' }}>

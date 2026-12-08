@@ -110,6 +110,17 @@ export function statementHtml({ office = {}, title, subtitle, period, st, idx, s
 export const printStatement = (args, fileName, opts) => htmlToPdf(statementHtml(args), fileName, opts);
 
 /** Client statement in the office sheet layout (items table + deposits + due), optional detail page. */
+/** The office stamp and signature, loaded once by the office app (never sent to lawyers). */
+let SEAL = {};
+export const setSeal = (v) => { SEAL = v || {}; };
+const IMG_RE = /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/;
+/** The signature spot of a statement: the stamp and signature images when they're set and switched on, else a line to sign by hand. */
+export function signSpot(seal = SEAL) {
+  const sign = seal.on && IMG_RE.test(seal.sign || '') ? seal.sign : '', stamp = seal.on && IMG_RE.test(seal.stamp || '') ? seal.stamp : '';
+  if (!sign && !stamp) return '<span>توقيع: ................................</span>';
+  return `<span style="position:relative;display:inline-block;width:250px;height:120px">${stamp ? `<img src="${stamp}" style="position:absolute;left:0;top:0;height:118px;max-width:150px;object-fit:contain;transform:rotate(-8deg);opacity:.92">` : ''}${sign ? `<img src="${sign}" style="position:absolute;right:0;bottom:4px;height:80px;max-width:170px;object-fit:contain">` : ''}</span>`;
+}
+
 export function clientStatementHtml({ office = {}, client, period, sheet, idx, details = false }) {
   const N = names(idx);
   const logo = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(office.logo || '') ? `<img src="${office.logo}" style="width:74px;height:74px;object-fit:contain">` : '';
@@ -141,7 +152,7 @@ export function clientStatementHtml({ office = {}, client, period, sheet, idx, d
   <tr><td></td><td>العهدة المسلّمة</td><td class="n">${money2(s.dep)}</td></tr>
   <tr class="due"><td></td><td>الرصيد المستحق ${due > 0 ? '(مستحق للمكتب)' : due < 0 ? '(لصالحكم)' : ''}</td><td class="n">${money2(Math.abs(due))}</td></tr>
   </tbody></table>
-  <div class="foot"><span>تاريخ الإصدار: ${esc(fmtDateLong(today()))}</span><span>توقيع: ................................</span></div>
+  <div class="foot" style="align-items:flex-end"><span>تاريخ الإصدار: ${esc(fmtDateLong(today()))}</span>${signSpot()}</div>
   ${details && det ? `<div class="pb"></div><h2>تفاصيل بند الرسوم</h2><div class="meta">${esc(period)}</div><table><thead><tr><th>التاريخ</th><th>البيان</th><th class="n">المبلغ</th></tr></thead><tbody>${det}<tr class="t"><td></td><td>إجمالي الرسوم</td><td class="n">${money2(feeSum)}</td></tr></tbody></table>` : ''}
   </body></html>`;
 }

@@ -2,7 +2,7 @@
 // when it comes back and ticks «تم الاستلام». A paper lights up when its session is near, or when it has been out too long.
 import { h } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
-import { useApp, Icon, Empty, Modal, run, useLocal } from '../kit.jsx';
+import { useApp, Icon, Empty, Modal, run, useLocal, OrderSelect, orderBy } from '../kit.jsx';
 import { fmtDate, today, toArDigits } from '../format.js';
 import { loose } from '../../core/lists.js';
 import { KINDS, STATUSES, paperLevel, sortPapers, paperTag, bailiffOpts } from '../../core/bailiffs.js';
@@ -13,7 +13,7 @@ const strip = ({ id, ...doc }) => doc;
 
 export function LawyerBailiffs({ papers = {}, err = '', cases = [] }) {
   const { db, me, user, lists, settings, idx } = useApp();
-  const [q, setQ] = useState(''), [show, setShow] = useLocal('lbfShow', 'out');
+  const [q, setQ] = useState(''), [show, setShow] = useLocal('lbfShow', 'out'); const [ord, setOrd] = useLocal('sort.bailiffs', 'desc');
   const [open, setOpen] = useState(null); // {id} to edit, {kind} for a new one
   const [view, setView] = useState(null); // a colleague's paper: shown, not changed
   const t = today();
@@ -23,8 +23,9 @@ export function LawyerBailiffs({ papers = {}, err = '', cases = [] }) {
   const out = all.filter((p) => !p.got).length;
   const rows = useMemo(() => {
     const k = loose(q);
-    return sortPapers(all.filter((p) => (show === 'all' || (show === 'out' ? !p.got : !!p.got)) && (!k || loose([idx.ent[p.cc]?.name, p.opp, p.court, p.office, p.no, p.note, idx.hol[p.h]?.name].join(' ')).includes(k))));
-  }, [all, q, show, idx]);
+    const fl = all.filter((p) => (show === 'all' || (show === 'out' ? !p.got : !!p.got)) && (!k || loose([idx.ent[p.cc]?.name, p.opp, p.court, p.office, p.no, p.note, idx.hol[p.h]?.name].join(' ')).includes(k)));
+    return orderBy(fl, ord, (p) => String(p.handed || p.session || ''), sortPapers(fl));
+  }, [all, q, show, idx, ord]);
   const patch = (p, v) => run(() => db.saveBailiff(p.id, { ...strip(p), ...v, h: me.h }));
   const mine = { h: me.h, by: user.uid };
   return (<>
@@ -37,6 +38,7 @@ export function LawyerBailiffs({ papers = {}, err = '', cases = [] }) {
         <button aria-pressed={show === 'back'} onClick={() => setShow('back')}>رجعت</button>
         <button aria-pressed={show === 'all'} onClick={() => setShow('all')}>الكل</button>
       </div>
+      <OrderSelect value={ord} onChange={setOrd} />
     </div>
     {rows.length > 0 && <div class="card">{rows.slice(0, lim).map((p) => { const lv = paperLevel(p, t, bfo); return (
       <div key={p.id} class={'act bfc' + (lv.level ? ' hl-' + lv.level : '')} onClick={() => (p.h === me.h ? setOpen({ id: p.id }) : setView(p))} style={{ cursor: 'pointer', alignItems: 'flex-start', flexWrap: 'wrap' }}>

@@ -1,7 +1,7 @@
 import { h } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
-import { Money, Modal, Field, Combo, run, toast, Empty, Icon, SureButton, Tile, useLocal, DateInput } from '../kit.jsx';
+import { Money, Modal, Field, Combo, run, toast, Empty, Icon, SureButton, Tile, useLocal, DateInput, useSortDir, SortToggle, byDir } from '../kit.jsx';
 import { fmtDate, parseAmount, today, toArDigits, money } from '../format.js';
 import { DirChip, AnaCell, HolderName, ledgerAoA, sheetFromAoA, saveWorkbook } from './common.jsx';
 import { ccOptions, anaOptions, loose, norm, KIND_SIDE, travelTopUp } from '../../core/lists.js';
@@ -15,6 +15,7 @@ export function Ledger() {
   const A = useAdmin();
   const { rows, idx, lists, can } = A;
   const [q, setQ] = useState('');
+  const [sdir, setSdir] = useSortDir('ledger');
   const [f, setF] = useLocal('ledgerFilter', { dir: '', ana: '', cc: '', h: '', from: '', to: '' });
   const [limit, setLimit] = useState(300);
   const [edit, setEdit] = useState(null);
@@ -52,14 +53,14 @@ export function Ledger() {
             {active && <button class="btn fixed" onClick={() => { setQ(''); setOnly(''); setF({ dir: '', ana: '', cc: '', h: '', from: '', to: '' }); }}>مسح الفلاتر</button>}
           </div>
           {only === 'link' && <div class="alert amber"><Icon name="link" /><span>بتشوف بس المصروفات اللي محتاجة ربط: من غير موكل أو قضية، أو مسجلة على المكتب وهي مصروف قضية. افتح الحركة واختار مركز التكلفة الصح.</span></div>}
-          <div class="mute" style={{ fontSize: 13 }}>{toArDigits(list.length)} حركة · منصرف <Money v={tot[0]} cls="exp" /> · وارد <Money v={tot[1]} cls="inc" /></div>
+          <div class="row" style={{ justifyContent: 'space-between' }}><span class="mute" style={{ fontSize: 13 }}>{toArDigits(list.length)} حركة · منصرف <Money v={tot[0]} cls="exp" /> · وارد <Money v={tot[1]} cls="inc" /></span><SortToggle value={sdir} onChange={setSdir} /></div>
         </div>
         {!list.length ? <Empty>مفيش حركات مطابقة</Empty> : (
           <div class="tbl-wrap">
             <table class="tbl">
               <thead><tr><th>التاريخ</th><th>التوجيه</th><th>البند</th><th>مركز التكلفة</th><th>البيان</th><th>صاحب العهدة</th><th class="n">منصرف</th><th class="n">وارد</th></tr></thead>
               <tbody>
-                {list.slice(0, limit).map((r) => (
+                {byDir(list, sdir).slice(0, limit).map((r) => (
                   <tr key={r.id} class="click" onClick={() => setEdit(r)}>
                     <td class="num">{fmtDate(r.d)}</td>
                     <td><DirChip dir={idx.dir[r.dir]} /></td>

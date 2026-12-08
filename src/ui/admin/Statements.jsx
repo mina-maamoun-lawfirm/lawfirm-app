@@ -2,7 +2,7 @@ import { h } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
 import { SubNav } from '../IconSurface.jsx';
-import { Money, Modal, Field, Combo, run, toast, Empty, Icon, Tile, SureButton, useLocal, DateInput } from '../kit.jsx';
+import { Money, Modal, Field, Combo, run, toast, Empty, Icon, Tile, SureButton, useLocal, DateInput, useSortDir, SortToggle, byDir } from '../kit.jsx';
 import { fmtDate, today, toArDigits, money2, esc } from '../format.js';
 import { TREASURY } from '../../core/calc.js';
 import { anaOptions } from '../../core/lists.js';
@@ -82,6 +82,7 @@ export function ClientSheetPanel({ cc }) {
 function ItemStatement() {
   const { rows, lists, idx, settings } = useAdmin();
   const [by, setBy] = useLocal('itemBy', 'ana');
+  const [sdir, setSdir] = useSortDir('itemStatement');
   const [id, setId] = useState('');
   const [from, setFrom] = useState(yearStart()), [to, setTo] = useState(today());
   const opts = by === 'ana' ? lists.anas : lists.dirs;
@@ -109,8 +110,9 @@ function ItemStatement() {
     {!id ? <Empty>اختار {by === 'ana' ? 'البند' : 'التوجيه'}</Empty> : <>
       <div class="figs"><div class="fig"><span>عدد الحركات</span><b>{toArDigits(list.length)}</b></div><div class="fig"><span>المصروف</span><b><Money v={out} cls="exp" /></b></div><div class="fig"><span>الوارد</span><b><Money v={inn} cls="inc" /></b></div></div>
       <div class="row" style={{ gap: 6 }}>{Object.entries(byClient).filter(([, v]) => v).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([c, v]) => <span key={c} class="tag fixed">{idx.ent[c]?.name}: {toArDigits(Math.round(v))}</span>)}</div>
+      <div class="row" style={{ justifyContent: 'flex-end' }}><SortToggle value={sdir} onChange={setSdir} /></div>
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th>التاريخ</th><th>الموكل / المركز</th><th>صاحب العهدة</th><th>البيان</th><th class="n">مصروف</th><th class="n">وارد</th></tr></thead>
-        <tbody>{list.slice(0, 500).map((r) => <tr key={r.id}><td class="num">{fmtDate(r.d)}</td><td>{idx.ent[r.cc]?.name}</td><td>{idx.hol[r.h]?.name}</td><td>{r.st}</td><td class="n">{+r.o ? <Money v={r.o} /> : ''}</td><td class="n">{+r.i ? <Money v={r.i} /> : ''}</td></tr>)}</tbody></table></div>
+        <tbody>{byDir(list, sdir, 'asc').slice(0, 500).map((r) => <tr key={r.id}><td class="num">{fmtDate(r.d)}</td><td>{idx.ent[r.cc]?.name}</td><td>{idx.hol[r.h]?.name}</td><td>{r.st}</td><td class="n">{+r.o ? <Money v={r.o} /> : ''}</td><td class="n">{+r.i ? <Money v={r.i} /> : ''}</td></tr>)}</tbody></table></div>
       <div class="row" style={{ gap: 8 }}><button class="btn pri" onClick={pdf}><Icon name="file-text" />PDF</button><button class="btn" onClick={() => saveWorkbook([[name.slice(0, 28) || 'كشف', sheetFromAoA([['التاريخ', 'الموكل / المركز', 'صاحب العهدة', 'البيان', 'مصروف', 'وارد'], ...list.map((r) => [r.d, idx.ent[r.cc]?.name || '', idx.hol[r.h]?.name || '', r.st || '', +r.o || '', +r.i || '']), ['', '', '', 'الإجمالي', out, inn]], [12, 30, 24, 40, 12, 12])]], `كشف ${name}.xlsx`)}><Icon name="file-spreadsheet" />إكسيل</button></div>
     </>}
   </div>);

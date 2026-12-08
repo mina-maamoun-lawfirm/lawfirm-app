@@ -1,7 +1,7 @@
 // The office's administrative works (all of them — his own are on the home screen): open, late, waiting for the office, done. A tap opens the file.
 import { h } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { useApp, Icon, Empty, useLocal } from '../kit.jsx';
+import { useApp, Icon, Empty, useLocal, OrderSelect, orderBy } from '../kit.jsx';
 import { today, toArDigits } from '../format.js';
 import { loose } from '../../core/lists.js';
 import { legalLists, toRecord } from '../../core/legal.js';
@@ -15,6 +15,7 @@ import { fileInfo } from '../../core/lawyerSessions.js';
 
 export function LawyerWorks({ cases, sessions, extraEnts = [], poas = [], onOpenCase, onNeedFiles }) {
   const { idx, settings, can } = useApp();
+  const [ord, setOrd] = useLocal('sort.works', 'desc');
   const [f, setF] = useLocal('lworksFilter', 'open'), [q, setQ] = useState(''), [newWork, setNewWork] = useState(false);
   const [view, setView] = useFileView();
   useEffect(() => { if (newWork) onNeedFiles?.(); }, [newWork]);
@@ -25,8 +26,9 @@ export function LawyerWorks({ cases, sessions, extraEnts = [], poas = [], onOpen
   const L = useMemo(() => legalLists(settings, cases), [settings, cases]);
   const rows = useMemo(() => worksWatch(cases, sessions, null, t), [cases, sessions, t]);
   const n = (k) => rows.filter((r) => (k === 'open' ? ['late', 'soon', 'open'].includes(r.state) : r.state === k)).length;
-  const list = rows.filter((r) => (f === 'all' || (f === 'open' ? ['late', 'soon', 'open', 'pending'].includes(r.state) : r.state === f))
+  const list0 = rows.filter((r) => (f === 'all' || (f === 'open' ? ['late', 'soon', 'open', 'pending'].includes(r.state) : r.state === f))
     && (!q.trim() || loose([r.c.workType, r.c.subject, r.c.court, inoLabel(r.c), idx.ent[r.c.cc]?.name, ...(r.c.lawyers || []).map((x) => idx.hol[x]?.name)].join(' ')).includes(loose(q))));
+  const list = orderBy(list0, ord, (r) => +r.c.ts || 0, list0);
   // the works' follow-ups that passed with nothing recorded: recorded here, not with the court sessions
   const ws = workSessions(sessions, cases);
   const nRec = toRecord(ws, t).length;
@@ -41,6 +43,7 @@ export function LawyerWorks({ cases, sessions, extraEnts = [], poas = [], onOpen
         <button aria-pressed={f === 'late'} onClick={() => setF('late')}>المتأخرة ({toArDigits(n('late'))})</button>
         <button aria-pressed={f === 'done'} onClick={() => setF('done')}>اللي خلصت</button>
       </div>
+      <OrderSelect value={ord} onChange={setOrd} />
     </div>
     {!list.length ? <Empty>{rows.length ? 'مفيش أعمال بالشكل ده' : 'مفيش أعمال إدارية في المكتب لسه. تقدر تسجّل عمل جديد.'}</Empty>
       : <div class={view === 'grid' ? '' : 'card'}><FileList items={list.slice(0, limit).map((r) => fileInfo(r.c, sessions, L, t))} mode={view} onOpen={(c) => onOpenCase(c.id)} />

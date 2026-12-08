@@ -32,6 +32,8 @@ service cloud.firestore {
         || (can('close_year') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['closedYears'])
             && closed(request.resource.data).hasAll(closed(resource.data)));
     }
+    // the office stamp and signature images (printed on the client statements): only who prints those statements reads them; only the owner changes them
+    match /config/seal { allow read: if can('reports') || can('ledger_view') || can('settings'); allow write: if isOwner(); }
     // client phones: the office and every active lawyer (the lawyer's search shows them)
     match /config/phones { allow read: if staff() || active(); allow write: if can('settings') || can('reports'); }
     match /public/login { allow read: if true; allow write: if can('users'); }

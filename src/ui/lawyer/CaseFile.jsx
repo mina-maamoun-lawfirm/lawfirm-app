@@ -2,7 +2,7 @@
 // Nothing here is saved on the case itself: every change, new session and decision goes to the office as a proposal.
 import { h } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
-import { useApp, Icon, Modal, Field, run, toast, DateInput, SureButton } from '../kit.jsx';
+import { useApp, Icon, Modal, Field, run, toast, DateInput, SureButton, useSortDir, SortToggle, byDir } from '../kit.jsx';
 import { fmtDate, today, toArDigits } from '../format.js';
 import { caseTitle, CASE_STATUS, caseStatus, sessionsOf, addDays } from '../../core/cases.js';
 import { inoLabel } from '../../core/works.js';
@@ -28,6 +28,7 @@ export function CaseFile({ id, cases, sessions, edits = [], extraEnts = [], arch
   const [add, setAdd] = useState(''), [addNote, setAddNote] = useState('');
   const [dec, setDec] = useState(null), [arch, setArch] = useState(null);
   const L = useMemo(() => legalLists(settings, cases), [settings, cases]);
+  const [sdir, setSdir] = useSortDir('caseSessions');
   if (!c) return null;
   const ss = [...sessionsOf(sessions, c.id)].sort((a, b) => (a.d < b.d ? 1 : -1));
   const tl = caseTimeline(c, sessions);
@@ -140,9 +141,9 @@ export function CaseFile({ id, cases, sessions, edits = [], extraEnts = [], arch
             <div class="mute" style={{ fontSize: 13 }}>{stepWait ? 'فيه تعديل في الخطوات مستني اعتماد المكتب.' : 'أي خطوة أو ورقة بتعلّم عليها بتتبعت للمكتب علشان يعتمدها، وبيتسجّل تاريخها واسمك.'}</div>
           </section>;
         })()}
-        <section class="card"><h3><Icon name="history" />{c.work ? 'المتابعات والملاحظات' : 'الخط الزمني للقضية'}</h3>
+        <section class="card"><div class="row" style={{ justifyContent: 'space-between' }}><h3><Icon name="history" />{c.work ? 'المتابعات والملاحظات' : 'الخط الزمني للقضية'}</h3><SortToggle value={sdir} onChange={setSdir} /></div>
           {!tl.length && <div class="mute">مفيش جلسات</div>}
-          {tl.map((ev) => ev.kind === 'note' ? <div key={'n' + ev.d + ev.i} class="act" style={{ alignItems: 'flex-start', borderInlineStart: '3px solid var(--line)', paddingInlineStart: 8 }}>
+          {byDir(tl, sdir).map((ev) => ev.kind === 'note' ? <div key={'n' + ev.d + ev.i} class="act" style={{ alignItems: 'flex-start', borderInlineStart: '3px solid var(--line)', paddingInlineStart: 8 }}>
             <span style={{ minWidth: 0 }}><Icon name="notebook-pen" size={15} /> <b class="num">{fmtDate(ev.d)}</b>{' — '}<span style={{ whiteSpace: 'pre-line' }}>{ev.n.t}</span>{idx.hol[ev.n.h] ? <small class="mute"> · {idx.hol[ev.n.h].name.split(' ')[0]}</small> : ''}</span>
           </div> : (() => { const s = ev.s; const rw = waiting.find((e) => e.kind === 'resched' && e.sessionId === s.id); return <div key={s.id} class="act" style={{ flexWrap: 'wrap', alignItems: 'flex-start', borderInlineStart: `3px solid ${s.status === 'done' ? 'var(--inc)' : s.d < today() ? 'var(--exp)' : 'var(--info)'}`, paddingInlineStart: 8 }}>
             <span style={{ minWidth: 0, flex: '1 1 200px' }}><b class="num">{fmtDate(s.d)}</b>{' ← '}{s.status === 'done' ? <>{s.decision}{s.judgment ? <span class={'tag ' + (s.judgment.outcome === 'لصالحنا' ? 'green' : s.judgment.outcome === 'ضدنا' ? 'red' : 'amber')} style={{ marginInlineStart: 6 }}>{s.judgment.outcome}</span> : ''}{s.note ? <small class="mute"> — {s.note}</small> : ''}{s.next ? <>{' ← '}<span class="num">{fmtDate(s.next)}</span></> : ''}</> : <span class="mute">{s.d < today() ? 'عدّت من غير قرار' : 'جاية'}{idx.hol[s.h] ? ` · ${idx.hol[s.h].name.split(' ')[0]}` : ''}</span>}

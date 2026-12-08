@@ -9,7 +9,7 @@ import { DoorSurface } from '../IconSurface.jsx';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { aliasMap, aliasRows } from '../../core/merge.js';
 import { useBack } from '../back.js';
-import { useApp, Money, Icon, Tile, Combo, Field, Modal, run, toast, Empty, SureButton, useLocal, DateInput } from '../kit.jsx';
+import { useApp, Money, Icon, Tile, Combo, Field, Modal, run, toast, Empty, SureButton, useLocal, DateInput, useSortDir, SortToggle, byDir } from '../kit.jsx';
 import { fmtDate, parseAmount, today, timeAgo, toArDigits, money, ymLabel } from '../format.js';
 import { DEFAULT_WORKDAYS, DAY_NAMES, weekday } from '../../core/payroll.js';
 import { lawyerAnaOptions, lawyerDirFor, loose, ENT_TYPES } from '../../core/lists.js';
@@ -372,10 +372,11 @@ function NewExpense({ req, onDone, reqs = [], rows = [], preset, noShortcuts, ex
 function MyRequests({ reqs, onEdit, initial = 'all' }) {
   const { db, idx } = useApp();
   const [f, setF] = useState(initial);
-  const list = reqs.filter((r) => f === 'all' || r.status === f || (f === 'approved' && r.status === 'paid')).sort((a, b) => (b.upd || b.ts) - (a.upd || a.ts)).slice(0, 100);
+  const [sdir, setSdir] = useSortDir('myRequests');
+  const list = byDir(reqs.filter((r) => f === 'all' || r.status === f || (f === 'approved' && r.status === 'paid')).sort((a, b) => (b.upd || b.ts) - (a.upd || a.ts)).slice(0, 100), sdir);
   const label = { pending: ['قيد المراجعة', 'amber'], approved: ['تم اعتماده', 'green'], paid: ['تم صرفها', 'green'], rejected: ['تم رفضه', 'red'] };
   return (<>
-    <div class="seg" style={{ justifySelf: 'start' }}>{[['all', 'الكل'], ['pending', 'قيد المراجعة'], ['approved', 'تم اعتمادها'], ['rejected', 'تم رفضها']].map(([k, l]) => <button key={k} aria-pressed={f === k} onClick={() => setF(k)}>{l}</button>)}</div>
+    <div class="row" style={{ justifyContent: 'space-between' }}><div class="seg" style={{ justifySelf: 'start' }}>{[['all', 'الكل'], ['pending', 'قيد المراجعة'], ['approved', 'تم اعتمادها'], ['rejected', 'تم رفضها']].map(([k, l]) => <button key={k} aria-pressed={f === k} onClick={() => setF(k)}>{l}</button>)}</div><SortToggle value={sdir} onChange={setSdir} /></div>
     {!list.length && <Empty>مفيش طلبات</Empty>}
     {list.map((r) => { const ana = idx.ana[r.ana]; const [l, c] = label[r.status] || ['', '']; return (
       <div class="card" key={r.id} style={{ display: 'grid', gap: 6 }}>
@@ -396,21 +397,24 @@ function MyRequests({ reqs, onEdit, initial = 'all' }) {
 function MyStatement({ rows }) {
   const { idx } = useApp();
   const [from, setFrom] = useState(today().slice(0, 7) + '-01');
+  const [sdir, setSdir] = useSortDir('myStatement');
   const st = useMemo(() => (rows ? statement(rows, () => true, { from, to: today() }) : null), [rows, from]);
   if (!st) return <Empty>جاري التحميل…</Empty>;
+  const opening = <div class="row" style={{ padding: '10px 14px', justifyContent: 'space-between', borderTop: sdir === 'desc' ? '1px solid var(--line)' : 0 }}><span class="fixed mute">رصيد أول المدة</span><Money v={st.opening} sign /></div>;
   return (<>
-    <div class="row"><label class="f"><span>من تاريخ</span><DateInput value={from} onInput={(e) => setFrom(e.target.value)} /></label></div>
+    <div class="row" style={{ alignItems: 'flex-end' }}><label class="f"><span>من تاريخ</span><DateInput value={from} onInput={(e) => setFrom(e.target.value)} /></label><SortToggle value={sdir} onChange={setSdir} /></div>
     <div class="figs" style={{ gridTemplateColumns: 'repeat(2, minmax(0,1fr))' }}>
       <div class="fig"><span>استلمت</span><b class="inc"><Money v={st.totalIn} /></b></div>
       <div class="fig"><span>صرفت</span><b class="exp"><Money v={st.totalOut} /></b></div>
     </div>
     <div class="card" style={{ padding: 0 }}>
-      <div class="row" style={{ padding: '10px 14px', justifyContent: 'space-between' }}><span class="fixed mute">رصيد أول المدة</span><Money v={st.opening} sign /></div>
-      {[...st.rows].reverse().map((r) => { const ana = idx.ana[r.ana]; return (
+      {sdir === 'asc' && opening}
+      {byDir(st.rows, sdir, 'asc').map((r) => { const ana = idx.ana[r.ana]; return (
         <div key={r.id} class="row" style={{ padding: '10px 14px', borderTop: '1px solid var(--line)', justifyContent: 'space-between', flexWrap: 'nowrap' }}>
           <span class="fixed row" style={{ gap: 8, flexWrap: 'nowrap', minWidth: 0 }}><Tile icon={+r.i ? 'wallet' : ana?.icon} color={+r.i ? '#0a7a55' : ana?.color} size={28} /><span style={{ minWidth: 0 }}><b style={{ fontSize: 14 }}>{+r.i ? 'استلام عهدة' : ana?.name}</b><br /><small class="mute">{fmtDate(r.d)} · {idx.ent[r.cc]?.type === 'office' ? 'المكتب' : idx.ent[r.cc]?.name}{r.st ? ' · ' + r.st : ''}</small></span></span>
           <span class="fixed" style={{ textAlign: 'end' }}><b><Money v={+r.i ? r.i : -r.o} sign /></b><br /><small class="mute num">{money(r.bal)}</small></span>
         </div>); })}
+      {sdir === 'desc' && opening}
       {!st.rows.length && <Empty>مفيش حركات في الفترة دي</Empty>}
     </div>
   </>);

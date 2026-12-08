@@ -1,7 +1,7 @@
 import { h } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
-import { Money, Modal, Field, Combo, run, toast, Empty, Icon, SureButton, useLocal, DateInput } from '../kit.jsx';
+import { Money, Modal, Field, Combo, run, toast, Empty, Icon, SureButton, useLocal, DateInput, useSortDir, SortToggle, byDir } from '../kit.jsx';
 import { fmtDate, today, toArDigits, timeAgo } from '../format.js';
 import { loose } from '../../core/lists.js';
 import { TREASURY } from '../../core/calc.js';
@@ -156,6 +156,7 @@ export function Agenda({ range, setRange }) {
   const [from, setFrom] = useState(t);
   const [who, setWho] = useState(() => { try { const v = sessionStorage.getItem('lf.agWho'); sessionStorage.removeItem('lf.agWho'); return v || ''; } catch { return ''; } }), [court, setCourt] = useState(''), [cir, setCir] = useState('');
   const [dec, setDec] = useState(null);
+  const [sdir, setSdir] = useSortDir('agenda', 'asc');
   const [stripFrom, setStripFrom] = useState(() => addDays(t, -3));
   const R = { today: [t, t], tomorrow: [addDays(t, 1), addDays(t, 1)], week: [t, addDays(t, 6)], next: [addDays(t, 7), addDays(t, 13)], day: [from, from] }[range];
   const courts = [...new Set(sessions.map((s) => s.court).filter(Boolean))].sort();
@@ -196,8 +197,9 @@ export function Agenda({ range, setRange }) {
       <select value={who} onChange={(e) => setWho(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="">كل المحامين</option>{lawyers.map((x) => <option value={x.id}>{x.name}</option>)}</select>
       <select value={court} onChange={(e) => { setCourt(e.target.value); setCir(''); }} style={{ width: 'auto', flex: 'none' }}><option value="">كل المحاكم</option>{courts.map((x) => <option value={x}>{x}</option>)}</select>
       {court && <select value={cir} onChange={(e) => setCir(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="">كل الدوائر</option>{circuits.map((x) => <option value={x}>دائرة {x}</option>)}</select>}
+      <SortToggle value={sdir} onChange={setSdir} labels={['الأبعد أولًا', 'الأقرب أولًا']} />
     </div>
-    {!list.length ? <Empty>مفيش جلسات في الفترة دي</Empty> : Object.entries(byDay).map(([d, items]) => (
+    {!list.length ? <Empty>مفيش جلسات في الفترة دي</Empty> : byDir(Object.entries(byDay), sdir, 'asc').map(([d, items]) => (
       <section key={d} class="card">
         <div class="row" style={{ justifyContent: 'space-between' }}><h3 style={{ margin: 0 }}>{dayName(d)} {fmtDate(d)} {d === t && <span class="tag green">النهارده</span>} <small class="mute">({toArDigits(items.length)} جلسة)</small></h3><span class="row fixed" style={{ gap: 6 }}><button class="btn sm" onClick={() => roll(d, items)}><Icon name="printer" />رول اليوم</button><button class="btn sm" onClick={() => xl(d, items)}><Icon name="file-spreadsheet" />إكسيل</button><button class="btn sm" onClick={() => wa(d, items)}><Icon name="message-circle" />واتساب</button></span></div>
         <div class="tbl-wrap"><table class="tbl">
@@ -221,7 +223,7 @@ export function Agenda({ range, setRange }) {
 export function WorkList() {
   const { cases = [], idx, settings, openCase, db, can } = useAdmin();
   const { byCase } = useCaseIndex();
-  const [q, setQ] = useState(''), [st, setSt] = useLocal('workSt', 'active'), [type, setType] = useState(''), [by, setBy] = useLocal('workBy', 'next');
+  const [q, setQ] = useState(''), [st, setSt] = useLocal('workSt', 'active'), [type, setType] = useState(''), [by, setBy] = useLocal('workBy', 'desc');
   const [open, setOpen] = useState(null);
   const [view, setView] = useFileView('worksView');
   const [lim, setLim] = useState(60);
@@ -230,14 +232,14 @@ export function WorkList() {
   const k = loose(q);
   const rows = cases.filter((c) => c.work).map((c) => { const ss = byCase[c.id] || []; return { c, status: caseStatus(c, ss), next: ss.filter((s) => s.status !== 'done').sort((a, b) => (a.d < b.d ? -1 : 1))[0], p: workProgress(c, ss, L) }; })
     .filter(({ c, status }) => (st === 'all' || (st === 'active' ? status !== 'closed' : status === 'closed')) && (!type || c.workType === type) && (!k || loose([c.workType, c.subject, c.court, c.no, inoLabel(c), idx.ent[c.cc]?.name].join(' ')).includes(k)))
-    .sort(by === 'ino' ? (a, b) => (String(b.c.iyr || '') < String(a.c.iyr || '') ? -1 : String(b.c.iyr || '') > String(a.c.iyr || '') ? 1 : (+b.c.ino || 0) - (+a.c.ino || 0)) : (a, b) => ((a.next?.d || '9') < (b.next?.d || '9') ? -1 : 1));
+    .sort(by === 'desc' ? (a, b) => (+b.c.ts || 0) - (+a.c.ts || 0) : by === 'asc' ? (a, b) => (+a.c.ts || 0) - (+b.c.ts || 0) : by === 'ino' ? (a, b) => (String(b.c.iyr || '') < String(a.c.iyr || '') ? -1 : String(b.c.iyr || '') > String(a.c.iyr || '') ? 1 : (+b.c.ino || 0) - (+a.c.ino || 0)) : (a, b) => ((a.next?.d || '9') < (b.next?.d || '9') ? -1 : 1));
   return (<>
     <WorkConvertAlert />
     <div class="row" style={{ gap: 8 }}>
       <input value={q} onInput={(e) => setQ(e.target.value)} placeholder="دوّر بالموكل أو الجهة أو الموضوع" style={{ flex: 1, minWidth: 220 }} />
       <select value={type} onChange={(e) => setType(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="">كل الأنواع</option>{L.workTypes.map((x) => <option>{x.name}</option>)}</select>
       <select value={st} onChange={(e) => setSt(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="active">مفتوحة</option><option value="closed">منتهية</option><option value="all">الكل</option></select>
-      <select value={by} onChange={(e) => setBy(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="next">رتّب بالمتابعة الجاية</option><option value="ino">رتّب بالرقم الداخلي (الأحدث فوق)</option></select>
+      <select value={by} onChange={(e) => setBy(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="desc">الأحدث أولًا</option><option value="asc">الأقدم أولًا</option><option value="next">رتّب بالمتابعة الجاية</option><option value="ino">رتّب بالرقم الداخلي (الأحدث فوق)</option></select>
       <ViewToggle value={view} onChange={setView} />
       <button class="btn pri" onClick={() => setOpen('new')}><Icon name="plus" />عمل إداري جديد</button>
     </div>
@@ -273,6 +275,7 @@ function CaseBody({ c: c0, onClose, newWork, header }) {
   const [edit, setEdit] = useState(!c);
   const [dec, setDec] = useState(null);
   const [add, setAdd] = useState('');
+  const [sdir, setSdir] = useSortDir('caseSessions');
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const ss = (c && byCase[c.id] || []).slice().sort((a, b) => (a.d < b.d ? 1 : -1));
   const lawyers = lists.holders.filter((x) => x.id !== TREASURY && (!x.off || (f.lawyers || []).includes(x.id)));
@@ -334,12 +337,12 @@ function CaseBody({ c: c0, onClose, newWork, header }) {
         {c.notes && <div class="card" style={{ background: 'var(--bg)' }}>{c.notes}</div>}
         {archive.filter((f) => f.caseId === c.id).map((f) => <div key={f.id} class="alert green"><Icon name="archive" />{f.pending ? 'فيه طلب حفظ للملف مستني الاعتماد' : `الملف محفوظ في ${f.box} — رقم ${toArDigits(f.no)} (${f.status})`}</div>)}
         {maybeArch.map((f) => <div key={f.id} class="alert amber" style={{ flexWrap: 'wrap' }}><Icon name="archive" /><span style={{ flex: 1 }}>فيه ملف حفظ بنفس رقم الدعوى وغير مربوط بالقضية دي: <b>{f.box}</b> — رقم {toArDigits(f.no)} ({f.status}). اتأكد إنه نفس الملف قبل الربط.</span>{can('cases') && <button class="btn sm" onClick={() => run(() => db.saveArchive({ ...f, caseId: c.id }), 'اتربط الملف بالقضية')}>ده نفس الملف: اربطه</button>}</div>)}
-        <section class="card"><h3><Icon name="history" />{c.work ? 'المتابعات' : 'الجلسات والقرارات'}</h3>
+        <section class="card"><div class="row" style={{ justifyContent: 'space-between' }}><h3><Icon name="history" />{c.work ? 'المتابعات' : 'الجلسات والقرارات'}</h3><SortToggle value={sdir} onChange={setSdir} /></div>
           {can('cases') && <div class="row" style={{ gap: 8, justifyContent: 'flex-start', flexWrap: 'wrap' }}>
             <NewDecision c={c} db={db} by={user.uid} settings={settings} canCases label={c.work ? 'سجّل نتيجة متابعة' : status === 'reserved' ? 'سجّل الحكم' : 'سجّل قرار جلسة'} noDate={status === 'reserved'} initial={status === 'reserved' ? judgmentDay(ss) : ss.find((x) => x.status !== 'done' && x.d <= today())?.d} />
             <span class="row" style={{ gap: 6 }}><small class="mute">{c.work ? 'متابعة جاية:' : 'جلسة جاية:'}</small><DateInput value={add} onInput={(e) => setAdd(e.target.value)} style={{ width: 170 }} /><button class="btn sm" onClick={addSession}>{c.work ? '+ متابعة' : '+ جلسة'}</button></span></div>}
           {!ss.length && <div class="mute">مفيش جلسات</div>}
-          <div class="tlist">{ss.map((s) => <div key={s.id} class={'act tli ' + (s.status === 'done' ? 'done' : s.d < today() ? 'late' : 'next')}>
+          <div class="tlist">{byDir(ss, sdir).map((s) => <div key={s.id} class={'act tli ' + (s.status === 'done' ? 'done' : s.d < today() ? 'late' : 'next')}>
             <span style={{ minWidth: 0 }}><b class="num">{fmtDate(s.d)}</b>{' ← '}{s.status === 'done' ? <>{s.decision}{s.judgment ? <span class={'tag ' + (s.judgment.outcome === 'لصالحنا' ? 'green' : s.judgment.outcome === 'ضدنا' ? 'red' : 'amber')} style={{ marginInlineStart: 6 }}>{s.judgment.outcome}</span> : ''}{s.next ? <>{' ← '}<span class="num">{fmtDate(s.next)}</span></> : ''}{s.deadline?.due && !s.deadline.done ? <small class="mute"> · آخر ميعاد {s.deadline.name}: {fmtDate(s.deadline.due)}</small> : ''}{s.note ? <small class="mute" style={{ display: 'block' }}>{s.note}</small> : ''}</> : s.d < today() ? <span class="bad">عدّت ومفيش قرار</span> : <span class="mute">جاية · {idx.hol[s.h]?.name?.split(' ')[0]}</span>}<SessionInfo s={s} /></span>
             <span class="row fixed" style={{ gap: 6 }}><button class={'btn sm' + (s.status === 'done' ? '' : ' pri')} onClick={() => setDec(s)}>{s.status === 'done' ? 'تعديل القرار' : 'سجّل القرار'}</button>{can('cases') && <SureButton cls="btn sm bad" onClick={() => run(() => db.deleteSession(s.id, s.caseId), 'اتمسحت')}>مسح</SureButton>}</span>
           </div>)}</div>

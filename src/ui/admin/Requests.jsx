@@ -1,7 +1,7 @@
 import { h } from 'preact';
 import { useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
-import { Money, Modal, Field, Combo, run, toast, Empty, Icon, Tile, DateInput } from '../kit.jsx';
+import { Money, Modal, Field, Combo, run, toast, Empty, Icon, Tile, DateInput, useSortDir, SortToggle, byDir } from '../kit.jsx';
 import { fmtDate, money, parseAmount, today, timeAgo, toArDigits } from '../format.js';
 import { HolderName, DirChip } from './common.jsx';
 import { newId } from '../../data/db.js';
@@ -34,7 +34,8 @@ export function Requests() {
   const [pay, setPay] = useState(null);
   const pend = requests.filter((r) => r.status === 'pending').sort((a, b) => a.ts - b.ts);
   const done = requests.filter((r) => r.status !== 'pending').sort((a, b) => (b.doneAt || b.ts) - (a.doneAt || a.ts)).slice(0, 150);
-  const list = tab === 'pending' ? pend : done;
+  const [sdir, setSdir] = useSortDir('requests');
+  const list = tab === 'pending' ? byDir(pend, sdir, 'asc') : byDir(done, sdir);
 
   const approve = (r, over = {}) => approveReq(A, r, over);
   const approveAll = async () => {
@@ -48,6 +49,7 @@ export function Requests() {
       <Top title="طلبات المحامين">
         <div class="seg"><button aria-pressed={tab === 'pending'} onClick={() => setTab('pending')}>قيد المراجعة ({toArDigits(pend.length)})</button><button aria-pressed={tab === 'done'} onClick={() => setTab('done')}>اللي اتعالجت</button></div>
         {tab === 'pending' && can('approve') && pend.some((r) => r.type === 'exp') && <button class="btn" onClick={approveAll}>اعتمد كل المصاريف</button>}
+        <SortToggle value={sdir} onChange={setSdir} />
       </Top>
       <div class="page">
         {!list.length && <Empty>{tab === 'pending' ? 'مفيش طلبات جديدة' : 'مفيش طلبات اتعالجت لسه'}</Empty>}

@@ -2,7 +2,7 @@ import { h } from 'preact';
 import { SubNav } from '../IconSurface.jsx';
 import { CaseLink, useOpenCase } from '../caseLink.jsx';
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { useApp, Icon, Modal, run, toast } from '../kit.jsx';
+import { useApp, Icon, Modal, run, toast, useSortDir, SortToggle, byDir } from '../kit.jsx';
 import { fmtDate, today, toArDigits } from '../format.js';
 import { loose } from '../../core/lists.js';
 import { addDays, caseTitle, openDeadlines, courtSessions } from '../../core/cases.js';
@@ -49,6 +49,7 @@ export function MySessions({ sessions: allS, cases: allC, onExp, all = [], me, e
   const [tab, setTab] = useState(''); // '' = the icon surface
   const setOpenCase = useOpenCase() || (() => {});
   const [limit, setLimit] = useState(40), [st, setSt] = useState(''), [upDays, setUpDays] = useState(14);
+  const [updir, setUpdir] = useSortDir('upcoming', 'asc'), [pdir, setPdir] = useSortDir('pastDecisions'), [cdir, setCdir] = useSortDir('casesList');
   const [newCase, setNewCase] = useState(false);
   // the cases list shows where each file is kept, and a new case picks its POA: they need the archive and the POAs
   useEffect(() => { if (tab === 'cases' || newCase) onNeedFiles?.(); }, [tab, newCase]);
@@ -71,7 +72,8 @@ export function MySessions({ sessions: allS, cases: allC, onExp, all = [], me, e
   // every case of the office; the lawyers on each one are shown, and his own say «إنت»
   const matched = cases.filter((c) => !k || loose([c.no, c.year, c.opponent, c.subject, c.court, c.fileNo, idx.ent[c.cc]?.name, ...(c.lawyers || []).map((x) => idx.hol[x]?.name)].join(' ')).includes(k));
   const { rows, counts } = useMemo(() => casesByStatus(matched, all, t), [matched, all, t]);
-  const shown = rows.filter((r) => !st || r.st === st);
+  const shown = rows.filter((r) => !st || r.st === st).sort((a, b) => (+b.c.ts || 0) - (+a.c.ts || 0) || String(b.c.year || '').localeCompare(String(a.c.year || '')));
+  if (cdir === 'asc') shown.reverse();
   const myCases = shown.slice(0, limit);
   const pendOf = indexEdits(edits).pending.reduce((a, e) => { a[e.caseId] = (a[e.caseId] || 0) + 1; return a; }, {});
   const dls = openDeadlines(sessions, t).filter((x) => x.left <= 15);
@@ -82,17 +84,17 @@ export function MySessions({ sessions: allS, cases: allC, onExp, all = [], me, e
       {dls.map((x) => <div key={x.session.id} class={'alert ' + (x.left <= 3 ? 'red' : 'amber')}><Icon name="gavel" />آخر ميعاد {x.name} في <CaseLink id={x.session.caseId} strong={false}>{x.session.title}</CaseLink>: <b>{fmtDate(x.due)}</b></div>)}
       <TomorrowRoll mine={mineS} all={sessions} cIdx={cIdx} onOpen={setOpenCase} />
       <div class="card" style={{ display: 'grid', gap: 8 }}><b><Icon name="gavel" /> ما تم بالجلسات — المكتب كله</b><SessionsDone sessions={sessions} cases={cases} canCases={can('cases')} showLawyer /></div>
-      <div class="card"><b><Icon name="calendar-days" /> الجلسات الجاية في المكتب</b> <small class="mute">({upDays === 14 ? 'الأسبوعين الجايين' : `الـ${toArDigits(upDays)} يوم الجايين`})</small>
+      <div class="card"><span style={{ float: 'left' }}><SortToggle value={updir} onChange={setUpdir} labels={['الأبعد أولًا', 'الأقرب أولًا']} /></span><b><Icon name="calendar-days" /> الجلسات الجاية في المكتب</b> <small class="mute">({upDays === 14 ? 'الأسبوعين الجايين' : `الـ${toArDigits(upDays)} يوم الجايين`})</small>
         {!up.length && <div class="mute" style={{ padding: 8 }}>مفيش جلسات جاية متسجلة.</div>}
-        {Object.entries(byDay).map(([d, ss]) => <div key={d}><div class="mute" style={{ fontSize: 13, marginTop: 8 }}>{dayName(d)} {fmtDate(d)}{d === t ? ' — النهارده' : ''}</div>{ss.map((s) => <SessionRow key={s.id} s={s} cIdx={cIdx} onDec={setDec} onExp={onExp} onOpen={setOpenCase} />)}</div>)}
+        {byDir(Object.entries(byDay), updir, 'asc').map(([d, ss]) => <div key={d}><div class="mute" style={{ fontSize: 13, marginTop: 8 }}>{dayName(d)} {fmtDate(d)}{d === t ? ' — النهارده' : ''}</div>{ss.map((s) => <SessionRow key={s.id} s={s} cIdx={cIdx} onDec={setDec} onExp={onExp} onOpen={setOpenCase} />)}</div>)}
         {upAll.length > up.length && <button class="btn" style={{ marginTop: 8 }} onClick={() => setUpDays(upDays + 30)}>اعرض أبعد ({toArDigits(upAll.length - up.length)} جلسة بعد كده)</button>}
       </div>
-      {past.length > 0 && <div class="card"><b><Icon name="history" /> آخر القرارات</b>{past.map((s) => <SessionRow key={s.id} s={s} cIdx={cIdx} onDec={setDec} onOpen={setOpenCase} showDate />)}</div>}
+      {past.length > 0 && <div class="card"><span style={{ float: 'left' }}><SortToggle value={pdir} onChange={setPdir} /></span><b><Icon name="history" /> آخر القرارات</b>{byDir(past, pdir).map((s) => <SessionRow key={s.id} s={s} cIdx={cIdx} onDec={setDec} onOpen={setOpenCase} showDate />)}</div>}
     </>}
     {tab === 'cal' && <SessionsCalendar mine={mineS} all={sessions} cIdx={cIdx} onDec={setDec} onExp={onExp} onOpen={setOpenCase} />}
     {tab === 'cases' && <>
       <div class="row" style={{ gap: 8 }}><button class="btn pri" onClick={() => setNewCase('case')}><Icon name="file-plus" />سجّل دعوى جديدة</button></div>
-      <div class="card"><div class="row" style={{ justifyContent: 'space-between', gap: 8 }}><b><Icon name="folder-open" /> قضايا المكتب ({toArDigits(cases.length)})</b><ViewToggle value={view} onChange={setView} table /></div>
+      <div class="card"><div class="row" style={{ justifyContent: 'space-between', gap: 8 }}><b><Icon name="folder-open" /> قضايا المكتب ({toArDigits(cases.length)})</b><span class="row" style={{ gap: 6 }}><SortToggle value={cdir} onChange={setCdir} /><ViewToggle value={view} onChange={setView} table /></span></div>
         <input value={q} onInput={(e) => { setQ(e.target.value); setLimit(40); }} placeholder="دوّر برقم الدعوى أو الموكل أو الخصم أو المحكمة أو المحامي" style={{ margin: '8px 0' }} />
         <div class="tags" role="group" aria-label="الحالة" style={{ marginBottom: 8 }}>
           <button class={'chip' + (!st ? ' on' : '')} aria-pressed={!st} onClick={() => { setSt(''); setLimit(40); }}>الكل <b>{toArDigits(counts.all)}</b></button>

@@ -2,7 +2,7 @@ import { h } from 'preact';
 import { SubNav } from '../IconSurface.jsx';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
-import { Money, Modal, Field, Combo, Icon, Empty, run, toast, SureButton, useLocal, DateInput } from '../kit.jsx';
+import { Money, Modal, Field, Combo, Icon, Empty, run, toast, SureButton, useLocal, DateInput, useSortDir, SortToggle, byDir } from '../kit.jsx';
 import { fmtDate, parseAmount, today, thisMonth, ymLabel, toArDigits, money } from '../format.js';
 import { newId } from '../../data/db.js';
 
@@ -50,7 +50,8 @@ export function Books() {
     for (const t of all) { const a = +t.a || 0; if (t.t === 'exp' || t.t === 'dout') r[t.w] = (r[t.w] || 0) - a; else if (t.t === 'inc' || t.t === 'din') r[t.w] = (r[t.w] || 0) + a; else if (t.t === 'tr') { r[t.w] = (r[t.w] || 0) - a; r[t.w2] = (r[t.w2] || 0) + a; } }
     return r;
   }, [all, B]);
-  const tx = (months[ym] || []).slice().sort((a, b) => (a.d < b.d ? 1 : -1));
+  const [sdir, setSdir] = useSortDir('books');
+  const tx = byDir((months[ym] || []).slice().sort((a, b) => (a.d < b.d ? 1 : -1)), sdir);
   const m = useMemo(() => { const s = { inc: 0, exp: 0, e: {}, i: {} }; for (const t of tx) { if (t.t === 'exp') { s.exp += +t.a; s.e[t.c] = (s.e[t.c] || 0) + +t.a; } if (t.t === 'inc') { s.inc += +t.a; s.i[t.c] = (s.i[t.c] || 0) + +t.a; } } return s; }, [tx]);
 
   if (B === undefined) return <><Top title="دفاتري الخاصة" /><div class="page"><Empty>جاري التحميل…</Empty></div></>;
@@ -64,7 +65,7 @@ export function Books() {
       <div class="page">
         <SubNav title="دفاتري الخاصة" items={[['tx', 'الحركات', 'arrow-left-right'], ['debts', 'الديون', 'handshake'], ['recs', 'المتكرر', 'repeat'], ['set', 'إعدادات الدفتر', 'settings']]} cur={tab} set={setTab} />
         {tab === 'tx' && <>
-          <div class="row"><button class="btn fixed" onClick={() => setYm(shiftYm(ym, -1))}>›</button><b class="fixed" style={{ minWidth: 140, textAlign: 'center' }}>{ymLabel(ym)}</b><button class="btn fixed" onClick={() => setYm(shiftYm(ym, 1))}>‹</button></div>
+          <div class="row"><button class="btn fixed" onClick={() => setYm(shiftYm(ym, -1))}>›</button><b class="fixed" style={{ minWidth: 140, textAlign: 'center' }}>{ymLabel(ym)}</b><button class="btn fixed" onClick={() => setYm(shiftYm(ym, 1))}>‹</button><span style={{ flex: 1 }} /><SortToggle value={sdir} onChange={setSdir} /></div>
           <div class="figs"><div class="fig hero"><span>الرصيد الكلي</span><b><Money v={total} /></b></div><div class="fig"><span>دخل الشهر</span><b class="inc"><Money v={m.inc} /></b></div><div class="fig"><span>مصروف الشهر</span><b class="exp"><Money v={m.exp} /></b></div><div class="fig"><span>الصافي</span><b><Money v={m.inc - m.exp} sign /></b></div></div>
           <div class="figs">{ws.map((w) => <div class="fig" key={w.id}><span>{w.name}</span><b><Money v={bal[w.id] || 0} sign /></b></div>)}</div>
           {Object.keys(bud).some((k) => +bud[k] > 0) && <section class="card"><h3>الميزانية</h3>{Object.entries(bud).filter(([, v]) => +v > 0).map(([c, b]) => { const sp = m.e[c] || 0, pc = (sp / b) * 100; return <div key={c} style={{ margin: '8px 0' }}><div class="row" style={{ justifyContent: 'space-between' }}><span class="fixed">{c}</span><span class="fixed">{money(sp)} من {money(b)}{pc >= 100 ? ' — عدّيت' : pc >= 80 ? ' — قرّبت' : ''}</span></div><div class="bar"><i style={{ width: Math.min(pc, 100) + '%', background: pc >= 100 ? 'var(--exp)' : pc >= 80 ? 'var(--warn)' : 'var(--inc)' }} /></div></div>; })}</section>}

@@ -137,6 +137,12 @@ describe('the owner', () => {
     await assertFails(updateDoc(doc(db, 'audit/a1'), { by: 'x' }));
     await assertFails(deleteDoc(doc(db, 'audit/a1')));
   });
+  test('keeps the stamp and signature: the owner sets and reads them, a lawyer can do neither', async () => {
+    await assertSucceeds(setDoc(doc(as('owner'), 'config/seal'), { on: true, stamp: '', sign: '' }));
+    await assertSucceeds(getDoc(doc(as('owner'), 'config/seal')));
+    await assertFails(getDoc(doc(as('law1'), 'config/seal')));
+    await assertFails(setDoc(doc(as('law1'), 'config/seal'), { on: true }));
+  });
 });
 
 describe('a client (phone app)', () => {

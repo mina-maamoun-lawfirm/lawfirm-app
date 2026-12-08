@@ -2,7 +2,7 @@ import { h } from 'preact';
 import { SubNav } from '../IconSurface.jsx';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useAdmin, Top } from './AdminApp.jsx';
-import { Money, Modal, Field, Combo, run, toast, Empty, Icon, Tile, SureButton, useLocal, DateInput } from '../kit.jsx';
+import { Money, Modal, Field, Combo, run, toast, Empty, Icon, Tile, SureButton, useLocal, DateInput, useSortDir, SortToggle, byDir } from '../kit.jsx';
 import { fmtDate, parseAmount, today, toArDigits, toEnDigits, money, ymLabel, thisMonth, timeAgo } from '../format.js';
 import { TREASURY } from '../../core/calc.js';
 import { anaOptions } from '../../core/lists.js';
@@ -398,6 +398,7 @@ function Advances({ advances, staff, payrolls }) {
   const { db, user, lists, settings, idx } = useAdmin();
   const members = useMembers(staff);
   const [f, setF] = useState({ h: '', amt: '', months: '3', start: addMonths(thisMonth(), 1), note: '', now: true });
+  const [sdir, setSdir] = useSortDir('advances');
   const acc = payAccount(lists, settings);
   const add = async () => {
     const v = parseAmount(f.amt), months = Math.max(1, parseInt(toEnDigits(f.months)) || 1);
@@ -422,9 +423,10 @@ function Advances({ advances, staff, payrolls }) {
       <label class="row" style={{ gap: 8 }}><input type="checkbox" checked={f.now} onChange={(e) => setF({ ...f, now: e.target.checked })} style={{ width: 20, minHeight: 20, flex: 'none' }} /><span>تم صرفها من الخزنة دلوقتي (تتسجل حركة صرف)</span></label>
       <button class="btn pri" onClick={add}>سجّل السلفة</button>
     </section>
+    {advances.length > 0 && <div class="row" style={{ justifyContent: 'flex-end' }}><SortToggle value={sdir} onChange={setSdir} /></div>}
     {!advances.length ? <Empty>مفيش سلف</Empty> : <div class="tbl-wrap"><table class="tbl">
       <thead><tr><th>الموظف</th><th>التاريخ</th><th class="n">المبلغ</th><th>الأقساط</th><th class="n">اتخصم</th><th class="n">الباقي</th><th></th></tr></thead>
-      <tbody>{[...advances].sort((a, b) => (b.d || '').localeCompare(a.d || '')).map((a) => { const ded = advDeducted(payrolls, a.id, '9999-99'); return (
+      <tbody>{byDir([...advances].sort((a, b) => (b.d || '').localeCompare(a.d || '')), sdir).map((a) => { const ded = advDeducted(payrolls, a.id, '9999-99'); return (
         <tr key={a.id}><td>{idx.hol[a.h]?.name}</td><td class="num">{fmtDate(a.d)}</td><td class="n"><Money v={a.amt} /></td><td>{toArDigits(a.months)} شهور من {ymLabel(a.start)}</td><td class="n"><Money v={ded} /></td><td class="n"><b><Money v={Math.max(0, a.amt - ded)} /></b></td>
           <td>{ded === 0 && <SureButton cls="btn sm bad" onClick={() => run(() => db.deleteAdvance(a.id), 'اتمسحت')}>مسح</SureButton>}</td></tr>); })}</tbody>
     </table></div>}
