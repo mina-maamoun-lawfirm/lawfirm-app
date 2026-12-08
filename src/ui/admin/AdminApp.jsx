@@ -4,7 +4,7 @@ import { h, Fragment } from 'preact';
 import { QuotaBar } from '../QuotaBar.jsx';
 import { UpdateBanner } from '../updates.jsx';
 import { TopEnd } from '../TopBar.jsx';
-const SHORT = { 'القضايا والجلسات': 'القضايا', 'الموكلين والملفات': 'الموكلين', 'الموظفين والمرتبات': 'الموظفين', 'التقارير والأرباح': 'التقارير', 'إدارة المكتب': 'الإدارة' }; // one-line names on the top bar
+const SHORT = { 'الموظفون والمرتبات': 'الموظفين', 'التقارير والإحصائيات': 'التقارير', 'الخزينة والحسابات': 'الحسابات', 'حساباتي الخاصة': 'حساباتي' }; // one-line names on the top bar
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { aliasMap, aliasRows } from '../../core/merge.js';
 import { DoorSurface } from './HomeGrid.jsx';
@@ -280,12 +280,14 @@ export function AdminApp() {
   // five doors instead of one long list; each door has its pages as a second row
   const DOORS = [
     ['الرئيسية', 'house', ['dash']],
-    ['القضايا والجلسات', 'scale', ['sess', 'done', 'cases', 'follow', 'lawyers', 'works', 'bailiffs', 'tasks']],
-    ['الموكلين والملفات', 'users', ['clients', 'companies', 'portal', 'poas', 'archive']],
-    ['المالية', 'wallet', ['req', 'ledger', 'holders', 'fees', 'monthly', 'stmts', 'bills']],
-    ['الموظفين والمرتبات', 'id-card', ['staff']],
-    ['التقارير والأرباح', 'chart-column', ['reports', 'profit', 'books']],
-    ['إدارة المكتب', 'settings', SET_KEYS.map((k) => 'set_' + k)],
+    ['الموكلين', 'users', ['clients', 'companies', 'portal', 'poas', 'archive']],
+    ['القضايا', 'scale', ['sess', 'done', 'cases', 'follow', 'lawyers']],
+    ['الإداري', 'folder-open', ['works', 'bailiffs', 'tasks']],
+    ['الموظفون والمرتبات', 'id-card', ['staff']],
+    ['التقارير والإحصائيات', 'chart-column', ['reports', 'profit']],
+    ['الخزينة والحسابات', 'wallet', ['req', 'ledger', 'holders', 'fees', 'monthly', 'stmts', 'bills']],
+    ['حساباتي الخاصة', 'book', ['books']],
+    ['الإعدادات', 'settings', SET_KEYS.map((k) => 'set_' + k)],
   ].map(([name, icon, keys, sections]) => { const items = keys.map((k) => NAV.find((x) => x[0] === k)).filter(Boolean); return { name, icon, items, sections, badge: items.reduce((a, x) => a + (+x[4] || 0), 0) }; }).filter((d) => d.items.length);
   ctx.doors = DOORS;
   // the old single «الإعدادات» page (a saved page or an old link) opens the first settings page he can see

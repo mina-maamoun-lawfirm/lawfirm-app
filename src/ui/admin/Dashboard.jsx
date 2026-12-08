@@ -13,7 +13,6 @@ import { TREASURY } from '../../core/calc.js';
 import { HolderName } from './common.jsx';
 import { ImportBox } from './Settings.jsx';
 import { TodayStrip, FlowChart, RecentOps, QuickActions, Liquidity } from './DashParts.jsx';
-import { HomeGrid } from './HomeGrid.jsx';
 import { needsLink } from '../../core/dash.js';
 import { casesWithoutNext } from '../../core/agenda.js';
 
@@ -75,7 +74,6 @@ export function Dashboard() {
           </div>
         </div>
 
-        <HomeGrid open={setPage} />
 
         <div class="band">
           <div class="m1" onClick={() => setPage('ledger')}><i><Icon name="vault" size={20} /></i><span>الخزنة</span><b class="num">{money(calc.b.treasury)}</b><small>{calc.check.ok ? 'فحص الخزنة: سليم ✓' : 'فحص الخزنة: فيه فرق'}</small></div>

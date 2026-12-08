@@ -42,9 +42,9 @@ import { paperWatch, bailiffOpts } from '../../core/bailiffs.js';
 import { taskWatch } from '../../core/tasks.js';
 
 /** The four doors, same on desktop (top bar) and phone (tab bar). Every page belongs to one door. */
-const DOOR_OF = { home: 'اليوم', sess: 'القضايا', works: 'القضايا', tasks: 'اليوم', bf: 'القضايا', poas: 'القضايا', arch: 'القضايا', new: 'فلوسي', reqs: 'فلوسي', stmt: 'فلوسي', cust: 'فلوسي', att: 'أنا', rep: 'أنا', acct: 'أنا' };
+const DOOR_OF = { home: 'اليوم', sess: 'القضايا', works: 'القضايا', tasks: 'اليوم', bf: 'القضايا', poas: 'القضايا', arch: 'القضايا', new: 'فلوسي', reqs: 'فلوسي', stmt: 'فلوسي', cust: 'فلوسي', att: 'الإعدادات', rep: 'الإعدادات', acct: 'الإعدادات' };
 // «اليوم» is what is his (sessions, works, papers, tasks); «القضايا» is the whole office's work
-const DOOR_LIST = [['اليوم', 'house', ['home', 'tasks']], ['القضايا', 'scale', ['sess', 'works', 'bf', 'poas', 'arch']], ['فلوسي', 'wallet', ['new', 'reqs', 'stmt', 'cust']], ['أنا', 'user-round', ['att', 'rep', 'acct']]];
+const DOOR_LIST = [['اليوم', 'house', ['home', 'tasks']], ['القضايا', 'scale', ['sess', 'works', 'bf', 'poas', 'arch']], ['فلوسي', 'wallet', ['new', 'reqs', 'stmt', 'cust']], ['الإعدادات', 'settings', ['att', 'rep', 'acct']]];
 // like the office «المالية»: a door with many pages opens big group tiles first, each with its own pages
 const DOOR_GROUPS = {
   'القضايا': [['شغل المحاكم', ['sess', 'works', 'bf'], 'gavel'], ['التوكيلات والحفظ', ['poas', 'arch'], 'archive']],
@@ -268,7 +268,7 @@ function LawyerMain() {
     </OpenCaseCtx.Provider>);
   }
   // phone: الرئيسية / القضايا / + / فلوسي / أنا
-  const TABS = [['home', 'الرئيسية', 'house'], ['sess', 'القضايا', 'scale', missN], ['new', '', 'plus'], ['reqs', 'فلوسي', 'wallet', rejected.length], ['att', 'أنا', 'user-round']];
+  const TABS = [['home', 'الرئيسية', 'house'], ['sess', 'القضايا', 'scale', missN], ['new', '', 'plus'], ['reqs', 'فلوسي', 'wallet', rejected.length], ['att', 'الإعدادات', 'settings']];
   const on = (k) => (k === 'new' ? cur === 'new' && !landing : landing ? landing === DOOR_OF[k] : cur !== 'new' && DOOR_OF[cur] === DOOR_OF[k]);
   return (<OpenCaseCtx.Provider value={setOpenCase}>
     <div class="mob">
