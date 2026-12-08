@@ -18,10 +18,11 @@ export function Archive() {
   const { archive = [], boxes = [], idx, lists, db, user, settings, can } = useAdmin();
   const [tab, setTab] = useState(''); // '' = the icon surface
   const [q, setQ] = useState(''), [st, setSt] = useState('');
-  const [open, setOpen] = useState(null);
+  const [open, setOpen] = useState(null), [atype, setAtype] = useState('case');
   const A = archSettings(settings);
   const t = today();
-  const stats = useMemo(() => boxStats(boxes, archive), [boxes, archive]);
+  const allBoxes = useMemo(() => { const names = new Set(boxes.map((b) => b.name)); const extra = (lists.entities || []).filter((e) => e.arch && !names.has(e.name)).map((e) => ({ name: e.name, own: true })); return [...boxes, ...extra]; }, [boxes, lists]); // client-owned archive boxes appear alongside the numbered ones
+  const stats = useMemo(() => boxStats(allBoxes, archive), [allBoxes, archive]);
   const pend = archive.filter((f) => f.pending);
   const out = overdueOut(archive, A.outDays, t);
   const review = dueForReview(archive, t);
@@ -45,11 +46,15 @@ export function Archive() {
       {review.length > 0 && <div class="alert"><Icon name="calendar-clock" />{toArDigits(review.length)} ملف جه ميعاد مراجعتهم. <button class="lnk" onClick={() => { setTab('files'); setQ(''); setSt('بالحفظ'); }}>اعرضهم</button></div>}
 
       {tab === 'files' && <>
+        <div class="seg" style={{ marginBottom: 8 }}>
+          <button type="button" aria-pressed={atype === 'case'} onClick={() => setAtype('case')}>حفظ القضايا ({toArDigits(shown.filter((f) => f.type !== 'عمل إداري').length)})</button>
+          <button type="button" aria-pressed={atype === 'work'} onClick={() => setAtype('work')}>الأعمال الإدارية ({toArDigits(shown.filter((f) => f.type === 'عمل إداري').length)})</button>
+        </div>
         <div class="row" style={{ gap: 8 }}>
-          <input value={q} onInput={(e) => setQ(e.target.value)} placeholder="دوّر بالموكل أو الخصم أو رقم الدعوى أو الموضوع أو الصندوق — ممكن أكتر من كلمة" style={{ flex: 1, minWidth: 260 }} />
+          <input value={q} onInput={(e) => setQ(e.target.value)} placeholder={atype === 'work' ? 'دوّر بالموكل أو الجهة أو نوع العمل أو الموضوع أو الصندوق' : 'دوّر بالموكل أو الخصم أو رقم الدعوى أو الموضوع أو الصندوق — ممكن أكتر من كلمة'} style={{ flex: 1, minWidth: 260 }} />
           <select value={st} onChange={(e) => setSt(e.target.value)} style={{ width: 'auto', flex: 'none' }}><option value="">كل الحالات</option>{['بالحفظ', 'خرج مؤقتا', 'تم تسليمه للموكل', 'تم إعدامه'].map((x) => <option>{x}</option>)}</select>
         </div>
-        <ArchiveTable files={shown} idx={idx} q={q} onOpen={can('cases') ? setOpen : null} />
+        <ArchiveTable files={shown.filter((f) => atype === 'work' ? f.type === 'عمل إداري' : f.type !== 'عمل إداري')} idx={idx} q={q} kind={atype} onOpen={can('cases') ? setOpen : null} />
       </>}
       {tab === 'boxes' && <Boxes stats={stats} />}
       {tab === 'set' && <ArchiveSettings />}

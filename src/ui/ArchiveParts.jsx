@@ -17,7 +17,7 @@ export const entName = (idx, f) => idx.ent[f.cc]?.name || f.client || '';
 /** Prefill an archive file from a case and its last decision. */
 export function fileFromCase(c, sessions = []) {
   const done = sessionsOf(sessions, c.id).filter((s) => s.status === 'done').sort((a, b) => (a.d < b.d ? 1 : -1))[0];
-  return { caseId: c.id, cc: c.cc, opponent: c.opponent || '', caseNo: c.no || '', year: c.year || '', court: c.court || '', circuit: c.circuit || '', subject: c.work ? [c.workType, c.subject].filter(Boolean).join(' — ') : c.subject || '', type: c.work ? 'عمل إداري' : 'قضية',
+  return { caseId: c.id, cc: c.cc, opponent: c.work ? '' : (c.opponent || ''), caseNo: c.work ? '' : (c.no || ''), year: c.work ? '' : (c.year || ''), court: c.court || '', circuit: c.work ? '' : (c.circuit || ''), subject: c.subject || '', workType: c.work ? (c.workType || '') : '', type: c.work ? 'عمل إداري' : 'قضية',
     last: done ? (done.decision === 'حكم' ? (done.note || 'حكم') : done.decision) : '', poa: c.poa || '' };
 }
 
@@ -40,8 +40,11 @@ export function ArchiveModal({ f0, files, boxes, entities, settings, db, by, req
   const A = archSettings(settings);
   const L = legalLists(settings);
   const isNew = !f0?.id;
-  const [f, setF] = useState(() => ({ d: today(), status: 'بالحفظ', type: 'قضية', originals: false, box: '', no: '', cc: '', client: '', opponent: '', caseNo: '', year: '', court: '', circuit: '', subject: '', last: '', originalsNote: '', path: '', notes: '', ...f0 }));
+  const [f, setF] = useState(() => { const base = { d: today(), status: 'بالحفظ', type: 'قضية', originals: false, box: '', no: '', cc: '', client: '', opponent: '', caseNo: '', year: '', court: '', circuit: '', subject: '', workType: '', last: '', originalsNote: '', path: '', notes: '', ...f0 }; if (base.cc && !base.box) { const e = entities.find((x) => x.id === base.cc); if (e && e.arch) base.box = e.name; } return base; });
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
+  const isWork = f.type === 'عمل إداري';
+  const ownBoxOf = (id) => { const e = entities.find((x) => x.id === id); return e && e.arch ? e.name : ''; }; // a client with his own archive → his box is his name
+  const setCc = (id) => setF((x) => { const own = ownBoxOf(id); return own ? { ...x, cc: id, box: own, no: mode === 'request' ? '' : nextNo(files.filter((y) => y.id !== x.id && !y.pending), own) } : { ...x, cc: id }; });
   const pickBox = (b) => setF((x) => ({ ...x, box: b, no: isNew || x.box !== b ? (mode === 'request' ? '' : nextNo(files.filter((y) => y.id !== x.id && !y.pending), b)) : x.no }));
   const bodies = [...L.courts.map((c) => c.name), ...(settings?.legal?.bodies || [])];
   const editingApproved = mode === 'request' && f0?.id && !f0.pending; // a lawyer proposing a change to an already-archived file
@@ -74,22 +77,25 @@ export function ArchiveModal({ f0, files, boxes, entities, settings, db, by, req
         {editingApproved && <div class="alert amber"><Icon name="pencil" />تعديل هيتبعت للمكتب للاعتماد — الملف الأصلي مش هيتغير غير بعد الاعتماد.</div>}
         {f0?.pending && mode === 'office' && <div class="alert amber"><Icon name="inbox" />{f0.editOf ? 'تعديل على ملف موجود — راجعه واعتمده علشان يتطبق.' : `طلب حفظ من ${idx.hol[f0.reqH]?.name || 'محامي'} — راجع البيانات واختار رقم الحفظ واحفظ علشان يتعتمد.`}</div>}
         <div class="f2">
-          <Field label="الموكل">{f.cc || !f.client ? <Combo value={f.cc} onChange={set('cc')} options={entities} /> : <input value={f.client} onInput={(e) => set('client')(e.target.value)} />}</Field>
-          <Field label="الخصم"><input value={f.opponent} onInput={(e) => set('opponent')(e.target.value)} /></Field>
+          <Field label="الموكل">{f.cc || !f.client ? <Combo value={f.cc} onChange={setCc} options={entities} /> : <input value={f.client} onInput={(e) => set('client')(e.target.value)} />}</Field>
+          {isWork
+            ? <Field label="الجهة"><input value={f.court} list="arch-bodies" onInput={(e) => set('court')(e.target.value)} /><datalist id="arch-bodies">{bodies.map((x) => <option value={x} />)}</datalist></Field>
+            : <Field label="الخصم"><input value={f.opponent} onInput={(e) => set('opponent')(e.target.value)} /></Field>}
         </div>
-        <div class="f2">
+        {!isWork && <div class="f2">
           <Field label="رقم الدعوى"><input value={f.caseNo} onInput={(e) => set('caseNo')(e.target.value)} /></Field>
           <Field label="السنة"><input value={f.year} onInput={(e) => set('year')(e.target.value)} /></Field>
           <Field label="المحكمة أو الجهة"><input value={f.court} list="arch-bodies" onInput={(e) => set('court')(e.target.value)} /><datalist id="arch-bodies">{bodies.map((x) => <option value={x} />)}</datalist></Field>
           <Field label="الدائرة"><input value={f.circuit} onInput={(e) => set('circuit')(e.target.value)} /></Field>
-        </div>
+        </div>}
         <div class="f2">
+          {isWork && <Field label="نوع العمل الإداري"><input value={f.workType} list="arch-worktypes" onInput={(e) => set('workType')(e.target.value)} /><datalist id="arch-worktypes">{(settings?.legal?.workTypes || L.workTypes || []).map((x) => <option value={typeof x === 'string' ? x : x.name} />)}</datalist></Field>}
           <Field label="الموضوع"><input value={f.subject} onInput={(e) => set('subject')(e.target.value)} /></Field>
-          <Field label="نوع الملف"><select value={f.type} onChange={(e) => set('type')(e.target.value)}>{[...new Set([...A.types, f.type].filter(Boolean))].map((x) => <option>{x}</option>)}</select></Field>
+          <Field label="نوع الملف"><select value={f.type} onChange={(e) => set('type')(e.target.value)}>{[...new Set([...A.types, 'عمل إداري', f.type].filter(Boolean))].map((x) => <option>{x}</option>)}</select></Field>
           <Field label="آخر ما تم"><input value={f.last} list="arch-last" onInput={(e) => set('last')(e.target.value)} /><datalist id="arch-last">{A.lastDone.map((x) => <option value={x} />)}</datalist></Field>
         </div>
         <div class="f2">
-          <Field label="الصندوق"><select value={f.box} onChange={(e) => pickBox(e.target.value)}><option value="">اختار…</option>{boxes.map((b) => <option value={b.name}>{b.name}{b.free != null ? ` — فاضي ${b.free}` : ''}</option>)}</select></Field>
+          <Field label="الصندوق"><select value={f.box} onChange={(e) => pickBox(e.target.value)}><option value="">اختار…</option>{(f.box && !boxes.some((b) => b.name === f.box) ? [...boxes, { name: f.box }] : boxes).map((b) => <option value={b.name}>{b.name}{b.free != null ? ` — فاضي ${b.free}` : ''}</option>)}</select></Field>
           {!ro && <Field label="رقم الحفظ" hint={f.box ? `الرقم التالي في الصندوق: ${toArDigits(nextNo(files.filter((y) => y.id !== f.id && !y.pending), f.box))}` : ''}><input value={f.no} onInput={(e) => set('no')(e.target.value)} inputmode="numeric" /></Field>}
           <Field label="تاريخ الحفظ"><DateInput value={f.d} onInput={(e) => set('d')(e.target.value)} /></Field>
         </div>
@@ -101,7 +107,7 @@ export function ArchiveModal({ f0, files, boxes, entities, settings, db, by, req
           {f.status === 'خرج مؤقتا' && <Field label="المحامي المستلم"><select value={f.toH || ''} onChange={(e) => setF((x) => ({ ...x, toH: e.target.value, to: idx.hol[e.target.value]?.name || '' }))}><option value="">اختار…</option>{Object.values(idx.hol).filter((x) => !x.treasury && !x.off).map((x) => <option value={x.id}>{x.name}</option>)}</select></Field>}
           {f.status === 'تم تسليمه للموكل' && <Field label="المستلم"><input value={f.to || ''} onInput={(e) => set('to')(e.target.value)} /></Field>}
         </div>}
-        <Field label="مكان النسخة الإلكترونية على الجهاز (اختياري)"><input value={f.path} onInput={(e) => set('path')(e.target.value)} dir="ltr" placeholder="D:\\الحفظ\\..." /></Field>
+        {!isWork && <Field label="مكان النسخة الإلكترونية على الجهاز (اختياري)"><input value={f.path} onInput={(e) => set('path')(e.target.value)} dir="ltr" placeholder="D:\\الحفظ\\..." /></Field>}
         <Field label="ملاحظات"><input value={f.notes} onInput={(e) => set('notes')(e.target.value)} /></Field>
       </div>
       <div class="acts">
@@ -115,18 +121,23 @@ export function ArchiveModal({ f0, files, boxes, entities, settings, db, by, req
 }
 
 /** Search table of archived files. */
-export function ArchiveTable({ files, idx, onOpen, q, limit = 300 }) {
+export function ArchiveTable({ files, idx, onOpen, q, limit = 300, kind = 'case' }) {
   const k = loose(q || '');
   const list = useMemo(() => files.filter((f) => !k || k.split(/\s+/).every((w) => fileKey(f, entName(idx, f)).includes(w))).sort((a, b) => (a.d < b.d ? 1 : -1)), [files, k]);
   if (!list.length) return <Empty>مفيش ملفات</Empty>;
+  const work = kind === 'work';
   return (<>
     <div class="mute" style={{ fontSize: 13 }}>{toArDigits(list.length)} ملف</div>
     <div class="tbl-wrap"><table class="tbl">
-      <thead><tr><th>الموكل</th><th>الخصم</th><th>الدعوى</th><th>الموضوع / آخر ما تم</th><th>الصندوق</th><th>الحالة</th></tr></thead>
+      <thead>{work
+        ? <tr><th>الموكل</th><th>الجهة</th><th>نوع العمل</th><th>الموضوع / آخر ما تم</th><th>الصندوق</th><th>الحالة</th></tr>
+        : <tr><th>الموكل</th><th>الخصم</th><th>الدعوى</th><th>الموضوع / آخر ما تم</th><th>الصندوق</th><th>الحالة</th></tr>}</thead>
       <tbody>{list.slice(0, limit).map((f) => (
         <tr key={f.id} class={(onOpen ? 'click' : '') + (f.status === 'خرج مؤقتا' ? ' hint-row' : '')} onClick={() => onOpen && onOpen(f)}>
-          <td>{entName(idx, f)}{f.originals && <span class="tag green" style={{ marginInlineStart: 6 }}>أصول</span>}</td><td>{f.opponent}</td>
-          <td class="num">{f.caseNo}{f.year ? ' / ' + f.year : ''}<br /><small class="mute">{f.court}{f.circuit ? ' — د' + f.circuit : ''}</small></td>
+          <td>{entName(idx, f)}{f.originals && <span class="tag green" style={{ marginInlineStart: 6 }}>أصول</span>}</td>
+          {work
+            ? <><td>{f.court || '—'}</td><td>{f.workType || '—'}</td></>
+            : <><td>{f.opponent}</td><td class="num">{f.caseNo}{f.year ? ' / ' + f.year : ''}<br /><small class="mute">{f.court}{f.circuit ? ' — د' + f.circuit : ''}</small></td></>}
           <td>{f.subject}<br /><small class="mute">{f.last}</small></td>
           <td>{f.box}<br /><small class="mute">رقم {toArDigits(f.no || '؟')}</small></td>
           <td>{f.pending ? <span class="tag amber">مستني اعتماد</span> : <span class={'tag ' + (ST_TAG[f.status] || '')}>{f.status}</span>}{f.status === 'خرج مؤقتا' && f.to ? <><br /><small class="mute">مع {f.to.split(' ')[0]} من {fmtDate(f.moveDate)}</small></> : ''}</td>

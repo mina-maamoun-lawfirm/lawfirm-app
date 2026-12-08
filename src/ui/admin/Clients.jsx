@@ -151,7 +151,14 @@ export function ClientModal({ id, onClose }) {
       </div>
       {tab === 'cases' && (myCases.length ? <div class="list">{myCases.map((c) => <button key={c.id} class="act" style={{ width: '100%', background: 'none', border: 0, textAlign: 'start', font: 'inherit', cursor: 'pointer' }} onClick={() => { onClose(); openCase(c); }}><span><b>{caseTitle(c)}</b><br /><small class="mute">{c.work ? c.court : `${c.court || ''}${c.opponent ? ` · ضد ${c.opponent}` : ''}`}</small></span><span class={'tag' + (c.pending ? ' amber' : c.closed ? '' : ' green')}>{c.pending ? 'مستنية اعتماد' : c.closed ? 'منتهية' : 'مفتوحة'}</span></button>)}</div> : <Empty>مفيش قضايا للموكل ده</Empty>)}
       {tab === 'poa' && <>{(can('cases') || can('clients')) && <button class="btn sm" onClick={() => setOpenP({ ccs: [id] })}><Icon name="plus" />توكيل جديد</button>}<PoaTable poas={myPoas} idx={idx} onOpen={(can('cases') || can('clients')) ? setOpenP : null} /></>}
-      {tab === 'arch' && <>{can('cases') && <button class="btn sm" onClick={() => setOpenF({ cc: id })}><Icon name="plus" />ملف حفظ جديد</button>}<ArchiveTable files={myFiles} idx={idx} onOpen={can('cases') ? setOpenF : null} /></>}
+      {tab === 'arch' && <>
+        <div class="row" style={{ gap: 8, marginBottom: 6, flexWrap: 'wrap' }}>
+          {can('cases') && <button class="btn sm" onClick={() => setOpenF({ cc: id })}><Icon name="plus" />ملف حفظ جديد</button>}
+          {(can('clients') || can('settings')) && idx.ent[id]?.type !== 'office' && <button class={'btn sm' + (idx.ent[id]?.arch ? ' ok' : '')} title="ملفاته تتحفظ في صندوق باسمه بترقيم خاص" onClick={() => run(() => db.updateLists((cur) => ({ ...cur, entities: cur.entities.map((x) => (x.id === id ? { ...x, arch: !x.arch } : x)) })), idx.ent[id]?.arch ? 'اتلغى الحفظ الخاص' : 'بقى له حفظ خاص باسمه')}><Icon name="box" />{idx.ent[id]?.arch ? 'له حفظ خاص ✓' : 'اجعل له حفظ خاص'}</button>}
+        </div>
+        {idx.ent[id]?.arch && <div class="mute" style={{ fontSize: 13, marginBottom: 6 }}>ملفاته بتتحفظ في صندوق باسمه «{idx.ent[id]?.name}» بترقيم خاص بيه.</div>}
+        <ArchiveTable files={myFiles} idx={idx} onOpen={can('cases') ? setOpenF : null} />
+      </>}
       {coId && <CompanyFile id={coId} onClose={() => setCoId(null)} />}
       {openP && <PoaModal p0={openP.id ? openP : { ...openP, id: undefined }} poas={poas} entities={lists.entities} cases={cases} settings={settings} db={db} by={user.uid} onClose={() => setOpenP(null)} />}
       {openF && <ArchiveModal f0={openF.id ? openF : { ...openF }} files={archive} boxes={stats} entities={lists.entities} settings={settings} db={db} by={user.uid} idx={idx} onClose={() => setOpenF(null)} />}

@@ -8,19 +8,23 @@ import { ArchiveModal, ArchiveTable, PoaTable, PoaModal, archSettings, entName }
 
 export function LawyerArchive({ archive }) {
   const { idx, me, user, db, lists, settings } = useApp();
-  const [q, setQ] = useState(''); const [open, setOpen] = useState(null);
+  const [q, setQ] = useState(''); const [open, setOpen] = useState(null); const [atype, setAtype] = useState('case');
   const A = archSettings(settings);
   const mine = archive.filter((f) => f.status === 'خرج مؤقتا' && f.toH === me.h);
   const late = overdueOut(mine, A.outDays, today());
   const req = archive.filter((f) => f.pending && f.reqH === me.h && !f.editOf);
   const reqEdits = archive.filter((f) => f.pending && f.reqH === me.h && f.editOf);
-  const boxes = useMemo(() => boxStats([...new Set(archive.map((f) => f.box).filter(Boolean))].map((name) => ({ name })), archive), [archive]);
+  const boxes = useMemo(() => boxStats([...new Set([...archive.map((f) => f.box).filter(Boolean), ...(lists.entities || []).filter((e) => e.arch).map((e) => e.name)])].map((name) => ({ name })), archive), [archive, lists]);
   const ents = (lists.entities || []).filter((e) => !e.off);
   const openFile = (f) => { if (f.pending && f.by !== user.uid) return toast('الملف ده مستني اعتماد المكتب'); setOpen(f); };
   return (<>
     <div class="row" style={{ gap: 8 }}>
-      <input value={q} onInput={(e) => setQ(e.target.value)} placeholder="دوّر في الحفظ بالموكل أو الخصم أو رقم الدعوى أو الموضوع" style={{ flex: 1, minWidth: 220 }} />
+      <input value={q} onInput={(e) => setQ(e.target.value)} placeholder={atype === 'work' ? 'دوّر بالموكل أو الجهة أو نوع العمل أو الموضوع' : 'دوّر في الحفظ بالموكل أو الخصم أو رقم الدعوى أو الموضوع'} style={{ flex: 1, minWidth: 220 }} />
       <button class="btn pri fixed" onClick={() => setOpen({})}><Icon name="plus" />ملف حفظ جديد</button>
+    </div>
+    <div class="seg" style={{ marginBottom: 8 }}>
+      <button type="button" aria-pressed={atype === 'case'} onClick={() => setAtype('case')}>حفظ القضايا</button>
+      <button type="button" aria-pressed={atype === 'work'} onClick={() => setAtype('work')}>الأعمال الإدارية</button>
     </div>
     {mine.length > 0 && <div class={'card'} style={{ border: late.length ? '2px solid #e24b4a' : '1px solid var(--line)' }}>
       <b><Icon name="folder-output" /> ملفات معاك من الحفظ ({toArDigits(mine.length)})</b>
@@ -28,7 +32,7 @@ export function LawyerArchive({ archive }) {
       {mine.map((f) => <div key={f.id} class="act"><span>{entName(idx, f)} · {f.caseNo}{f.year ? ' / ' + f.year : ''} · {f.box} رقم {toArDigits(f.no)}</span><small class={late.includes(f) ? 'bad' : 'mute'}>من {fmtDate(f.moveDate)}</small></div>)}
     </div>}
     {(req.length > 0 || reqEdits.length > 0) && <div class="card"><b><Icon name="inbox" /> مستني اعتماد المكتب ({toArDigits(req.length + reqEdits.length)})</b>{[...req, ...reqEdits].map((f) => <div key={f.id} class="act"><span>{entName(idx, f)} · {f.caseNo}{f.year ? ' / ' + f.year : ''} · {f.box}</span><span class="tag amber">{f.editOf ? 'تعديل' : 'جديد'}</span></div>)}</div>}
-    <ArchiveTable files={archive.filter((f) => !f.pending)} idx={idx} q={q} limit={q ? 200 : 30} onOpen={openFile} />
+    <ArchiveTable files={archive.filter((f) => !f.pending && (atype === 'work' ? f.type === 'عمل إداري' : f.type !== 'عمل إداري'))} idx={idx} q={q} kind={atype} limit={q ? 200 : 30} onOpen={openFile} />
     {open && <ArchiveModal f0={open.id ? open : null} files={archive} boxes={boxes} entities={ents} settings={settings} db={db} by={user.uid} reqH={me.h} idx={idx} mode="request" onClose={() => setOpen(null)} />}
   </>);
 }
