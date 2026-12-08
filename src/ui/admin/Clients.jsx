@@ -223,21 +223,23 @@ function ReviewLinks() {
 }
 
 function PendingClients() {
-  const { newClients = [], db, can, idx } = useAdmin();
+  const { newClients = [], db, can, idx, lists } = useAdmin();
   const [edit, setEdit] = useState({});
   const list = newClients.filter((x) => x.status === 'pending');
   if (!list.length || !can('clients')) return null;
+  const has = (id) => (lists?.entities || []).some((en) => en.id === id);
   return (
     <div class="card" style={{ border: '2px solid #ef9f27' }}>
-      <b><Icon name="user-plus" /> موكلين جداد ضافهم المحامين ({toArDigits(list.length)})</b>
-      <div class="mute" style={{ fontSize: 13 }}>راجع الاسم والنوع واعتمده. المصاريف والقضايا اللي اتسجلت عليه مش هتتعتمد غير بعد اعتماده.</div>
-      {list.map((x) => { const e = edit[x.id] || { name: x.name, type: x.type }; const co = x.company || {}; const extra = [x.phone && ('تليفون: ' + x.phone), co.reg?.no && ('سجل تجاري: ' + co.reg.no), co.reg?.office && ('مكتب السجل: ' + co.reg.office), co.reg?.last && ('آخر تجديد: ' + co.reg.last), co.notes].filter(Boolean); return (
+      <b><Icon name="user-plus" /> بيانات من المحامين تستنى الاعتماد ({toArDigits(list.length)})</b>
+      <div class="mute" style={{ fontSize: 13 }}>راجع الاسم والنوع والبيانات واعتمدها. «تعديل» معناه تحديث لبيانات موكل موجود.</div>
+      {list.map((x) => { const e = edit[x.id] || { name: x.name, type: x.type }; const co = x.company || {}; const isEdit = has(x.id); const extra = [x.phone && ('تليفون: ' + x.phone), co.reg?.no && ('سجل تجاري: ' + co.reg.no), co.reg?.office && ('مكتب السجل: ' + co.reg.office), co.reg?.last && ('آخر تجديد: ' + co.reg.last), co.notes].filter(Boolean); return (
         <div key={x.id} style={{ borderBottom: '1px solid #eee', padding: '6px 0' }}>
           <div class="act" style={{ gap: 8 }}>
+            <span class={'tag fixed ' + (isEdit ? 'amber' : 'ok')}>{isEdit ? 'تعديل' : 'جديد'}</span>
             <input value={e.name} onInput={(ev) => setEdit({ ...edit, [x.id]: { ...e, name: ev.target.value } })} />
             <select value={e.type} onChange={(ev) => setEdit({ ...edit, [x.id]: { ...e, type: ev.target.value } })} style={{ width: 'auto', flex: 'none' }}><option value="person">شخص</option><option value="company">شركة</option></select>
             <small class="mute fixed">{idx.hol[x.h]?.name?.split(' ')[0]}</small>
-            <button class="btn sm ok fixed" onClick={() => run(() => db.approveClient(x, e), 'تم اعتماد الموكل')}>اعتماد</button>
+            <button class="btn sm ok fixed" onClick={() => run(() => db.approveClient(x, e), isEdit ? 'تم اعتماد التعديل' : 'تم اعتماد الموكل')}>اعتماد</button>
             <button class="btn sm fixed" onClick={() => run(() => db.rejectClient(x.id), 'اتشال')}>رفض</button>
           </div>
           {extra.length > 0 && <div class="mute" style={{ fontSize: 12, whiteSpace: 'pre-line', marginTop: 2 }}>{extra.join(' · ')}</div>}

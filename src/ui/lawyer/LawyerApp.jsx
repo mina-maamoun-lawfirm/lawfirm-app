@@ -215,8 +215,8 @@ function LawyerMain() {
   const badgeOf = (b) => (typeof b === 'string' ? b : toArDigits(b));
   const newForm = <NewExpense extraEnts={extraEnts} reqs={reqs} rows={rows} preset={preset} />;
   const pages = {
-    clients: <LawyerClients phones={phones} myClients={myClients} cases={cases} poas={poas} archive={archive} onAdd={() => setAddCl('person')} onOpen={setClientId} />,
-    companies: <LawyerCompanies companies={companies} phones={phones} myClients={myClients} cases={cases} onAdd={() => setAddCl('company')} onOpen={setClientId} />,
+    clients: <LawyerClients phones={phones} myClients={myClients} cases={cases} poas={poas} archive={archive} onAdd={() => setAddCl('person')} onOpen={setClientId} onEdit={(ent) => setAddCl({ editEnt: ent })} />,
+    companies: <LawyerCompanies companies={companies} phones={phones} myClients={myClients} cases={cases} onAdd={() => setAddCl('company')} onOpen={setClientId} onEdit={(ent) => setAddCl({ editEnt: ent })} />,
     home: <DayHome doors={homeDoors} red={RED} rows={rows} reqs={reqs} checks={checks} fixes={fixes} leaves={leaves} outs={outs} go={go} onQuick={quick} onEdit={setEdit} onOpenCase={setOpenCase} onExp={sessExp}
       mine={mine} allSessions={sessions} cases={cases} edits={edits} tasks={tasks} missN={missN} archLate={archLate} todayCourts={todayCourts} works={worksRows} papers={bfWatch} />,
     new: newForm,
@@ -234,7 +234,7 @@ function LawyerMain() {
     acct: <><DisplayPrefs /><Account /></>,
   };
   const editModal = edit && <Modal title="تعديل الطلب" onClose={() => setEdit(null)}><NewExpense req={edit} extraEnts={extraEnts} reqs={reqs} rows={rows} onDone={() => setEdit(null)} /></Modal>;
-  const addClModal = addCl && <NewClientModal initType={addCl === 'company' ? 'company' : 'person'} onClose={() => setAddCl(false)} />;
+  const addClModal = addCl && <NewClientModal editEnt={(addCl && addCl.editEnt) || null} initType={addCl === 'company' ? 'company' : 'person'} onClose={() => setAddCl(false)} />;
   const palPages = ['home', 'sess', 'works', 'tasks', 'bf', 'poas', 'arch', 'reqs', 'stmt', 'cust', 'att', 'rep'].map((k) => [k, PAGES[k][0], PAGES[k][1]]);
   const palData = { cases, sessions, poas, archive, phones };
   const searchModals = (<>
@@ -457,18 +457,23 @@ function Account() {
   </>);
 }
 
-/** A lawyer proposes a new client (person or company) with its data; it can be used right away and the office approves and applies the data later. */
-export function NewClientModal({ onClose, onDone, initType = 'person' }) {
+/** A lawyer proposes a client/company — a new one, or an EDIT of an existing one (editEnt). Either way it waits for the office to approve the data. */
+export function NewClientModal({ onClose, onDone, initType = 'person', editEnt = null }) {
   const { db, me, user, lists } = useApp();
-  const [name, setName] = useState(''), [type, setType] = useState(initType);
-  const [phone, setPhone] = useState(''), [note, setNote] = useState('');
-  const [regNo, setRegNo] = useState(''), [regOffice, setRegOffice] = useState(''), [regLast, setRegLast] = useState(''), [rep, setRep] = useState('');
+  const isEdit = !!editEnt;
+  const co0 = editEnt?.company || {};
+  const [name, setName] = useState(editEnt?.name || ''), [type, setType] = useState(editEnt?.type || initType);
+  const [phone, setPhone] = useState(editEnt?.phone || ''), [note, setNote] = useState(co0.notes || '');
+  const [regNo, setRegNo] = useState(co0.reg?.no || ''), [regOffice, setRegOffice] = useState(co0.reg?.office || ''), [regLast, setRegLast] = useState(co0.reg?.last || ''), [rep, setRep] = useState('');
   const save = async () => {
     const n = name.trim(); if (n.length < 3) return toast(type === 'company' ? 'اكتب اسم الشركة كامل' : 'اكتب اسم الموكل كامل');
-    const k = n.replace(/\s+/g, ' ');
-    const same = lists.entities.find((e) => e.name.replace(/\s+/g, ' ') === k);
-    if (same) { toast('الاسم ده موجود، اخترناه'); return onDone ? onDone(same.id) : onClose(); }
-    const id = 'e' + Date.now().toString(36);
+    let id;
+    if (isEdit) { id = editEnt.id; } else {
+      const k = n.replace(/\s+/g, ' ');
+      const same = lists.entities.find((e) => e.name.replace(/\s+/g, ' ') === k);
+      if (same) { toast('الاسم ده موجود، اخترناه'); return onDone ? onDone(same.id) : onClose(); }
+      id = 'e' + Date.now().toString(36);
+    }
     const payload = { id, name: n, type, uid: user.uid, h: me.h, phone: phone.trim(), note: note.trim() };
     if (type === 'company') {
       const company = {};
@@ -477,24 +482,26 @@ export function NewClientModal({ onClose, onDone, initType = 'person' }) {
       if (notes) company.notes = notes;
       if (Object.keys(company).length) payload.company = company;
     }
-    if (await run(() => db.proposeClient(payload), 'اتضاف، وهيتراجع من المكتب')) { onDone ? onDone(id) : onClose(); }
+    const okMsg = isEdit ? 'اتبعت التعديلات للمكتب للاعتماد' : 'اتضاف، وهيتراجع من المكتب';
+    if (await run(() => db.proposeClient(payload), okMsg)) { onDone ? onDone(id) : onClose(); }
   };
+  const noun = type === 'company' ? 'الشركة' : 'الموكل';
   return (
-    <Modal title={type === 'company' ? 'شركة جديدة' : 'موكل جديد'} onClose={onClose}>
+    <Modal title={isEdit ? `تعديل بيانات ${noun}` : (type === 'company' ? 'شركة جديدة' : 'موكل جديد')} onClose={onClose}>
       <div class="form">
         <Field label="الاسم بالكامل"><input value={name} onInput={(e) => setName(e.target.value)} autofocus /></Field>
-        <Field label="النوع"><div class="seg"><button type="button" aria-pressed={type === 'person'} onClick={() => setType('person')}>شخص</button><button type="button" aria-pressed={type === 'company'} onClick={() => setType('company')}>شركة</button></div></Field>
+        {!isEdit && <Field label="النوع"><div class="seg"><button type="button" aria-pressed={type === 'person'} onClick={() => setType('person')}>شخص</button><button type="button" aria-pressed={type === 'company'} onClick={() => setType('company')}>شركة</button></div></Field>}
         <Field label="تليفون"><input value={phone} inputmode="tel" onInput={(e) => setPhone(e.target.value)} /></Field>
         {type === 'company' && <>
           <Field label="رقم السجل التجاري"><input value={regNo} onInput={(e) => setRegNo(e.target.value)} /></Field>
           <Field label="مكتب السجل"><input value={regOffice} onInput={(e) => setRegOffice(e.target.value)} /></Field>
           <Field label="تاريخ آخر تجديد"><input type="date" value={regLast} onInput={(e) => setRegLast(e.target.value)} /></Field>
-          <Field label="الممثل القانوني"><input value={rep} onInput={(e) => setRep(e.target.value)} /></Field>
+          <Field label="الممثل القانوني"><input value={rep} onInput={(e) => setRep(e.target.value)} placeholder={co0.notes ? 'موجود في الملاحظات' : ''} /></Field>
         </>}
         <Field label="ملاحظات"><textarea value={note} onInput={(e) => setNote(e.target.value)} /></Field>
-        <small class="mute">تقدر تسجل عليه مصاريف وقضايا على طول. المكتب هيراجع كل البيانات ويعتمدها.</small>
+        <small class="mute">{isEdit ? 'التعديلات هتتبعت للمكتب للاعتماد.' : 'تقدر تسجل عليه مصاريف وقضايا على طول. المكتب هيراجع كل البيانات ويعتمدها.'}</small>
       </div>
-      <div class="acts"><button class="btn pri" onClick={save}>إضافة</button><button class="btn" onClick={onClose}>إلغاء</button></div>
+      <div class="acts"><button class="btn pri" onClick={save}>{isEdit ? 'حفظ التعديل' : 'إضافة'}</button><button class="btn" onClick={onClose}>إلغاء</button></div>
     </Modal>
   );
 }
@@ -510,7 +517,7 @@ function clientCounts(cases = [], poas = [], archive = []) {
 const dashCell = <span class="mute">—</span>;
 
 /** The lawyer's الموكلين screen — same table formatting as the office, plus add-with-data (waits for the office). */
-export function LawyerClients({ phones = {}, myClients = [], cases = [], poas = [], archive = [], onAdd, onOpen }) {
+export function LawyerClients({ phones = {}, myClients = [], cases = [], poas = [], archive = [], onAdd, onOpen, onEdit }) {
   const { lists } = useApp();
   const [q, setQ] = useState(''); const [lim, setLim] = useState(150);
   const counts = useMemo(() => clientCounts(cases, poas, archive), [cases, poas, archive]);
@@ -525,12 +532,13 @@ export function LawyerClients({ phones = {}, myClients = [], cases = [], poas = 
       </div>
       <div class="tbl-wrap">
         <table class="tbl">
-          <thead><tr><th>الموكل</th><th>التليفون</th><th class="n">قضايا شغالة</th><th class="n">توكيلات</th><th class="n">ملفات حفظ</th></tr></thead>
+          <thead><tr><th>الموكل</th><th>التليفون</th><th class="n">قضايا شغالة</th><th class="n">توكيلات</th><th class="n">ملفات حفظ</th><th></th></tr></thead>
           <tbody>{list.slice(0, lim).map((e) => { const n = counts[e.id] || {}; return (
             <tr key={e.id} class="click" onClick={() => onOpen && onOpen(e.id)}>
               <td><span class="cell-main"><span class="tag">{ENT_TYPES[e.type]}</span>{e.name}</span></td>
               <td class="num">{phones[e.id] || dashCell}</td>
               <td class="n">{n.cases ? toArDigits(n.cases) : dashCell}</td><td class="n">{n.poas ? toArDigits(n.poas) : dashCell}</td><td class="n">{n.files ? toArDigits(n.files) : dashCell}</td>
+              <td class="fixed">{onEdit && <button class="btn sm" title="تعديل البيانات" onClick={(ev) => { ev.stopPropagation(); onEdit({ id: e.id, name: e.name, type: e.type, phone: phones[e.id] || '' }); }}><Icon name="pencil" />تعديل</button>}</td>
             </tr>); })}
           </tbody>
         </table>
@@ -542,7 +550,7 @@ export function LawyerClients({ phones = {}, myClients = [], cases = [], poas = 
 }
 
 /** The lawyer's الشركات screen — same table formatting as the office, plus add-with-data (waits for the office). */
-export function LawyerCompanies({ companies = {}, phones = {}, myClients = [], cases = [], onAdd, onOpen }) {
+export function LawyerCompanies({ companies = {}, phones = {}, myClients = [], cases = [], onAdd, onOpen, onEdit }) {
   const { lists } = useApp();
   const [q, setQ] = useState(''); const [lim, setLim] = useState(150);
   const live = useMemo(() => { const o = {}; for (const c of cases) if (!c.pending && !c.closed && c.cc) o[c.cc] = (o[c.cc] || 0) + 1; return o; }, [cases]);
@@ -557,13 +565,14 @@ export function LawyerCompanies({ companies = {}, phones = {}, myClients = [], c
       </div>
       <div class="tbl-wrap">
         <table class="tbl">
-          <thead><tr><th>الشركة</th><th>الممثل القانوني</th><th>التليفون</th><th class="n">قضايا شغالة</th></tr></thead>
+          <thead><tr><th>الشركة</th><th>الممثل القانوني</th><th>التليفون</th><th class="n">قضايا شغالة</th><th></th></tr></thead>
           <tbody>{list.slice(0, lim).map((e) => { const co = companies[e.id] || {}; const rep = legalReps(co, today())[0]; return (
             <tr key={e.id} class="click" onClick={() => onOpen && onOpen(e.id)}>
               <td><span class="cell-main"><span class="tag">{ENT_TYPES.company}</span>{e.name}</span></td>
               <td>{rep ? rep.name : dashCell}</td>
               <td class="num">{phones[e.id] || dashCell}</td>
               <td class="n">{live[e.id] ? toArDigits(live[e.id]) : dashCell}</td>
+              <td class="fixed">{onEdit && <button class="btn sm" title="تعديل البيانات" onClick={(ev) => { ev.stopPropagation(); onEdit({ id: e.id, name: e.name, type: 'company', phone: phones[e.id] || '', company: co }); }}><Icon name="pencil" />تعديل</button>}</td>
             </tr>); })}
           </tbody>
         </table>
