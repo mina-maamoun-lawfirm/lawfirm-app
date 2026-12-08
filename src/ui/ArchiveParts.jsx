@@ -9,6 +9,7 @@ import { caseTitle, sessionsOf } from '../core/cases.js';
 import { legalLists } from '../core/legal.js';
 import { FILE_STATUS, FILE_TYPES, LAST_DONE, POA_STATUS, POA_ORIGIN, POA_CAPACITY, nextNo, noTaken, addYears, fileKey, poaText, poaTitle, poaKey } from '../core/archive.js';
 
+const POA_PER_FILE = 50; // كل ملف/دفتر توكيلات يشيل 50 توكيل؛ الملف = ceil(الرقم الداخلي / 50)
 const ST_TAG = { 'بالحفظ': 'green', 'خرج مؤقتا': 'amber', 'تم تسليمه للموكل': '', 'تم إعدامه': 'red' };
 export const archSettings = (settings) => ({ reviewYears: settings?.archive?.reviewYears ?? 10, outDays: settings?.archive?.outDays ?? 7, types: settings?.archive?.types?.length ? settings.archive.types : FILE_TYPES, lastDone: settings?.archive?.lastDone?.length ? settings.archive.lastDone : LAST_DONE });
 export const entName = (idx, f) => idx.ent[f.cc]?.name || f.client || '';
@@ -43,24 +44,35 @@ export function ArchiveModal({ f0, files, boxes, entities, settings, db, by, req
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const pickBox = (b) => setF((x) => ({ ...x, box: b, no: isNew || x.box !== b ? (mode === 'request' ? '' : nextNo(files.filter((y) => y.id !== x.id && !y.pending), b)) : x.no }));
   const bodies = [...L.courts.map((c) => c.name), ...(settings?.legal?.bodies || [])];
+  const editingApproved = mode === 'request' && f0?.id && !f0.pending; // a lawyer proposing a change to an already-archived file
   const save = async () => {
     if (!f.cc && !f.client.trim()) return toast('اختار الموكل');
     if (!f.box) return toast('اختار الصندوق');
     if (mode === 'office') {
       if (!+f.no) return toast('اكتب رقم الحفظ');
-      if (noTaken(files.filter((y) => !y.pending), f.box, f.no, f.id)) return toast(`الرقم ${f.no} موجود قبل كده في ${f.box}`);
+      if (!f.editOf && noTaken(files.filter((y) => !y.pending), f.box, f.no, f.id)) return toast(`الرقم ${f.no} موجود قبل كده في ${f.box}`);
     }
     const out = { ...f, no: +f.no || 0, review: f.review || addYears(f.d, A.reviewYears), upd: Date.now(), by: f.by || by, ts: f.ts || Date.now() };
-    if (mode === 'request') Object.assign(out, { pending: true, by, reqH });
-    else if (out.pending) Object.assign(out, { pending: false, approvedAt: Date.now() });
-    const ok = await run(() => db.saveArchive(out), mode === 'request' ? 'اتبعت طلب الحفظ، والمكتب هيراجعه' : 'اتحفظ الملف');
+    if (mode === 'request') {
+      if (editingApproved) { delete out.id; out.editOf = f0.id; }
+      Object.assign(out, { pending: true, by, reqH });
+    } else if (out.pending) {
+      if (out.editOf) {
+        const target = out.editOf, propId = out.id; const applied = { ...out, id: target, pending: false, approvedAt: Date.now() }; delete applied.editOf;
+        if (await run(async () => { await db.saveArchive(applied); await db.deleteArchive(propId); }, 'اتعتمد التعديل')) onClose();
+        return;
+      }
+      Object.assign(out, { pending: false, approvedAt: Date.now() });
+    }
+    const ok = await run(() => db.saveArchive(out), mode === 'request' ? (editingApproved ? 'اتبعت التعديل، والمكتب هيراجعه' : 'اتبعت طلب الحفظ، والمكتب هيراجعه') : 'اتحفظ الملف');
     if (ok) onClose();
   };
-  const ro = mode === 'request';
+  const ro = mode === 'request' && !editingApproved; // when proposing an edit, let the lawyer change the fields
   return (
-    <Modal title={isNew ? (ro ? 'اطلب حفظ الملف' : 'ملف حفظ جديد') : `ملف ${f.box} — ${toArDigits(f.no || '؟')}`} onClose={onClose} wide>
+    <Modal title={editingApproved ? `تعديل ملف ${f.box} — ${toArDigits(f.no || '؟')}` : isNew ? (ro ? 'اطلب حفظ الملف' : 'ملف حفظ جديد') : `ملف ${f.box} — ${toArDigits(f.no || '؟')}`} onClose={onClose} wide>
       <div class="form">
-        {f0?.pending && mode === 'office' && <div class="alert amber"><Icon name="inbox" />طلب حفظ من {idx.hol[f0.reqH]?.name || 'محامي'} — راجع البيانات واختار رقم الحفظ واحفظ علشان يتعتمد.</div>}
+        {editingApproved && <div class="alert amber"><Icon name="pencil" />تعديل هيتبعت للمكتب للاعتماد — الملف الأصلي مش هيتغير غير بعد الاعتماد.</div>}
+        {f0?.pending && mode === 'office' && <div class="alert amber"><Icon name="inbox" />{f0.editOf ? 'تعديل على ملف موجود — راجعه واعتمده علشان يتطبق.' : `طلب حفظ من ${idx.hol[f0.reqH]?.name || 'محامي'} — راجع البيانات واختار رقم الحفظ واحفظ علشان يتعتمد.`}</div>}
         <div class="f2">
           <Field label="الموكل">{f.cc || !f.client ? <Combo value={f.cc} onChange={set('cc')} options={entities} /> : <input value={f.client} onInput={(e) => set('client')(e.target.value)} />}</Field>
           <Field label="الخصم"><input value={f.opponent} onInput={(e) => set('opponent')(e.target.value)} /></Field>
@@ -93,9 +105,9 @@ export function ArchiveModal({ f0, files, boxes, entities, settings, db, by, req
         <Field label="ملاحظات"><input value={f.notes} onInput={(e) => set('notes')(e.target.value)} /></Field>
       </div>
       <div class="acts">
-        <button class="btn pri" onClick={save}>{ro ? 'ابعت طلب الحفظ' : f0?.pending ? 'اعتمد واحفظ' : 'حفظ'}</button>
-        {!isNew && !ro && <button class="btn" onClick={() => printCover(f, idx, settings.office)}><Icon name="printer" />غلاف الملف</button>}
-        {!isNew && <SureButton cls="btn bad" onClick={() => run(() => db.deleteArchive(f.id), 'اتمسح').then(onClose)}>{f0?.pending ? 'رفض الطلب' : 'مسح'}</SureButton>}
+        <button class="btn pri" onClick={save}>{editingApproved ? 'ابعت التعديل للمكتب' : ro ? 'ابعت طلب الحفظ' : f0?.pending ? 'اعتمد واحفظ' : 'حفظ'}</button>
+        {!isNew && !ro && !editingApproved && <button class="btn" onClick={() => printCover(f, idx, settings.office)}><Icon name="printer" />غلاف الملف</button>}
+        {!isNew && !editingApproved && <SureButton cls="btn bad" onClick={() => run(() => db.deleteArchive(f.id), 'اتمسح').then(onClose)}>{f0?.pending ? 'رفض الطلب' : 'مسح'}</SureButton>}
         <button class="btn" onClick={onClose}>إلغاء</button>
       </div>
     </Modal>
@@ -128,24 +140,36 @@ export function ArchiveTable({ files, idx, onOpen, q, limit = 300 }) {
 export function PoaModal({ p0, poas, entities, cases = [], settings, db, by, reqH, mode = 'office', onClose }) {
   const isNew = !p0?.id;
   const nextSeq = Math.max(0, ...poas.map((x) => +x.seq || 0)) + 1;
-  const [p, setP] = useState(() => ({ seq: nextSeq, binder: '', ccs: [], names: [], capacity: 'عن نفسه', onBehalf: '', no: '', letter: '', year: today().slice(0, 4), office: '', type: 'توكيل رسمي عام في القضايا', date: '', agents: [], status: 'ساري', revokedBy: '', origin: 'بالمكتب', path: '', notes: '', ...p0 }));
+  const fileOf = (seq) => (+seq > 0 ? String(Math.ceil(+seq / POA_PER_FILE)) : ''); // كل ملف يشيل 50 توكيل
+  const [p, setP] = useState(() => ({ seq: nextSeq, binder: fileOf(nextSeq), ccs: [], names: [], capacity: 'عن نفسه', onBehalf: '', no: '', letter: '', year: today().slice(0, 4), office: '', type: 'توكيل رسمي عام في القضايا', date: '', agents: [], status: 'ساري', revokedBy: '', origin: 'بالمكتب', path: '', notes: '', ...p0 }));
   const set = (k) => (v) => setP((x) => ({ ...x, [k]: v }));
   const [ag, setAg] = useState('');
   const uniq = (k) => [...new Set(poas.flatMap((x) => (Array.isArray(x[k]) ? x[k] : [x[k]])).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
   const linked = cases.filter((c) => c.poaId === p.id || (p.seq && String(c.poa) === String(p.seq)));
+  const editingApproved = mode === 'request' && p0?.id && !p0.pending; // a lawyer proposing a change to an already-approved POA
   const save = async () => {
     if (!p.ccs.length) return toast('اختار الموكل');
     if (!String(p.no).trim()) return toast('اكتب رقم التوكيل');
-    if (poas.some((x) => x.id !== p.id && +x.seq === +p.seq)) return toast(`الرقم الداخلي ${p.seq} مستخدم قبل كده`);
+    if (!editingApproved && !p.editOf && poas.some((x) => x.id !== p.id && +x.seq === +p.seq)) return toast(`الرقم الداخلي ${p.seq} مستخدم قبل كده`);
     const out = { ...p, seq: +p.seq, names: p.ccs.map((id) => entities.find((e) => e.id === id)?.name || ''), upd: Date.now(), by: p.by || by, ts: p.ts || Date.now() };
-    if (mode === 'request') Object.assign(out, { pending: true, by, reqH });
-    else if (out.pending) Object.assign(out, { pending: false, approvedAt: Date.now() });
-    if (await run(() => db.savePoa(out), mode === 'request' ? 'اتبعت التوكيل، والمكتب هيراجعه' : 'اتحفظ التوكيل')) onClose();
+    if (mode === 'request') {
+      if (editingApproved) { delete out.id; out.editOf = p0.id; } // a separate pending proposal — the original stays untouched
+      Object.assign(out, { pending: true, by, reqH });
+    } else if (out.pending) {
+      if (out.editOf) { // office approving a lawyer's edit → apply onto the original and drop the proposal
+        const target = out.editOf, propId = out.id; const applied = { ...out, id: target, pending: false, approvedAt: Date.now() }; delete applied.editOf;
+        if (await run(async () => { await db.savePoa(applied); await db.deletePoa(propId); }, 'اتعتمد التعديل')) onClose();
+        return;
+      }
+      Object.assign(out, { pending: false, approvedAt: Date.now() });
+    }
+    if (await run(() => db.savePoa(out), mode === 'request' ? (editingApproved ? 'اتبعت التعديل، والمكتب هيراجعه' : 'اتبعت التوكيل، والمكتب هيراجعه') : 'اتحفظ التوكيل')) onClose();
   };
   return (
-    <Modal title={isNew ? 'توكيل جديد' : `توكيل ${poaTitle(p)}`} onClose={onClose} wide>
+    <Modal title={editingApproved ? `تعديل توكيل ${poaTitle(p)}` : isNew ? 'توكيل جديد' : `توكيل ${poaTitle(p)}`} onClose={onClose} wide>
       <div class="form">
-        {p0?.pending && mode === 'office' && <div class="alert amber"><Icon name="inbox" />توكيل ضافه محامي — راجعه واحفظ علشان يتعتمد.</div>}
+        {editingApproved && <div class="alert amber"><Icon name="pencil" />تعديل هيتبعت للمكتب للاعتماد — التوكيل الأصلي مش هيتغير غير بعد الاعتماد.</div>}
+        {p0?.pending && mode === 'office' && <div class="alert amber"><Icon name="inbox" />{p0.editOf ? 'تعديل على توكيل موجود — راجعه واعتمده علشان يتطبق.' : 'توكيل ضافه محامي — راجعه واحفظ علشان يتعتمد.'}</div>}
         <Field label="الموكلين في التوكيل">
           <div class="row" style={{ gap: 6 }}>{p.ccs.map((id) => <span key={id} class="tag">{entities.find((e) => e.id === id)?.name || id} <button class="lnk bad" onClick={() => set('ccs')(p.ccs.filter((x) => x !== id))}>×</button></span>)}</div>
           <Combo value="" onChange={(id) => id && !p.ccs.includes(id) && set('ccs')([...p.ccs, id])} options={entities} placeholder="+ ضيف موكل" />
@@ -174,8 +198,8 @@ export function PoaModal({ p0, poas, entities, cases = [], settings, db, by, req
           <Field label="مكان أصل التوكيل"><select value={p.origin} onChange={(e) => set('origin')(e.target.value)}><option value="">—</option>{POA_ORIGIN.map((x) => <option>{x}</option>)}</select></Field>
         </div>
         <div class="f2">
-          <Field label="الرقم الداخلي (م)" hint="الرقم المكتوب على التوكيل في المكتب"><input value={p.seq} onInput={(e) => set('seq')(e.target.value)} inputmode="numeric" /></Field>
-          <Field label="الملف / الدفتر"><input value={p.binder} onInput={(e) => set('binder')(e.target.value)} /></Field>
+          <Field label="الرقم الداخلي (م)" hint="الرقم المكتوب على التوكيل في المكتب"><input value={p.seq} onInput={(e) => { const v = e.target.value; setP((x) => ({ ...x, seq: v, binder: fileOf(v) })); }} inputmode="numeric" /></Field>
+          <Field label="الملف / الدفتر" hint={`كل ملف ${toArDigits(POA_PER_FILE)} توكيل — بيتحسب من الرقم الداخلي`}><input value={p.binder} onInput={(e) => set('binder')(e.target.value)} inputmode="numeric" /></Field>
           <Field label="مكان صورة التوكيل على الجهاز"><input value={p.path} onInput={(e) => set('path')(e.target.value)} dir="ltr" /></Field>
         </div>
         <Field label="ملاحظات"><input value={p.notes} onInput={(e) => set('notes')(e.target.value)} /></Field>

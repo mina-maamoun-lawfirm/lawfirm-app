@@ -43,13 +43,12 @@ import { paperWatch, bailiffOpts } from '../../core/bailiffs.js';
 import { taskWatch } from '../../core/tasks.js';
 
 /** The doors, same on desktop (top bar) and phone (tab bar). Every page belongs to one door. */
-const DOOR_OF = { home: 'اليوم', sess: 'القضايا', works: 'القضايا', tasks: 'اليوم', bf: 'القضايا', poas: 'القضايا', arch: 'القضايا', clients: 'الموكلين', companies: 'الموكلين', new: 'فلوسي', reqs: 'فلوسي', stmt: 'فلوسي', cust: 'فلوسي', att: 'الإعدادات', rep: 'الإعدادات', acct: 'الإعدادات' };
-// «اليوم» is what is his (sessions, works, papers, tasks); «القضايا» is the whole office's work; «الموكلين» is the office's clients and companies
-const DOOR_LIST = [['اليوم', 'house', ['home', 'tasks']], ['القضايا', 'scale', ['sess', 'works', 'bf', 'poas', 'arch']], ['الموكلين', 'users', ['clients', 'companies']], ['فلوسي', 'wallet', ['new', 'reqs', 'stmt', 'cust']], ['الإعدادات', 'settings', ['att', 'rep', 'acct']]];
+const DOOR_OF = { home: 'الرئيسية', sess: 'القضايا', works: 'القضايا', tasks: 'الرئيسية', bf: 'القضايا', poas: 'الموكلين', arch: 'الموكلين', clients: 'الموكلين', companies: 'الموكلين', new: 'الحسابات', reqs: 'الحسابات', stmt: 'الحسابات', cust: 'الحسابات', att: 'الإعدادات', rep: 'الإعدادات', acct: 'الإعدادات' };
+// «الرئيسية» is what is his (sessions, works, papers, tasks); «القضايا» is court work (flat); «الموكلين» holds clients, companies, POAs and archive
+const DOOR_LIST = [['الرئيسية', 'house', ['home', 'tasks']], ['القضايا', 'scale', ['sess', 'works', 'bf']], ['الموكلين', 'users', ['clients', 'companies', 'poas', 'arch']], ['الحسابات', 'wallet', ['new', 'reqs', 'stmt', 'cust']], ['الإعدادات', 'settings', ['att', 'rep', 'acct']]];
 // like the office «المالية»: a door with many pages opens big group tiles first, each with its own pages
 const DOOR_GROUPS = {
-  'القضايا': [['شغل المحاكم', ['sess', 'works', 'bf'], 'gavel'], ['التوكيلات والحفظ', ['poas', 'arch'], 'archive']],
-  'فلوسي': [['مصاريفي', ['new', 'reqs'], 'receipt'], ['حسابي والعهدة', ['stmt', 'cust'], 'wallet']],
+  'الحسابات': [['مصاريفي', ['new', 'reqs'], 'receipt'], ['حسابي والعهدة', ['stmt', 'cust'], 'wallet']],
 };
 
 export function LawyerApp() {
@@ -195,7 +194,7 @@ function LawyerMain() {
   const needTasks = taskWatch(tasks, today()).need.length;
   // page → [title, icon, badge]
   const homeN = (missN || 0) + lateWorks + (bfWatch.count || 0);
-  const PAGES = { home: ['اليوم', 'house', homeN], sess: ['القضايا والجلسات', 'scale'], works: ['الأعمال الإدارية', 'landmark'], tasks: ['مهامي', 'list-checks', needTasks], bf: ['المحضرين', 'mailbox'], poas: ['التوكيلات', 'stamp'], arch: ['الحفظ', 'archive', archOut], clients: ['الموكلين', 'users'], companies: ['الشركات', 'building-2'],
+  const PAGES = { home: ['الرئيسية', 'house', homeN], sess: ['القضايا والجلسات', 'scale'], works: ['الأعمال الإدارية', 'landmark'], tasks: ['مهامي', 'list-checks', needTasks], bf: ['المحضرين', 'mailbox'], poas: ['التوكيلات', 'stamp'], arch: ['الحفظ', 'archive', archOut], clients: ['الموكلين', 'users'], companies: ['الشركات', 'building-2'],
     new: ['مصروف جديد', 'circle-plus'], reqs: ['طلباتي', 'inbox', rejected.length], stmt: ['كشف حسابي', 'file-text'], cust: ['العهدة والتسوية', 'hand-coins'], att: ['حضوري وإجازاتي', 'calendar-days'], rep: ['تقريري', 'chart-column'], acct: ['حسابي', 'user-round'] };
   const sumBadge = (keys) => { let n = 0; for (const k of keys) { const b = PAGES[k][2]; if (b === '!') return '!'; n += b || 0; } return n; };
   const DOORS = DOOR_LIST.map(([name, icon, keys]) => ({ name, icon, sections: DOOR_GROUPS[name], items: keys.filter((k) => desk || k !== 'new').map((k) => [k, ...PAGES[k]]), badge: sumBadge(keys) }));
@@ -204,7 +203,7 @@ function LawyerMain() {
   const door = (landing && DOORS.find((d) => d.name === landing)) || pageDoor;
   // like the office app: a door with several pages opens an icon surface to pick from; «اليوم» goes straight home
   const openDoor = (d) => {
-    if (d.name === 'اليوم') return go('home');
+    if (d.name === 'الرئيسية') return go('home');
     if (d.items.length < 2) return go(d.items[0][0]);
     setLanding(d.name);
     try { document.querySelector('.main')?.scrollTo(0, 0); scrollTo(0, 0); } catch { /* ignore */ }
@@ -274,8 +273,8 @@ function LawyerMain() {
       </div>
     </OpenCaseCtx.Provider>);
   }
-  // phone: الرئيسية / القضايا / + / فلوسي / أنا
-  const TABS = [['home', 'الرئيسية', 'house'], ['sess', 'القضايا', 'scale', missN], ['new', '', 'plus'], ['reqs', 'فلوسي', 'wallet', rejected.length], ['att', 'الإعدادات', 'settings']];
+  // phone: الرئيسية / القضايا / + / الحسابات / أنا
+  const TABS = [['home', 'الرئيسية', 'house'], ['sess', 'القضايا', 'scale', missN], ['new', '', 'plus'], ['reqs', 'الحسابات', 'wallet', rejected.length], ['att', 'الإعدادات', 'settings']];
   const on = (k) => (k === 'new' ? cur === 'new' && !landing : landing ? landing === DOOR_OF[k] : cur !== 'new' && DOOR_OF[cur] === DOOR_OF[k]);
   return (<OpenCaseCtx.Provider value={setOpenCase}>
     <div class="mob">
@@ -496,7 +495,8 @@ export function NewClientModal({ onClose, onDone, initType = 'person', editEnt =
           <Field label="رقم السجل التجاري"><input value={regNo} onInput={(e) => setRegNo(e.target.value)} /></Field>
           <Field label="مكتب السجل"><input value={regOffice} onInput={(e) => setRegOffice(e.target.value)} /></Field>
           <Field label="تاريخ آخر تجديد"><input type="date" value={regLast} onInput={(e) => setRegLast(e.target.value)} /></Field>
-          <Field label="الممثل القانوني"><input value={rep} onInput={(e) => setRep(e.target.value)} placeholder={co0.notes ? 'موجود في الملاحظات' : ''} /></Field>
+          <Field label="الممثل القانوني"><input value={rep} list="client-names" onInput={(e) => setRep(e.target.value)} placeholder={co0.notes ? 'موجود في الملاحظات' : 'اختر من الموكلين أو اكتب الاسم'} /></Field>
+          <datalist id="client-names">{(lists.entities || []).filter((e) => e.type !== 'company').map((e) => <option key={e.id} value={e.name} />)}</datalist>
         </>}
         <Field label="ملاحظات"><textarea value={note} onInput={(e) => setNote(e.target.value)} /></Field>
         <small class="mute">{isEdit ? 'التعديلات هتتبعت للمكتب للاعتماد.' : 'تقدر تسجل عليه مصاريف وقضايا على طول. المكتب هيراجع كل البيانات ويعتمدها.'}</small>

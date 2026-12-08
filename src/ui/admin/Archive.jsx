@@ -39,7 +39,7 @@ export function Archive() {
       <SubNav title="أرشيف الملفات" items={TABS} cur={tab} set={setTab} />
       {pend.length > 0 && <section class="card" style={{ border: '2px solid #ef9f27' }}>
         <b><Icon name="inbox" /> طلبات حفظ من المحامين ({toArDigits(pend.length)})</b>
-        {pend.map((f) => <div key={f.id} class="act"><span>{entName(idx, f)} · {f.caseNo}{f.year ? ' / ' + f.year : ''} · {f.box} · <small class="mute">{idx.hol[f.reqH]?.name}</small></span><button class="btn sm fixed" onClick={() => setOpen(f)}>راجع واعتمد</button></div>)}
+        {pend.map((f) => <div key={f.id} class="act"><span>{f.editOf ? <span class="tag amber">تعديل</span> : null} {entName(idx, f)} · {f.caseNo}{f.year ? ' / ' + f.year : ''} · {f.box} · <small class="mute">{idx.hol[f.reqH]?.name}</small></span><button class="btn sm fixed" onClick={() => setOpen(f)}>راجع واعتمد</button></div>)}
       </section>}
       {out.length > 0 && <div class="alert amber"><Icon name="folder-output" />{toArDigits(out.length)} ملف خرجوا من الحفظ من أكتر من {toArDigits(A.outDays)} يوم: {out.slice(0, 6).map((f) => `${entName(idx, f).split(' ').slice(0, 2).join(' ')} (مع ${(f.to || '').split(' ')[0]})`).join('، ')}</div>}
       {review.length > 0 && <div class="alert"><Icon name="calendar-clock" />{toArDigits(review.length)} ملف جه ميعاد مراجعتهم. <button class="lnk" onClick={() => { setTab('files'); setQ(''); setSt('بالحفظ'); }}>اعرضهم</button></div>}
@@ -217,7 +217,7 @@ export function Poas() {
     <div class="page">
       {pend.length > 0 && <section class="card" style={{ border: '2px solid #ef9f27' }}>
         <b><Icon name="inbox" /> توكيلات ضافها المحامين ({toArDigits(pend.length)})</b>
-        {pend.map((p) => <div key={p.id} class="act"><span>{p.names?.join('، ')} · {p.no} / {p.year} · <small class="mute">{idx.hol[p.reqH]?.name}</small></span><button class="btn sm fixed" onClick={() => setOpen(p)}>راجع واعتمد</button></div>)}
+        {pend.map((p) => <div key={p.id} class="act"><span>{p.editOf ? <span class="tag amber">تعديل</span> : null} {p.names?.join('، ')} · {p.no} / {p.year} · <small class="mute">{idx.hol[p.reqH]?.name}</small></span><button class="btn sm fixed" onClick={() => setOpen(p)}>راجع واعتمد</button></div>)}
       </section>}
       <div class="row" style={{ gap: 8 }}>
         <input value={q} onInput={(e) => setQ(e.target.value)} placeholder="دوّر بالموكل أو رقم التوكيل أو مكتب التوثيق أو الوكيل أو الرقم الداخلي" style={{ flex: 1, minWidth: 260 }} />
