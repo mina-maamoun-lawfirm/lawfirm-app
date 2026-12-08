@@ -43,9 +43,9 @@ import { paperWatch, bailiffOpts } from '../../core/bailiffs.js';
 import { taskWatch } from '../../core/tasks.js';
 
 /** The doors, same on desktop (top bar) and phone (tab bar). Every page belongs to one door. */
-const DOOR_OF = { home: 'الرئيسية', sess: 'القضايا', works: 'القضايا', tasks: 'الرئيسية', bf: 'القضايا', poas: 'الموكلين', arch: 'الموكلين', clients: 'الموكلين', companies: 'الموكلين', new: 'الحسابات', reqs: 'الحسابات', stmt: 'الحسابات', cust: 'الحسابات', att: 'الإعدادات', rep: 'الإعدادات', acct: 'الإعدادات' };
-// «الرئيسية» is what is his (sessions, works, papers, tasks); «القضايا» is court work (flat); «الموكلين» holds clients, companies, POAs and archive
-const DOOR_LIST = [['الرئيسية', 'house', ['home', 'tasks']], ['القضايا', 'scale', ['sess', 'works', 'bf']], ['الموكلين', 'users', ['clients', 'companies', 'poas', 'arch']], ['الحسابات', 'wallet', ['new', 'reqs', 'stmt', 'cust']], ['الإعدادات', 'settings', ['att', 'rep', 'acct']]];
+const DOOR_OF = { home: 'الرئيسية', sess: 'القضايا', works: 'الإداري', tasks: 'الإداري', bf: 'الإداري', poas: 'الموكلين', arch: 'الموكلين', clients: 'الموكلين', companies: 'الموكلين', new: 'الحسابات', reqs: 'الحسابات', stmt: 'الحسابات', cust: 'الحسابات', att: 'الإعدادات', rep: 'الإعدادات', acct: 'الإعدادات' };
+// same arrangement as the office program: الرئيسية، الموكلين، القضايا، الإداري (admin work, bailiffs, tasks)، الحسابات، الإعدادات
+const DOOR_LIST = [['الرئيسية', 'house', ['home']], ['الموكلين', 'users', ['clients', 'companies', 'poas', 'arch']], ['القضايا', 'scale', ['sess']], ['الإداري', 'folder-open', ['works', 'bf', 'tasks']], ['الحسابات', 'wallet', ['new', 'reqs', 'stmt', 'cust']], ['الإعدادات', 'settings', ['att', 'rep', 'acct']]];
 // like the office «المالية»: a door with many pages opens big group tiles first, each with its own pages
 const DOOR_GROUPS = {
   'الحسابات': [['مصاريفي', ['new', 'reqs'], 'receipt'], ['حسابي والعهدة', ['stmt', 'cust'], 'wallet']],
@@ -216,7 +216,7 @@ function LawyerMain() {
   const pages = {
     clients: <LawyerClients phones={phones} myClients={myClients} cases={cases} poas={poas} archive={archive} onAdd={() => setAddCl('person')} onOpen={setClientId} onEdit={(ent) => setAddCl({ editEnt: ent })} />,
     companies: <LawyerCompanies companies={companies} phones={phones} myClients={myClients} cases={cases} onAdd={() => setAddCl('company')} onOpen={setClientId} onEdit={(ent) => setAddCl({ editEnt: ent })} />,
-    home: <DayHome doors={homeDoors} red={RED} rows={rows} reqs={reqs} checks={checks} fixes={fixes} leaves={leaves} outs={outs} go={go} onQuick={quick} onEdit={setEdit} onOpenCase={setOpenCase} onExp={sessExp}
+    home: <DayHome doors={homeDoors} desk={desk} red={RED} rows={rows} reqs={reqs} checks={checks} fixes={fixes} leaves={leaves} outs={outs} go={go} onQuick={quick} onEdit={setEdit} onOpenCase={setOpenCase} onExp={sessExp}
       mine={mine} allSessions={sessions} cases={cases} edits={edits} tasks={tasks} missN={missN} archLate={archLate} todayCourts={todayCourts} works={worksRows} papers={bfWatch} />,
     new: newForm,
     reqs: <MyRequests key={reqFilter} initial={reqFilter} reqs={reqs} onEdit={setEdit} />,
