@@ -68,19 +68,31 @@ describe('a lawyer', () => {
     await assertFails(setDoc(doc(db, 'users/law9'), { role: 'lawyer', active: true, h: 'h9' }));
     await assertFails(setDoc(doc(db, 'public/login'), { lawyers: [{ h: 'h1', email: 'evil@x' }] }));
   });
-  test('cannot read the office\'s money, salaries, companies or audit', async () => {
+  test('cannot read the office\'s money, salaries or audit', async () => {
     const db = as('law1');
-    for (const p of ['ledger/2026-01', 'fees/f1', 'staff/h1', 'companies/co1', 'audit/a1', 'requests/r2', 'portal/c1', 'users/law2'])
+    for (const p of ['ledger/2026-01', 'fees/f1', 'staff/h1', 'audit/a1', 'requests/r2', 'portal/c1', 'users/law2'])
       await assertFails(getDoc(doc(db, p)));
     await assertFails(setDoc(doc(db, 'ledger/2026-02'), { rows: [] }));
   });
-  test('reads cases (all lawyers do) but changes nothing in them', async () => {
+  test('reads cases and companies (all lawyers do) but changes nothing in them', async () => {
     const db = as('law1');
     await assertSucceeds(getDoc(doc(db, 'cases/k1')));
+    await assertSucceeds(getDoc(doc(db, 'companies/co1'))); // lawyers see الشركات; they still can't write them
+    await assertFails(setDoc(doc(db, 'companies/co1'), { name: 'y' }));
     await assertFails(updateDoc(doc(db, 'cases/k1'), { cc: 'c2' }));
     await assertFails(updateDoc(doc(db, 'sessions/s1'), { caseId: 'k2' }));
     await assertSucceeds(updateDoc(doc(db, 'sessions/s1'), { decision: 'تأجيل', status: 'done' }));
     await assertFails(deleteDoc(doc(db, 'sessions/s1')));
+  });
+  test('proposes a client/company with its data (person or company) for the office to approve', async () => {
+    const db = as('law1');
+    const base = { name: 'موكل جديد', type: 'person', uid: 'law1', h: 'h1', status: 'pending', ts: 1 };
+    await assertSucceeds(setDoc(doc(db, 'newclients/n1'), { ...base, phone: '0100', note: '', company: null }));
+    await assertSucceeds(setDoc(doc(db, 'newclients/n2'), { ...base, type: 'company', phone: '0100', note: '', company: { reg: { no: '123', office: 'x', last: '' }, notes: 'الممثل: فلان' } }));
+    await assertFails(setDoc(doc(db, 'newclients/n3'), { ...base, status: 'approved' })); // can't self-approve
+    await assertFails(setDoc(doc(db, 'newclients/n4'), { ...base, h: 'h2' })); // only for his own holder
+    await assertFails(setDoc(doc(db, 'newclients/n5'), { ...base, role: 'owner' })); // no extra fields
+    await assertFails(updateDoc(doc(db, 'newclients/n1'), { status: 'approved' })); // approval is the office's
   });
   test('money requests: only his own, pending, sane amount, known fields', async () => {
     const db = as('law1');
