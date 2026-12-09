@@ -182,12 +182,11 @@ export function CompanyFile({ id, onClose }) {
           <button class="btn sm fixed" onClick={applyBoard}>طبّقها على أعضاء المجلس</button>
         </div>}
         {people.length ? <div class="tbl-wrap"><table class="tbl">
-          <thead><tr><th>الشخص</th><th>الصفة</th><th class="n">الحصة</th>{anyTerm && <th>المدة</th>}<th /></tr></thead>
+          <thead><tr><th>الشخص</th><th>الصفة</th>{anyTerm && <th>المدة</th>}<th /></tr></thead>
           <tbody>{people.map((p) => { const on = isAct(p, t); return (
             <tr key={p.id} style={{ opacity: on ? 1 : 0.55 }}>
               <td><b>{nameOf(p.cc)}</b>{p.rep && <span class="tag green" style={{ marginInlineStart: 6 }}>ممثل قانوني</span>}</td>
               <td>{ROLES[p.role] || p.role}{p.sign && <small class="mute" style={{ display: 'block' }}>{'التوقيع '}{p.sign}</small>}</td>
-              <td class="n">{+p.share ? `${num(p.share)}٪` : <span class="mute">—</span>}</td>
               {anyTerm && <td>{p.from || p.to ? <small>{p.from && <>{'من '}{fmtDate(p.from)}</>}{p.from && p.to && ' '}{p.to && <>{'إلى '}{fmtDate(p.to)}</>}{!on && <span class="tag" style={{ marginInlineStart: 6 }}>انتهت</span>}</small> : <span class="mute">—</span>}</td>}
               <td class="fixed">{edit && <button class="btn sm" onClick={() => setPe(p)}>تعديل</button>}</td>
             </tr>); })}</tbody>
@@ -270,7 +269,7 @@ function PersonEditor({ p0, form, onSave, onDelete, onClose, canDelete }) {
     const ok = await run(() => db.updateLists((cur) => ({ ...cur, entities: [...(cur.entities || []), { id, name: n, type: 'person' }] })), 'اتضاف للموكلين');
     if (ok) { set('cc', id); setMk(false); setNn(''); }
   };
-  const ok = () => { if (!p.cc) return toast('اختار الشخص'); onSave({ ...p, share: +p.share || undefined, touched: undefined }); };
+  const ok = () => { if (!p.cc) return toast('اختار الشخص'); onSave({ ...p, touched: undefined }); };
   return (
     <Modal title="شخص في الشركة" onClose={onClose}>
       <div class="form">
@@ -284,7 +283,6 @@ function PersonEditor({ p0, form, onSave, onDelete, onClose, canDelete }) {
           <label class="row" style={{ gap: 6 }}><input type="checkbox" checked={!!p.rep} onChange={(e) => setP({ ...p, rep: e.target.checked, touched: true })} style={{ width: 20, minHeight: 20, flex: 'none' }} /><span>ممثل قانوني للشركة</span></label>
           <label class="row" style={{ gap: 6 }}><input type="checkbox" checked={!!p.fem} onChange={(e) => set('fem', e.target.checked)} style={{ width: 20, minHeight: 20, flex: 'none' }} /><span>سيدة (للصيغة)</span></label>
         </div>
-        <Field label="الحصة ٪ (اختياري)"><input value={p.share || ''} onInput={(e) => set('share', e.target.value)} inputmode="decimal" style={{ maxWidth: 200 }} /></Field>
         <Field label="ملاحظة"><input value={p.note || ''} onInput={(e) => set('note', e.target.value)} /></Field>
       </div>
       <div class="acts"><button class="btn pri" onClick={ok}>تمام</button><button class="btn" onClick={onClose}>إلغاء</button>{canDelete && <SureButton onClick={() => onDelete(p.id)}>شيله من الشركة</SureButton>}</div>

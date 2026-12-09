@@ -156,7 +156,7 @@ export function poasOf(ent, poas = []) {
 
 /**
  * Problems in a company's file, most serious first: [{k, level: 'red' | 'amber', text, ...}]
- *  norep (no legal representative in force) · repended (a power of attorney in force was issued by a person whose capacity ended) · shares (partners' shares don't add up to 100%).
+ *  norep (no legal representative in force) · repended (a power of attorney in force was issued by a person whose capacity ended).
  * Without a file (co = null) only «nofile» can come out, when the company has running cases.
  */
 export function companyIssues(ent, co, { poas = [], cases = [], today, nameOf = (id) => id } = {}) {
@@ -172,11 +172,6 @@ export function companyIssues(ent, co, { poas = [], cases = [], today, nameOf = 
     const row = (co.people || []).filter((x) => x.cc === cc);
     if (row.length && !row.some((x) => isActive(x, today) && x.rep) && row.every((x) => x.to && x.to < today))
       out.push({ k: 'repended', level: 'red', poa: p, text: `التوكيل ${poaTitle(p)} صادر من ${nameOf(cc)} وصفته في الشركة انتهت ${row.map((x) => x.to).sort().pop()}` });
-  }
-  const sh = (co.people || []).filter((p) => isActive(p, today) && +p.share > 0);
-  if (sh.length && ['llc', 'one', 'lp', 'gp', 'other'].includes(co.form)) {
-    const tot = Math.round(sh.reduce((a, p) => a + +p.share, 0) * 100) / 100;
-    if (tot !== 100) out.push({ k: 'shares', level: 'amber', text: `حصص الشركاء مجموعها ${tot}٪` });
   }
   return out.sort((a, b) => (a.level === b.level ? 0 : a.level === 'red' ? -1 : 1));
 }

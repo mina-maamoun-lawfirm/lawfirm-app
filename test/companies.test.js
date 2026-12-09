@@ -73,11 +73,10 @@ test('issues: no representative is red when there are running cases or powers of
   expect(out).toHaveLength(1); expect(out[0]).toMatchObject({ k: 'repended', level: 'red' }); expect(out[0].text).toContain('طارق فوزى'); expect(out[0].text).toContain('2026-06-01');
 });
 
-test('partners shares must add up to 100', () => {
+test('no warning about partners shares (the share is not kept)', () => {
   const ent = { id: 'k', name: 'شركة س' };
   const co = { form: 'llc', people: [P('a', 'manager'), P('a', 'partner', { share: 60 }), P('b', 'partner', { share: 30 })] };
-  expect(companyIssues(ent, co, { today: T }).find((i) => i.k === 'shares').text).toContain('90');
-  co.people[2].share = 40; expect(companyIssues(ent, co, { today: T }).some((i) => i.k === 'shares')).toBe(false);
+  expect(companyIssues(ent, co, { today: T }).some((i) => i.k === 'shares')).toBe(false);
 });
 
 test('powers of attorney of a company: linked by id or issued on its behalf by name', () => {
