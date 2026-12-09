@@ -3,6 +3,7 @@
 import { daysBetween } from './cases.js';
 import { loose } from './lists.js';
 import { poaTitle, isCompany } from './archive.js';
+import { nameKey } from './merge.js';
 
 export const FORMS = { sa: 'شركة مساهمة', llc: 'شركة ذات مسؤولية محدودة', one: 'شركة شخص واحد', lp: 'شركة توصية بسيطة', gp: 'شركة تضامن', sole: 'مؤسسة فردية', branch: 'فرع شركة أجنبية', other: 'أخرى' };
 /** How the form reads in a legal sentence: «شركة النور (شركة مساهمة مصرية)». */
@@ -149,8 +150,12 @@ export function markDone(it, today) {
 // ---------------------------------------------------------------- what is wrong with a company's file
 /** The powers of attorney of a company: linked to it, or issued on its behalf (the «بالصفة عن» text matches its name). */
 export function poasOf(ent, poas = []) {
-  const n = loose(ent?.name);
-  const onBehalf = (p) => { const o = loose(p.onBehalf); return n.length >= 6 && o.length >= 6 && (o === n || o.includes(n) || n.includes(o)); };
+  // its own name and the names merged into it (a POA written «بصفته عن» an older spelling still belongs to it);
+  // compared plain and without the company words («شركة»، «مصر»، «ش.م.م»…)
+  const names = [ent?.name, ...(ent?.aka || [])].filter(Boolean);
+  const keys = names.flatMap((x) => [loose(x), nameKey(x, true)]).filter((k) => k.length >= 5);
+  const near = (o) => !!o && keys.some((n) => o === n || (o.length >= 5 && (o.includes(n) || n.includes(o))));
+  const onBehalf = (p) => { const t = String(p.onBehalf || ''); return near(loose(t)) || near(nameKey(t, true)); };
   return poas.filter((p) => !p.pending && ((p.ccs || []).includes(ent.id) || (p.onBehalf && onBehalf(p))));
 }
 

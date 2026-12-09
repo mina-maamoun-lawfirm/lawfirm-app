@@ -125,3 +125,9 @@ test('renewals counted every 5 years less a day from the registration date', () 
   // its own alert lead
   expect(companyDues({ reg: { date: '2011-05-10', lead: 120 }, people: [] }, '2026-12-09').find((d) => d.key === 'reg').lead).toBe(120);
 });
+
+test('a company sees the POAs issued on its behalf, under a merged or older spelling too', () => {
+  const ent = { id: 'k', name: 'شركة بليكوني مصر', aka: ['بيلكونى مصر ش.م.م'] };
+  const poas = [{ id: 1, ccs: ['k'] }, { id: 2, ccs: ['p'], onBehalf: 'شركة بليكونى مصر' }, { id: 3, ccs: ['p'], onBehalf: 'بيلكونى مصر ش.م.م' }, { id: 4, ccs: ['p'], onBehalf: 'شركة النصر للمقاولات' }];
+  expect(poasOf(ent, poas).map((p) => p.id)).toEqual([1, 2, 3]);
+});

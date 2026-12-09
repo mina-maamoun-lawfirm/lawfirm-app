@@ -10,7 +10,7 @@ import { money2, toArDigits, today } from '../format.js';
 import { loose, ENT_TYPES } from '../../core/lists.js';
 import { printStatement } from './common.jsx';
 import { openExternal, reveal, isAndroid } from '../platform.js';
-import { ROLES, companiesOfPerson } from '../../core/companies.js';
+import { ROLES, companiesOfPerson, poasOf } from '../../core/companies.js';
 import { CompanyFile } from './Companies.jsx';
 
 export function waPhone(p) {
@@ -154,7 +154,7 @@ export function ClientModal({ id, onClose }) {
   const toOffice = () => run(() => db.mergeClients(officeId, id), 'اتدمج في المكتب: كل حركاته بقت على المكتب').then(() => onClose());
   const setType = (t) => run(() => db.updateLists((cur) => ({ ...cur, entities: cur.entities.map((x) => (x.id === id ? { ...x, type: t } : x)) })), t === 'company' ? 'اتحول لشركة: مش مطلوب تليفون ولا اسم رباعي' : 'اتحول لشخص');
   const savePhone = () => run(() => db.savePhones({ ...phones, [id]: phone.trim() }), 'اتحفظ التليفون');
-  const myPoas = poas.filter((p) => (p.ccs || []).includes(id));
+  const myPoas = isCo ? poasOf(idx.ent[id], poas) : poas.filter((p) => (p.ccs || []).includes(id)); // a company: also the POAs issued on its behalf
   const myFiles = archive.filter((f) => f.cc === id);
   const myCases = cases.filter((c) => c.cc === id).sort((a, b) => (+b.ts || 0) - (+a.ts || 0));
   const stats = boxStats(boxes, archive);
