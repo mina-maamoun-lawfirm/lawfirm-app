@@ -217,7 +217,7 @@ export function ClientModal({ id, onClose }) {
 function OfficeNames() {
   const { lists, db, can, isOwner, me } = useAdmin();
   const officeId = lists.officeCc || lists.entities.find((x) => x.type === 'office')?.id;
-  const list = lists.entities.filter((e) => e.type !== 'office' && !e.off && !e.mergedInto && !e.notOffice && e.id !== officeId && officeLike(e.name, [me?.name].filter(Boolean)));
+  const list = lists.entities.filter((e) => e.type !== 'office' && !e.off && !e.mergedInto && !e.notOffice && !e.partner && e.id !== officeId && officeLike(e.name, [me?.name].filter(Boolean)));
   if (!officeId || !list.length || !(isOwner || can('settings') || can('clients'))) return null;
   const merge = (e) => run(() => db.mergeClients(officeId, e.id), `«${e.name}» اتدمج في المكتب`);
   const notOffice = (e) => run(() => db.updateLists((cur) => ({ ...cur, entities: cur.entities.map((x) => (x.id === e.id ? { ...x, notOffice: true } : x)) })), 'تمام، هيفضل موكل');

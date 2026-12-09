@@ -34,6 +34,8 @@ service cloud.firestore {
     }
     // the office stamp and signature images (printed on the client statements): only who prints those statements reads them; only the owner changes them
     match /config/seal { allow read: if can('reports') || can('ledger_view') || can('settings'); allow write: if isOwner(); }
+    // partner offices: which clients belong to which office and how they settle — the owner only
+    match /config/partners { allow read, write: if isOwner(); }
     // client phones: the office and every active lawyer (the lawyer's search shows them)
     match /config/phones { allow read: if staff() || active(); allow write: if can('settings') || can('reports'); }
     match /public/login { allow read: if true; allow write: if can('users'); }

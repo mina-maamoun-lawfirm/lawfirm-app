@@ -36,7 +36,7 @@ export function Companies() {
   const nameOf = (id) => idx.ent[id]?.name || '؟';
   const rows = useMemo(() => {
     const k = loose(q);
-    return lists.entities.filter((e) => e.type !== 'office' && !e.off && !e.noFile && isCompany(e) && (!k || loose(e.name).includes(k)))
+    return lists.entities.filter((e) => e.type !== 'office' && !e.off && !e.noFile && !e.partner && isCompany(e) && (!k || loose(e.name).includes(k)))
       .map((e) => {
         const co = companies[e.id] || null, dues = companyDues(co, t), issues = companyIssues(e, co, { poas, cases, today: t, nameOf });
         return { e, co, dues, issues, live: cases.filter((c) => c.cc === e.id && !c.pending && !c.closed).length, rep: legalReps(co, t)[0], warn: dues.some((d) => d.level !== 'calm') || issues.length > 0 };
@@ -46,7 +46,7 @@ export function Companies() {
   }, [lists, companies, cases, poas, q, form, only]);
   const forms = [...new Set(Object.values(companies).map((c) => c.form).filter(Boolean))];
   // companies he took off this screen («مش محتاجة ملف شركة»): clients only, listed folded at the bottom to bring one back
-  const hidden = lists.entities.filter((e) => e.noFile && !e.off && isCompany(e)).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  const hidden = lists.entities.filter((e) => e.noFile && !e.partner && !e.off && isCompany(e)).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   const unhide = (e) => run(() => db.updateLists((cur) => ({ ...cur, entities: cur.entities.map((x) => (x.id === e.id ? (({ noFile, ...r }) => r)(x) : x)) })), 'رجعت لشاشة الشركات');
   return (
     <>

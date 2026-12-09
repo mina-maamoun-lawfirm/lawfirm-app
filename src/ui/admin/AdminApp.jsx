@@ -5,6 +5,7 @@ import { QuotaBar } from '../QuotaBar.jsx';
 import { UpdateBanner } from '../updates.jsx';
 import { TopEnd } from '../TopBar.jsx';
 const SHORT = { 'الموظفون والمرتبات': 'الموظفين', 'التقارير والإحصائيات': 'التقارير', 'الخزينة والحسابات': 'الحسابات', 'حساباتي الخاصة': 'حساباتي' }; // one-line names on the top bar
+import { Partners } from './Partners.jsx';
 import { setSeal } from './common.jsx';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { aliasMap, aliasRows } from '../../core/merge.js';
@@ -255,6 +256,7 @@ export function AdminApp() {
       ['bailiffs', 'المحضرين', 'mailbox', can('cases'), bfWatch.count],
       ['tasks', 'المهام', 'list-checks', can('tasks')],
       ['clients', 'الموكلين', 'briefcase', can('ledger_view') || can('clients'), pendClients + reviewEnts],
+      ['partners', 'المكاتب المتعاونة', 'handshake', isOwner],
       ['companies', 'الشركات', 'building-2', can('clients') || can('cases') || can('settings') || can('reports'), coWatch.count],
       ['portal', 'تطبيق الموكلين', 'smartphone', can('cases') || can('clients'), heldN],
       ['poas', 'دفتر التوكيلات', 'stamp', can('cases') || can('clients'), poas.filter((p) => p.pending).length],
@@ -283,7 +285,7 @@ export function AdminApp() {
   // five doors instead of one long list; each door has its pages as a second row
   const DOORS = [
     ['الرئيسية', 'house', ['dash']],
-    ['الموكلين', 'users', ['clients', 'companies', 'portal', 'poas', 'archive']],
+    ['الموكلين', 'users', ['clients', 'companies', 'partners', 'portal', 'poas', 'archive']],
     ['القضايا', 'scale', ['sess', 'done', 'cases', 'follow', 'lawyers']],
     ['الإداري', 'folder-open', ['works', 'bailiffs', 'tasks']],
     ['الموظفون والمرتبات', 'id-card', ['staff']],
@@ -302,7 +304,7 @@ export function AdminApp() {
   const openDoor = (d) => { if (d.items.length < 2) return go(d.items[0][0]); setCaseFileId(null); setLanding(d.name); };
   const [pal, setPal] = useState(false);
   useEffect(() => { const k = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPal(true); } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
-  const P = { stmts: Statements, dash: Dashboard, req: Requests, ledger: Ledger, holders: Holders, clients: Clients, companies: Companies, portal: Portal, bailiffs: Bailiffs, fees: Fees, reports: Reports, profit: Profit, bills: Bills, monthly: Monthly, staff: Staff, tasks: Tasks, sess: SessionsPage, done: DonePage, cases: CasesPage, follow: FollowPage, lawyers: LawyersPage, works: WorksPage, books: Books, ...SET_P, archive: Archive, poas: Poas }[cur];
+  const P = { stmts: Statements, dash: Dashboard, req: Requests, ledger: Ledger, holders: Holders, clients: Clients, companies: Companies, portal: Portal, bailiffs: Bailiffs, fees: Fees, reports: Reports, profit: Profit, bills: Bills, monthly: Monthly, staff: Staff, tasks: Tasks, sess: SessionsPage, done: DonePage, cases: CasesPage, follow: FollowPage, lawyers: LawyersPage, works: WorksPage, partners: Partners, books: Books, ...SET_P, archive: Archive, poas: Poas }[cur];
   const logo = settings.office?.logo;
   const openById = (id) => ctx.openCase(id);
   if (isAndroid || (!isElectron && matchMedia('(max-width: 700px)').matches)) return <AdminProvider value={ctx}><OpenCaseCtx.Provider value={openById}><div style={{ position: 'fixed', insetInline: 8, top: 'calc(8px + env(safe-area-inset-top))', zIndex: 70 }}><QuotaBar owner={isOwner} /></div><AdminMobile pendCount={pend.length} /></OpenCaseCtx.Provider></AdminProvider>;

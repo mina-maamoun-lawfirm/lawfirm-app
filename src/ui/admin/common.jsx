@@ -157,3 +157,33 @@ export function clientStatementHtml({ office = {}, client, period, sheet, idx, d
   </body></html>`;
 }
 export const printClientStatement = (args, fileName, opts) => htmlToPdf(clientStatementHtml(args), fileName, opts);
+
+/** A partner office's statement: what its clients cost by the settlement options, money it paid, the balance; then each client's spending. */
+export function partnerStatementHtml({ office = {}, name, period, sheet, clientName }) {
+  const logo = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(office.logo || '') ? `<img src="${office.logo}" style="width:74px;height:74px;object-fit:contain">` : '';
+  const color = /^#[0-9a-fA-F]{3,8}$/.test(office.color || '') ? office.color : '#00463c';
+  const s = sheet, due = s.due;
+  const amt = (v) => `${v < 0 ? '(' : ''}${money2(Math.abs(v))}${v < 0 ? ')' : ''}`;
+  const lines = s.lines.filter((x) => x.amt).map((x, i) => `<tr><td class="c">${i + 1}</td><td>${esc(x.label)}${x.count ? ` — ${x.count}` : ''}</td><td class="n">${amt(x.amt)}</td></tr>`).join('') || '<tr><td></td><td>لا توجد حركات في هذه الفترة</td><td></td></tr>';
+  const cl = s.byClient.filter((x) => x.exp).map((x, i) => `<tr><td class="c">${i + 1}</td><td>${esc(clientName(x.cc))}</td><td class="n">${money2(x.exp)}</td></tr>`).join('');
+  return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف حساب ${esc(name)}</title><style>
+  @page{size:A4;margin:16mm 14mm}
+  body{font-family:'IBM Plex Sans Arabic','Segoe UI',Tahoma,sans-serif;color:#111;font-size:13.5px;margin:0}
+  .hd{text-align:center;border-bottom:3px solid ${color};padding-bottom:10px;margin-bottom:16px}.hd h1{font-size:19px;margin:6px 0 2px}.hd div{line-height:1.6}
+  h2{font-size:16px;text-align:center;margin:8px 0 2px}.meta{text-align:center;color:#444;margin-bottom:14px}
+  table{width:100%;border-collapse:collapse;margin-bottom:14px}th,td{border:1px solid #9fb5ad;padding:7px 9px;text-align:right}
+  th{background:${color};color:#fff}td.n{text-align:left;direction:ltr;white-space:nowrap;width:26%}td.c{text-align:center;width:8%}
+  tr.t td{font-weight:700;background:#eef3f1}tr.due td{font-weight:700;font-size:15px;background:#fff7e0}
+  .foot{margin-top:28px;color:#444;font-size:12px;display:flex;justify-content:space-between;align-items:flex-end}
+  </style></head><body>
+  <div class="hd">${logo}<h1>${esc(office.name || 'مكتب مينا مأمون للاستشارات القانونية')}</h1><div>${esc(office.owner || 'الأستاذ المستشار مينا مأمون')}</div><div>${esc(office.title || 'المحامي بالاستئناف العالي ومجلس الدولة')}</div></div>
+  <h2>كشف حساب / ${esc(name)}</h2><div class="meta">${esc(period)}</div>
+  <table><thead><tr><th class="c">م</th><th>البيــــــان</th><th class="n">المبلغ</th></tr></thead><tbody>
+  ${s.prevDue ? `<tr><td></td><td>رصيد سابق (${s.prevDue > 0 ? 'مستحق لنا' : 'لصالحكم'})</td><td class="n">${money2(Math.abs(s.prevDue))}</td></tr>` : ''}
+  ${lines}
+  <tr class="due"><td></td><td>الرصيد المستحق ${due > 0 ? '(مستحق لنا)' : due < 0 ? '(لصالحكم)' : ''}</td><td class="n">${money2(Math.abs(due))}</td></tr>
+  </tbody></table>
+  ${cl ? `<h2>مصاريف الموكلين في الفترة</h2><table><thead><tr><th class="c">م</th><th>الموكل</th><th class="n">المصاريف</th></tr></thead><tbody>${cl}</tbody></table>` : ''}
+  <div class="foot"><span>تاريخ الإصدار: ${esc(fmtDateLong(today()))}</span>${signSpot()}</div>
+  </body></html>`;
+}

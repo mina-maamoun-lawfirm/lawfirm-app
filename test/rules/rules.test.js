@@ -143,6 +143,12 @@ describe('the owner', () => {
     await assertFails(getDoc(doc(as('law1'), 'config/seal')));
     await assertFails(setDoc(doc(as('law1'), 'config/seal'), { on: true }));
   });
+  test('partner offices: only the owner reads and writes them', async () => {
+    await assertSucceeds(setDoc(doc(as('owner'), 'config/partners'), { map: { g: { clients: ['a'] } } }));
+    await assertSucceeds(getDoc(doc(as('owner'), 'config/partners')));
+    await assertFails(getDoc(doc(as('law1'), 'config/partners')));
+    await assertFails(setDoc(doc(as('law1'), 'config/partners'), { map: {} }));
+  });
 });
 
 describe('a client (phone app)', () => {

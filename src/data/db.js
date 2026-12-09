@@ -85,6 +85,9 @@ export function createDb(F, fs) {
     watchSettings: (cb, err) => snap(d('config', 'settings'), (s) => cb(data(s) || {}), err),
     // the office stamp and signature images: kept apart from settings so lawyers never receive them
     watchSeal: (cb, err) => snap(d('config', 'seal'), (s) => cb(data(s) || {}), err),
+    // partner offices (المكاتب المتعاونة): their clients, settlement options and hand-written lines — the owner only
+    watchPartners: (cb, err) => snap(d('config', 'partners'), (s) => cb((data(s) || {}).map || {}), err),
+    savePartners: (map) => F.setDoc(d('config', 'partners'), { map: JSON.parse(JSON.stringify(map)) }),
     saveSeal: (v) => F.setDoc(d('config', 'seal'), v),
     saveSettings: (s) => { const { _ok, ...rest } = s || {}; return F.setDoc(d('config', 'settings'), rest, { merge: true }); },
     watchPhones: (cb, err) => snap(d('config', 'phones'), (s) => cb(data(s)?.map || {}), err),
