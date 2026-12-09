@@ -204,16 +204,13 @@ export function CompanyFile({ id, onClose }) {
         {co.reg?.date && (() => { const nx = regNext(co); const past = regRenewals(co.reg.date, today()).filter((d) => d < nx); return <div class="mute" style={{ fontSize: 13 }}>التجديدات: {[...past.map((d) => fmtDate(d)), nx ? `${fmtDate(nx)} (الجاي)` : ''].filter(Boolean).join(' ← ') || '—'}</div>; })()}
       </section>
 
-      <section class="card form" style={{ marginBottom: 10 }}>
-        <h3 class="sh"><Icon name="building" />بيانات عامة</h3>
-        <Field label="المقر / المحل المختار للإعلانات"><input value={co.address || ''} onInput={(e) => up('address', e.target.value)} disabled={!edit} /></Field>
-        <Field label="النشاط"><input value={co.activity || ''} onInput={(e) => up('activity', e.target.value)} disabled={!edit} /></Field>
-        <div class="f2"><Field label="رأس المال"><input value={co.capital || ''} onInput={(e) => up('capital', e.target.value)} disabled={!edit} /></Field><Field label="تاريخ التأسيس"><DateInput value={co.founded || ''} onInput={(e) => up('founded', e.target.value)} disabled={!edit} /></Field></div>
-        {form === 'sa' && <div class="f2">
+      {form === 'sa' && <section class="card form" style={{ marginBottom: 10 }}>
+        <h3 class="sh"><Icon name="calendar-clock" />الجمعية العامة</h3>
+        <div class="f2">
           <Field label="نهاية السنة المالية" hint="منها بيتحسب ميعاد الجمعية العامة"><select value={co.fyEnd || ''} onChange={(e) => up('fyEnd', +e.target.value || '')} disabled={!edit}><option value="">مش محددة</option>{MONTHS.map((m, i) => <option key={m} value={i + 1}>{'آخر '}{m}</option>)}</select></Field>
           <Field label="آخر جمعية عامة اتعقدت" hint="لازم تتعقد خلال ٦ شهور من نهاية السنة المالية">{date('ga', 'last')}</Field>
-        </div>}
-      </section>
+        </div>
+      </section>}
 
       <section class="card" style={{ marginBottom: 10 }}>
         <div class="row" style={{ justifyContent: 'space-between' }}>
