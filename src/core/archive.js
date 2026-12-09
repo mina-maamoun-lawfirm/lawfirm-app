@@ -55,6 +55,8 @@ export function matchEntity(entities, name) {
 export function officeLike(name, owners = []) {
   const c = words(name); const n = c.join(' '); if (!n) return false;
   if (/^(ال)?مكتب$/.test(n)) return true;
+  // old ledger names for the office's own expenses: «مصروف يتحمله المكتب»، «على حساب المكتب»، «مصروفات المكتب»
+  if (/(يتحمله|يتحملها|علي|على|حساب|مصاريف|مصروفات|مصروف) (ال)?مكتب(\s|$)/.test(n)) return true;
   if (/^(ال)?مكتب (ال)?(مستشار|استاذ|استاذه|استاذة|محامي|محاميه|دكتور|اساتذه|اساتذة)(\s|$)/.test(n)) return true;
   return owners.some((o) => { const w = words(o); return w.length >= 2 && c.length >= Math.max(3, w.length) && w.every((x, i) => sim(x, c[i]) >= 0.85); });
 }

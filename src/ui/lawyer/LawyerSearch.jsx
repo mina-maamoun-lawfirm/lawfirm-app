@@ -73,7 +73,7 @@ export function SearchPalette({ data, pages = [], onCase, onClient, onPoa, onFil
 }
 
 /** A client: his phones (call / WhatsApp) and his cases and works. */
-export function ClientCard({ id, data, onCase, onClose }) {
+export function ClientCard({ id, data, onCase, onClose, onEdit }) {
   const { idx } = useApp();
   const e = idx.ent[id];
   const nums = phonesOf(data.phones[id]);
@@ -84,6 +84,17 @@ export function ClientCard({ id, data, onCase, onClose }) {
   return (
     <Modal title={e?.name || 'موكل'} onClose={onClose} wide>
       <div class="form">
+        <section class="card" style={{ display: 'grid', gap: 6 }}>
+          <div class="f2" style={{ fontSize: 15 }}>
+            <div><span class="mute">الاسم: </span><b>{e?.name}</b></div>
+            <div><span class="mute">النوع: </span>{e?.type === 'company' ? 'شركة' : 'شخص'}</div>
+            {e?.note && <div><span class="mute">ملاحظات: </span>{e.note}</div>}
+          </div>
+          {onEdit && <div class="row" style={{ gap: 6, justifyContent: 'flex-start' }}>
+            <button class="btn sm pri" onClick={() => onEdit(id)}><Icon name="pencil" size={15} />اقترح تعديل البيانات</button>
+            <small class="mute">التعديل بيتبعت للمكتب يعتمده، والمسح من المكتب بس.</small>
+          </div>}
+        </section>
         {nums.length ? nums.map((n) => <div key={n} class="act" style={{ flexWrap: 'wrap' }}>
           <b class="num" dir="ltr" style={{ fontSize: 18 }}>{n}</b>
           <span class="row" style={{ gap: 6 }}><a class="btn sm pri" href={`tel:${phoneDigits(n)}`}><Icon name="phone" size={16} />اتصل</a><button class="btn sm" onClick={() => openExternal(waLink(n))}><Icon name="message-circle" size={16} />واتساب</button><button class="btn sm" onClick={() => { try { navigator.clipboard.writeText(n); } catch { /* ignore */ } }}>انسخ</button></span>

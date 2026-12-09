@@ -238,7 +238,7 @@ function LawyerMain() {
   const palData = { cases, sessions, poas, archive, phones };
   const searchModals = (<>
     {pal && <SearchPalette data={palData} pages={palPages} go={go} onCase={setOpenCase} onClient={setClientId} onPoa={(id) => setPoaView(poas.find((x) => x.id === id) || null)} onFile={(id) => setFileView(archive.find((x) => x.id === id) || null)} onClose={() => setPal(false)} />}
-    {clientId && <ClientCard id={clientId} data={palData} onCase={setOpenCase} onClose={() => setClientId(null)} />}
+    {clientId && <ClientCard id={clientId} data={palData} onCase={setOpenCase} onClose={() => setClientId(null)} onEdit={(cid) => { const en = idx.ent[cid]; setClientId(null); setAddCl({ editEnt: { id: cid, name: en?.name || '', type: en?.type || 'person', phone: phones[cid] || '', ...(en?.type === 'company' ? { company: companies[cid] || {} } : {}) } }); }} />}
     {poaView && <PoaCard p={poaView} onClose={() => setPoaView(null)} />}
     {fileView && <FileCard f={fileView} onClose={() => setFileView(null)} />}
   </>);
@@ -473,7 +473,7 @@ export function NewClientModal({ onClose, onDone, initType = 'person', editEnt =
     let id;
     if (isEdit) { id = editEnt.id; } else {
       const k = n.replace(/\s+/g, ' ');
-      const same = lists.entities.find((e) => e.name.replace(/\s+/g, ' ') === k);
+      const same = lists.entities.find((e) => !e.off && !e.mergedInto && e.name.replace(/\s+/g, ' ') === k);
       if (same) { toast('الاسم ده موجود، اخترناه'); return onDone ? onDone(same.id) : onClose(); }
       id = 'e' + Date.now().toString(36);
     }
@@ -500,7 +500,7 @@ export function NewClientModal({ onClose, onDone, initType = 'person', editEnt =
           <Field label="مكتب السجل"><input value={regOffice} onInput={(e) => setRegOffice(e.target.value)} /></Field>
           <Field label="تاريخ القيد في السجل التجاري"><input type="date" value={regDate} onInput={(e) => setRegDate(e.target.value)} /></Field>
           <Field label="الممثل القانوني"><input value={rep} list="client-names" onInput={(e) => setRep(e.target.value)} placeholder={co0.notes ? 'موجود في الملاحظات' : 'اختر من الموكلين أو اكتب الاسم'} /></Field>
-          <datalist id="client-names">{(lists.entities || []).filter((e) => e.type !== 'company').map((e) => <option key={e.id} value={e.name} />)}</datalist>
+          <datalist id="client-names">{(lists.entities || []).filter((e) => e.type !== 'company' && e.type !== 'office' && !e.off && !e.mergedInto).map((e) => <option key={e.id} value={e.name} />)}</datalist>
         </>}
         <Field label="ملاحظات"><textarea value={note} onInput={(e) => setNote(e.target.value)} /></Field>
         <small class="mute">{isEdit ? 'التعديلات هتتبعت للمكتب للاعتماد.' : 'تقدر تسجل عليه مصاريف وقضايا على طول. المكتب هيراجع كل البيانات ويعتمدها.'}</small>
@@ -526,7 +526,7 @@ export function LawyerClients({ phones = {}, myClients = [], cases = [], poas = 
   const [q, setQ] = useState(''); const [lim, setLim] = useState(150);
   const counts = useMemo(() => clientCounts(cases, poas, archive), [cases, poas, archive]);
   const pend = (myClients || []).filter((x) => x.status === 'pending' && x.type !== 'company');
-  const list = useMemo(() => { const k = loose(q); return (lists.entities || []).filter((e) => e.type !== 'company' && e.type !== 'office' && e.id !== lists.officeCc && (!k || loose(e.name).includes(k) || (phones[e.id] || '').includes(q))).sort((a, b) => a.name.localeCompare(b.name, 'ar')); }, [lists, q, phones]);
+  const list = useMemo(() => { const k = loose(q); return (lists.entities || []).filter((e) => e.type !== 'company' && e.type !== 'office' && !e.off && !e.mergedInto && e.id !== lists.officeCc && (!k || loose(e.name).includes(k) || (phones[e.id] || '').includes(q))).sort((a, b) => a.name.localeCompare(b.name, 'ar')); }, [lists, q, phones]);
   return (
     <div class="page">
       {pend.length > 0 && <div class="card" style={{ border: '1px solid #ef9f27' }}><b><Icon name="clock" /> مستني اعتماد المكتب ({toArDigits(pend.length)})</b>{pend.map((x) => <div key={x.id} class="mute" style={{ fontSize: 13 }}>{x.name}</div>)}</div>}
@@ -559,7 +559,7 @@ export function LawyerCompanies({ companies = {}, phones = {}, myClients = [], c
   const [q, setQ] = useState(''); const [lim, setLim] = useState(150);
   const live = useMemo(() => { const o = {}; for (const c of cases) if (!c.pending && !c.closed && c.cc) o[c.cc] = (o[c.cc] || 0) + 1; return o; }, [cases]);
   const pend = (myClients || []).filter((x) => x.status === 'pending' && x.type === 'company');
-  const list = useMemo(() => { const k = loose(q); return (lists.entities || []).filter((e) => e.type === 'company' && (!k || loose(e.name).includes(k))).sort((a, b) => a.name.localeCompare(b.name, 'ar')); }, [lists, q]);
+  const list = useMemo(() => { const k = loose(q); return (lists.entities || []).filter((e) => e.type === 'company' && !e.off && !e.mergedInto && (!k || loose(e.name).includes(k))).sort((a, b) => a.name.localeCompare(b.name, 'ar')); }, [lists, q]);
   return (
     <div class="page">
       {pend.length > 0 && <div class="card" style={{ border: '1px solid #ef9f27' }}><b><Icon name="clock" /> مستني اعتماد المكتب ({toArDigits(pend.length)})</b>{pend.map((x) => <div key={x.id} class="mute" style={{ fontSize: 13 }}>{x.name}</div>)}</div>}

@@ -94,6 +94,7 @@ export function Clients() {
       </Top>
       <div class="page">
         <PendingClients />
+        <OfficeNames />
         <ReviewLinks />
         <div class="card row">
           <input placeholder="دوّر بالاسم أو التليفون" value={q} onInput={(e) => setQ(e.target.value)} style={{ flex: '2 1 240px' }} />
@@ -130,6 +131,27 @@ export function ClientModal({ id, onClose }) {
   const [tab, setTab] = useState('cases');
   const [sdir, setSdir] = useSortDir('clientCases');
   const [openP, setOpenP] = useState(null), [openF, setOpenF] = useState(null);
+  const ent = idx.ent[id] || {};
+  const canEdit = (can('clients') || can('settings')) && ent.type !== 'office';
+  const [ed, setEd] = useState(null); // the edit form: {name, type, phone, note}
+  const startEdit = () => setEd({ name: ent.name || '', type: isCompany(ent) ? 'company' : 'person', phone: phones[id] || '', note: ent.note || '' });
+  const saveEdit = async () => {
+    const n = ed.name.trim().replace(/\s+/g, ' '); if (n.length < 3) return toast('اكتب الاسم كامل');
+    if (lists.entities.some((e) => e.id !== id && !e.off && loose(e.name) === loose(n))) return toast('فيه موكل تاني بنفس الاسم ده — ادمجهم من «ادمج اسمين»');
+    const ok = await run(async () => {
+      await db.updateLists((cur) => ({ ...cur, entities: cur.entities.map((x) => (x.id === id ? (({ note, ...r }) => ({ ...r, name: n, type: ed.type, ...(ed.note.trim() ? { note: ed.note.trim() } : {}) }))(x) : x)) }));
+      if ((phones[id] || '') !== ed.phone.trim()) { const m = { ...phones }; if (ed.phone.trim()) m[id] = ed.phone.trim(); else delete m[id]; await db.savePhones(m); }
+    }, 'اتحفظت البيانات');
+    if (ok) { setPhone(ed.phone.trim()); setEd(null); }
+  };
+  // a client can be deleted only when nothing is tied to him; otherwise he is merged into the right one
+  const { rows = [], fees = [], requests = [] } = useAdmin();
+  const links = cases.filter((c) => c.cc === id).length + poas.filter((p) => (p.ccs || []).includes(id)).length + archive.filter((f) => f.cc === id).length
+    + rows.filter((r) => r.cc === id).length + fees.filter((f) => f.cc === id).length + requests.filter((r) => r.cc === id).length;
+  const del = () => (links ? toast(`مربوط بيه ${toArDigits(links)} حاجة (قضايا أو توكيلات أو حركات) — مايتمسحش. لو مكرر ادمجه في الاسم الصح من «ادمج اسمين»`)
+    : run(async () => { await db.updateLists((cur) => ({ ...cur, entities: cur.entities.filter((x) => x.id !== id) })); if (phones[id]) { const m = { ...phones }; delete m[id]; await db.savePhones(m); } if (companies[id]) await db.deleteCompany(id); }, 'اتمسح').then((ok) => ok !== false && onClose()));
+  const officeId = lists.officeCc || lists.entities.find((x) => x.type === 'office')?.id;
+  const toOffice = () => run(() => db.mergeClients(officeId, id), 'اتدمج في المكتب: كل حركاته بقت على المكتب').then(() => onClose());
   const setType = (t) => run(() => db.updateLists((cur) => ({ ...cur, entities: cur.entities.map((x) => (x.id === id ? { ...x, type: t } : x)) })), t === 'company' ? 'اتحول لشركة: مش مطلوب تليفون ولا اسم رباعي' : 'اتحول لشخص');
   const savePhone = () => run(() => db.savePhones({ ...phones, [id]: phone.trim() }), 'اتحفظ التليفون');
   const myPoas = poas.filter((p) => (p.ccs || []).includes(id));
@@ -139,6 +161,30 @@ export function ClientModal({ id, onClose }) {
   const iss = useClientIssues().byId[id] || [];
   return (
     <Modal title={idx.ent[id]?.name} onClose={onClose} wide>
+      <section class="card" style={{ marginBottom: 10 }}>
+        {!ed ? <>
+          <div class="f2" style={{ fontSize: 15 }}>
+            <div><span class="mute">الاسم: </span><b>{ent.name}</b></div>
+            <div><span class="mute">النوع: </span>{ent.type === 'office' ? 'المكتب' : isCompany(ent) ? 'شركة' : 'شخص'}</div>
+            <div><span class="mute">التليفون: </span><span class="num" dir="ltr">{phones[id] || '—'}</span></div>
+            {ent.note && <div><span class="mute">ملاحظات: </span>{ent.note}</div>}
+            {ent.aka?.length > 0 && <div><span class="mute">أسماء تانية اتدمجت فيه: </span>{ent.aka.join('، ')}</div>}
+          </div>
+          {canEdit && <div class="row" style={{ gap: 6, marginTop: 8, justifyContent: 'flex-start' }}>
+            <button class="btn sm pri" onClick={startEdit}><Icon name="pencil" size={15} />تعديل البيانات</button>
+            <SureButton cls="btn sm bad" onClick={del}>مسح الموكل</SureButton>
+            {officeId && <SureButton cls="btn sm" armed="دوس تاني: كل حركاته هتبقى على المكتب" onClick={toOffice}><Icon name="building-2" size={15} />ده المكتب — ادمجه فيه</SureButton>}
+          </div>}
+        </> : <div class="form">
+          <Field label="الاسم"><input value={ed.name} onInput={(e) => setEd({ ...ed, name: e.target.value })} autofocus /></Field>
+          <div class="f2">
+            <Field label="النوع"><div class="seg"><button type="button" aria-pressed={ed.type === 'person'} onClick={() => setEd({ ...ed, type: 'person' })}>شخص</button><button type="button" aria-pressed={ed.type === 'company'} onClick={() => setEd({ ...ed, type: 'company' })}>شركة</button></div></Field>
+            <Field label="التليفون (للواتساب)"><input value={ed.phone} onInput={(e) => setEd({ ...ed, phone: e.target.value })} inputmode="tel" dir="ltr" /></Field>
+          </div>
+          <Field label="ملاحظات"><input value={ed.note} onInput={(e) => setEd({ ...ed, note: e.target.value })} /></Field>
+          <div class="acts" style={{ justifyContent: 'flex-start' }}><button class="btn pri" onClick={saveEdit}>حفظ</button><button class="btn" onClick={() => setEd(null)}>إلغاء</button></div>
+        </div>}
+      </section>
       {iss.length > 0 && <div class="alert amber" style={{ marginBottom: 8 }}><Icon name="triangle-alert" /><span><b>بيانات ناقصة:</b> {iss.join(' · ')}</span></div>}
       {(isCo || inCos.length > 0) && <div class="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
         {isCo && <button class="btn sm fixed" onClick={() => setCoId(id)}><Icon name="building-2" size={15} />ملف الشركة: الممثل القانوني والمواعيد</button>}
@@ -147,8 +193,6 @@ export function ClientModal({ id, onClose }) {
       </div>}
       <div class="row" style={{ gap: 8, marginBottom: 10, justifyContent: 'space-between' }}>
         <div class="seg" style={{ flex: 'none', flexWrap: 'nowrap' }}>{[['cases', `القضايا (${toArDigits(myCases.length)})`], ['poa', `التوكيلات (${toArDigits(myPoas.length)})`], ['arch', `ملفات الحفظ (${toArDigits(myFiles.length)})`]].map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
-        {(can('clients') || can('settings')) && idx.ent[id] && idx.ent[id].type !== 'office' && <div class="seg" title="النوع" style={{ flex: 'none', flexWrap: 'nowrap' }}>{[['person', 'شخص'], ['company', 'شركة']].map(([t, l]) => <button key={t} aria-pressed={(isCompany(idx.ent[id]) ? 'company' : 'person') === t} onClick={() => setType(t)}>{l}</button>)}</div>}
-        {(can('settings') || can('reports')) && <span class="row" style={{ gap: 6 }}><input value={phone} onInput={(e) => setPhone(e.target.value)} placeholder={isCompany(idx.ent[id]) ? 'تليفون (اختياري)' : 'تليفون الموكل (للواتساب)'} style={{ width: 170 }} inputmode="tel" /><button class="btn sm" onClick={savePhone}>حفظ</button></span>}
       </div>
       {tab === 'cases' && myCases.length > 1 && <div class="row" style={{ justifyContent: 'flex-end' }}><SortToggle value={sdir} onChange={setSdir} /></div>}
       {tab === 'cases' && (myCases.length ? <div class="list">{byDir(myCases, sdir).map((c) => <button key={c.id} class="act" style={{ width: '100%', background: 'none', border: 0, textAlign: 'start', font: 'inherit', cursor: 'pointer' }} onClick={() => { onClose(); openCase(c); }}><span><b>{caseTitle(c)}</b><br /><small class="mute">{c.work ? c.court : `${c.court || ''}${c.opponent ? ` · ضد ${c.opponent}` : ''}`}</small></span><span class={'tag' + (c.pending ? ' amber' : c.closed ? '' : ' green')}>{c.pending ? 'مستنية اعتماد' : c.closed ? 'منتهية' : 'مفتوحة'}</span></button>)}</div> : <Empty>مفيش قضايا للموكل ده</Empty>)}
@@ -165,6 +209,26 @@ export function ClientModal({ id, onClose }) {
       {openP && <PoaModal p0={openP.id ? openP : { ...openP, id: undefined }} poas={poas} entities={lists.entities} cases={cases} settings={settings} db={db} by={user.uid} onClose={() => setOpenP(null)} />}
       {openF && <ArchiveModal f0={openF.id ? openF : { ...openF }} files={archive} boxes={stats} entities={lists.entities} settings={settings} db={db} by={user.uid} idx={idx} onClose={() => setOpenF(null)} />}
     </Modal>
+  );
+}
+
+/** Names from the old data that mean the office itself («مصروف يتحمله المكتب»…) but were entered as clients: merged into the office
+ *  (their money moves then count on the office), or marked «ده موكل فعلًا» so they stop showing here. */
+function OfficeNames() {
+  const { lists, db, can, isOwner, me } = useAdmin();
+  const officeId = lists.officeCc || lists.entities.find((x) => x.type === 'office')?.id;
+  const list = lists.entities.filter((e) => e.type !== 'office' && !e.off && !e.mergedInto && !e.notOffice && e.id !== officeId && officeLike(e.name, [me?.name].filter(Boolean)));
+  if (!officeId || !list.length || !(isOwner || can('settings') || can('clients'))) return null;
+  const merge = (e) => run(() => db.mergeClients(officeId, e.id), `«${e.name}» اتدمج في المكتب`);
+  const notOffice = (e) => run(() => db.updateLists((cur) => ({ ...cur, entities: cur.entities.map((x) => (x.id === e.id ? { ...x, notOffice: true } : x)) })), 'تمام، هيفضل موكل');
+  return (
+    <div class="card" style={{ border: '2px solid #ef9f27' }}>
+      <b><Icon name="building-2" /> أسماء شكلها المكتب نفسه ومتسجلة كموكل ({toArDigits(list.length)})</b>
+      <div class="mute" style={{ fontSize: 13, margin: '4px 0' }}>«ادمجه في المكتب» بينقل كل حركاته وقضاياه للمكتب ويشيله من قايمة الموكلين. لو هو موكل فعلًا دوس «ده موكل».</div>
+      {list.map((e) => <div key={e.id} class="act"><b>{e.name}</b><span class="row fixed" style={{ gap: 6 }}>
+        <SureButton cls="btn sm pri" onClick={() => merge(e)}>ادمجه في المكتب</SureButton>
+        <button class="btn sm" onClick={() => notOffice(e)}>ده موكل</button></span></div>)}
+    </div>
   );
 }
 
