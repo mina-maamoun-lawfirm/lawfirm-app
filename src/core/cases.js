@@ -67,7 +67,9 @@ export function openDeadlines(sessions, today) {
 export const missingDecisions = (sessions, today) => sessions.filter((s) => s.status !== 'done' && !s.pd && s.d < today).sort((a, b) => (a.d < b.d ? -1 : 1));
 
 export const WORK_DONE = 'انتهى العمل';
-export const caseTitle = (c) => (!c ? '' : c.work ? `${c.workType || 'عمل إداري'}${c.subject ? ' — ' + c.subject : ''}` : `${c.no || '؟'}${c.year ? ' لسنة ' + c.year : ''}${c.kind ? ' ' + c.kind : ''}`);
+/** A work's name: its type and subject; a type of «أخرى» (or none) says nothing, so the subject alone. */
+export const workTitle = (c) => { const t = c.workType && c.workType !== 'أخرى' ? c.workType : ''; return t && c.subject ? `${t} — ${c.subject}` : (t || c.subject || 'عمل إداري'); };
+export const caseTitle = (c) => (!c ? '' : c.work ? workTitle(c) : `${c.no || '؟'}${c.year ? ' لسنة ' + c.year : ''}${c.kind ? ' ' + c.kind : ''}`);
 
 // ---------- sessions grouped by case, built once per sessions array (an office has thousands of each:
 // filtering all sessions again for every case made big screens take seconds)

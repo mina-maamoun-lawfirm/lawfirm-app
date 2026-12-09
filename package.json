@@ -1,6 +1,6 @@
 {
   "name": "mina-maamoun-lawfirm",
-  "version": "3.0.27",
+  "version": "3.0.28",
   "clientVersion": "1.1.0",
   "description": "حسابات مكتب مينا مأمون للمحاماة",
   "main": "electron/main.cjs",

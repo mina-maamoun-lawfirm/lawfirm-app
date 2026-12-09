@@ -28,7 +28,6 @@ function facts(x, idx, me) {
   const lastTxt = last ? `${last.decision || ''}${last.judgment ? ` (${last.judgment.outcome})` : ''} · ${fmtDate(last.d)}` : '';
   if (c.work) return [
     ['الموكل', idx.ent[c.cc]?.name], ['الجهة', c.court], ['الموضوع', c.subject], ['رقم الطلب', c.no ? `${c.no}${c.year ? ' / ' + c.year : ''}` : ''],
-    ['الخطوات', p?.steps.length ? `${toArDigits(p.done.length)} / ${toArDigits(p.steps.length)}${p.next ? ` · الجاية: ${p.next}` : ''}` : ''],
     ['المتابعة الجاية', nextTxt], ['المطلوب', next?.need], ['آخر متابعة', lastTxt], ['المحامي', who], ['مكان الملف', c.box],
   ].filter(([, v]) => v);
   return [

@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useApp, Icon, Modal, run, toast, useSortDir, SortToggle, byDir } from '../kit.jsx';
 import { fmtDate, today, toArDigits } from '../format.js';
 import { loose } from '../../core/lists.js';
-import { addDays, caseTitle, openDeadlines, courtSessions } from '../../core/cases.js';
+import { addDays, caseTitle, openDeadlines, courtSessions, workSessions } from '../../core/cases.js';
 import { DecisionModal } from '../Decision.jsx';
 import { CaseForm, emptyCase, WorkForm, emptyWork } from '../CaseForm.jsx';
 import { legalLists, canonCourt, toRecord } from '../../core/legal.js';
@@ -56,6 +56,9 @@ export function MySessions({ sessions: allS, cases: allC, onExp, all = [], me, e
   const { db, user, settings, idx, can, lists } = useApp();
   // court sessions and court cases only: the administrative works and their follow-ups have their own page (الأعمال الإدارية)
   const sessions = courtSessions(allS, allC);
+  // the works' follow-ups of the day show under the roll (with their own heading), not mixed with the court sessions
+  const worksS = useMemo(() => workSessions(allS, allC), [allS, allC]);
+  const wIdx = useMemo(() => Object.fromEntries(allC.filter((c) => c.work).map((c) => [c.id, c])), [allC]);
   const cases = useMemo(() => allC.filter((c) => !c.work), [allC]);
   const [dec, setDec] = useState(null), [q, setQ] = useState('');
   const [view, setView] = useFileView();
@@ -82,7 +85,7 @@ export function MySessions({ sessions: allS, cases: allC, onExp, all = [], me, e
     <SubNav title="القضايا والجلسات" items={TABS} cur={tab} set={setTab} />
     {tab === 'sess' && <>
       {dls.map((x) => <div key={x.session.id} class={'alert ' + (x.left <= 3 ? 'red' : 'amber')}><Icon name="gavel" />آخر ميعاد {x.name} في <CaseLink id={x.session.caseId} strong={false}>{x.session.title}</CaseLink>: <b>{fmtDate(x.due)}</b></div>)}
-      <TomorrowRoll mine={mineS} all={sessions} cIdx={cIdx} onOpen={setOpenCase} />
+      <TomorrowRoll mine={mineS} all={sessions} cIdx={cIdx} onOpen={setOpenCase} works={worksS} wIdx={wIdx} />
       <div class="card" style={{ display: 'grid', gap: 8 }}><b><Icon name="gavel" /> ما تم بالجلسات — المكتب كله</b><SessionsDone sessions={sessions} cases={cases} canCases={can('cases')} showLawyer /></div>
       <div class="card"><span style={{ float: 'left' }}><SortToggle value={updir} onChange={setUpdir} labels={['الأبعد أولًا', 'الأقرب أولًا']} /></span><b><Icon name="calendar-days" /> الجلسات الجاية في المكتب</b> <small class="mute">({upDays === 14 ? 'الأسبوعين الجايين' : `الـ${toArDigits(upDays)} يوم الجايين`})</small>
         {!up.length && <div class="mute" style={{ padding: 8 }}>مفيش جلسات جاية متسجلة.</div>}

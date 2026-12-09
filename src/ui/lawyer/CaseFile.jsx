@@ -15,7 +15,7 @@ import { TREASURY } from '../../core/calc.js';
 import { diffCase, KINDS, sessionProblem } from '../../core/edits.js';
 import { editLines } from '../editText.js';
 import { SessionInfo } from '../SessionInfo.jsx';
-import { caseTimeline, stepRows } from '../../core/lawyerSessions.js';
+import { caseTimeline } from '../../core/lawyerSessions.js';
 
 const ST_TAG = { open: '', reserved: 'amber', judged: 'green', struck: 'red', stopped: 'red', closed: '' };
 
@@ -92,7 +92,7 @@ export function CaseFile({ id, cases, sessions, edits = [], extraEnts = [], arch
   return (
     <Modal title={caseTitle(c)} onClose={onClose} wide>
       {mode === 'view' && <div class="form">
-        <div class="row" style={{ gap: 6 }}>{c.pending ? <span class="tag amber">مستنية اعتماد المكتب</span> : <span class={'tag ' + ST_TAG[status]}>{CASE_STATUS[status]}</span>}{c.degree && <span class="tag">{c.degree}</span>}{!follows && <span class="tag">مش متعيّنة عليك</span>}</div>
+        <div class="row" style={{ gap: 6 }}>{c.pending ? <span class="tag amber">{c.work ? 'مستني اعتماد المكتب' : 'مستنية اعتماد المكتب'}</span> : <span class={'tag ' + ST_TAG[status]}>{c.work ? (status === 'closed' ? 'خلص' : 'شغال') : CASE_STATUS[status]}</span>}{c.degree && <span class="tag">{c.degree}</span>}{!follows && <span class="tag">مش متعيّنة عليك</span>}</div>
         {!c.work && <div class="kboxes">
           <div class="kbox"><h4><Icon name="users-round" size={15} />الموكلين</h4><b>{idx.ent[c.cc]?.name || '—'}</b>{c.clientRole ? <small class="mute">{c.clientRole}</small> : null}</div>
           <div class="kbox mid">
@@ -102,11 +102,19 @@ export function CaseFile({ id, cases, sessions, edits = [], extraEnts = [], arch
           </div>
           <div class="kbox"><h4><Icon name="user-round-x" size={15} />الخصوم</h4><b>{c.opponent || '—'}</b>{c.oppRole ? <small class="mute">{c.oppRole}</small> : null}</div>
         </div>}
+        {c.work && <div class="kboxes">
+          <div class="kbox"><h4><Icon name="users-round" size={15} />الموكل</h4><b>{idx.ent[c.cc]?.name || '—'}</b></div>
+          <div class="kbox mid">
+            <div><small class="mute">المتابعة الجاية</small>{nextS ? <b>{fmtDate(nextS.d)}</b> : <b class="mute">مفيش حاجة جاية</b>}</div>
+            <div><small class="mute">آخر ما تم</small>{lastS ? <b>{lastS.decision} <span class="mute num">{fmtDate(lastS.d)}</span></b> : <b class="mute">لسه مفيش</b>}</div>
+            {c.no ? <div><small class="mute">رقم الطلب / الملف</small><b class="num">{c.no}{c.year ? ' / ' + c.year : ''}</b></div> : null}
+          </div>
+          <div class="kbox"><h4><Icon name="landmark" size={15} />الجهة</h4><b>{c.court || '—'}</b><small class="mute">{c.workType && c.workType !== 'أخرى' ? c.workType : 'عمل إداري'}</small></div>
+        </div>}
         {[...waiting, ...rejected].map((e) => <Prop key={e.id} e={e} />)}
         {c.work && inoLabel(c) && <div style={{ fontSize: 15 }}><span class="mute">رقم الملف الداخلي: </span><b class="num">{toArDigits(inoLabel(c))}</b></div>}
         {c.work ? <div class="f2" style={{ fontSize: 15 }}>
-          <div><span class="mute">الموكل: </span><b>{idx.ent[c.cc]?.name}</b></div><div><span class="mute">الجهة: </span>{c.court}</div>
-          <div><span class="mute">النوع: </span>{c.workType}</div><div><span class="mute">رقم الطلب: </span>{c.no || '—'}{c.year ? ' / ' + c.year : ''}</div>
+          <div><span class="mute">النوع: </span>{c.workType || '—'}</div><div><span class="mute">الموضوع: </span>{c.subject || '—'}</div>
           <div><span class="mute">المحامين: </span>{(c.lawyers || []).map((x) => idx.hol[x]?.name).join('، ') || '—'}</div><div><span class="mute">التوكيل: </span>{c.poa || '—'} · <span class="mute">مكان الملف: </span>{c.box || '—'}</div>
         </div> : <div class="f2" style={{ fontSize: 15 }}>
           <div><span class="mute">الموكل: </span><b>{idx.ent[c.cc]?.name}</b>{c.clientRole ? ` (${c.clientRole})` : ''}</div><div><span class="mute">الخصم: </span><b>{c.opponent || '—'}</b>{c.oppRole ? ` (${c.oppRole})` : ''}</div>
@@ -115,34 +123,8 @@ export function CaseFile({ id, cases, sessions, edits = [], extraEnts = [], arch
         </div>}
         {c.notes && <div class="card" style={{ background: 'var(--bg)' }}>{c.notes}</div>}
         {archive.filter((x) => x.caseId === c.id).map((x) => <div key={x.id} class="alert green"><Icon name="archive" />{x.pending ? 'فيه طلب حفظ للملف مستني الاعتماد' : `الملف محفوظ في ${x.box} — رقم ${toArDigits(x.no)} (${x.status})`}</div>)}
-        {c.work && !c.pending && (() => {
-          const rows = stepRows(c, ss, L); if (!rows.length) return null;
-          const nDone = rows.filter((r) => r.done).length, nextStep = rows.find((r) => !r.done)?.step;
-          const wait = (step, doc) => waiting.some((e) => e.kind === 'step' && e.step === step && (e.doc || '') === (doc || ''));
-          const stepWait = waiting.some((e) => e.kind === 'case' && 'stepsDone' in (e.changes || {}));
-          const tick = (r) => {
-            if (stepWait || wait(r.step)) return toast('فيه اقتراح للخطوة دي مستني اعتماد المكتب');
-            if (r.via === 'follow') return toast('الخطوة دي اتعلّمت من نتيجة متابعة');
-            propose({ kind: 'step', step: r.step, on: !r.done, d: today() }, r.done ? 'اتبعت للمكتب: الخطوة لسه ماخلصتش' : 'اتبعت للمكتب: الخطوة خلصت');
-          };
-          const tickDoc_ = (r, doc) => {
-            if (wait(r.step, doc)) return toast('فيه اقتراح للورقة دي مستني اعتماد المكتب');
-            propose({ kind: 'step', step: r.step, doc, on: !r.docsDone.includes(doc) }, r.docsDone.includes(doc) ? 'اتبعت للمكتب: الورقة لسه' : 'اتبعت للمكتب: الورقة اتسلّمت');
-          };
-          return <section class="card"><h3><Icon name="list-checks" />الخطوات ({toArDigits(nDone)} / {toArDigits(rows.length)})</h3>
-            {rows.map((r) => <div key={r.step} class="act" style={{ alignItems: 'flex-start', flexWrap: 'wrap', background: r.step === nextStep ? 'var(--soft)' : undefined, borderRadius: 8, paddingInline: 6 }}>
-              <span style={{ minWidth: 0, flex: '1 1 220px' }}>
-                <b>{r.done ? '✓ ' : ''}{r.step}</b>{r.step === nextStep && <span class="tag amber" style={{ marginInlineStart: 6 }}>الخطوة الجاية</span>}
-                {r.done && (r.d || r.h) && <small class="mute" style={{ display: 'block' }}>{r.d ? `اتعملت يوم ${fmtDate(r.d)}` : 'اتعملت'}{idx.hol[r.h] ? ` — ${idx.hol[r.h].name}` : ''}</small>}
-                {r.docs.length > 0 && <div class="tags" style={{ marginTop: 4 }}>{r.docs.map((x) => { const on = r.docsDone.includes(x); return <button key={x} class={'chip' + (on ? ' on' : '')} aria-pressed={on} disabled={wait(r.step, x)} onClick={() => tickDoc_(r, x)} title={on ? 'اتسلّمت' : 'لسه مااتسلّمتش'}>{on ? '✓ ' : ''}{x}</button>; })}</div>}
-              </span>
-              <button class={'btn sm fixed' + (r.done ? ' ok' : '')} aria-pressed={r.done} disabled={stepWait || wait(r.step) || r.via === 'follow'} onClick={() => tick(r)}>{wait(r.step) ? 'مستني الاعتماد' : r.done ? 'اتعمل' : 'علّم إنها خلصت'}</button>
-            </div>)}
-            <div class="mute" style={{ fontSize: 13 }}>{stepWait ? 'فيه تعديل في الخطوات مستني اعتماد المكتب.' : 'أي خطوة أو ورقة بتعلّم عليها بتتبعت للمكتب علشان يعتمدها، وبيتسجّل تاريخها واسمك.'}</div>
-          </section>;
-        })()}
         <section class="card"><div class="row" style={{ justifyContent: 'space-between' }}><h3><Icon name="history" />{c.work ? 'المتابعات والملاحظات' : 'الخط الزمني للقضية'}</h3><SortToggle value={sdir} onChange={setSdir} /></div>
-          {!tl.length && <div class="mute">مفيش جلسات</div>}
+          {!tl.length && <div class="mute">{c.work ? 'مفيش متابعات' : 'مفيش جلسات'}</div>}
           {byDir(tl, sdir).map((ev) => ev.kind === 'note' ? <div key={'n' + ev.d + ev.i} class="act" style={{ alignItems: 'flex-start', borderInlineStart: '3px solid var(--line)', paddingInlineStart: 8 }}>
             <span style={{ minWidth: 0 }}><Icon name="notebook-pen" size={15} /> <b class="num">{fmtDate(ev.d)}</b>{' — '}<span style={{ whiteSpace: 'pre-line' }}>{ev.n.t}</span>{idx.hol[ev.n.h] ? <small class="mute"> · {idx.hol[ev.n.h].name.split(' ')[0]}</small> : ''}</span>
           </div> : (() => { const s = ev.s; const rw = waiting.find((e) => e.kind === 'resched' && e.sessionId === s.id); return <div key={s.id} class="act" style={{ flexWrap: 'wrap', alignItems: 'flex-start', borderInlineStart: `3px solid ${s.status === 'done' ? 'var(--inc)' : s.d < today() ? 'var(--exp)' : 'var(--info)'}`, paddingInlineStart: 8 }}>

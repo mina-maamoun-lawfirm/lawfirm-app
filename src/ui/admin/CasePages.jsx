@@ -234,7 +234,7 @@ export function FollowBody() {
   const none = !pend && !dls.length && !noLawyer.length && !msgs && !coRows.length && !bfRows.length;
   return (<>
     {none && <div class="alert green"><Icon name="circle-check" />مفيش حاجة محتاجة متابعة دلوقتي</div>}
-    {pend > 0 && <Sec icon="inbox" title="مستنية اعتمادك" n={pend}><CaseEdits onOpen={openCase} /><PendingCases /></Sec>}
+    {pend > 0 && <Sec icon="inbox" title="مستنية اعتمادك" n={pend}><CaseEdits onOpen={openCase} /><PendingCases /><PendingCases work /></Sec>}
     {dls.length > 0 && <Sec icon="gavel" title="مواعيد الطعن" n={dls.length} red={dls.some((x) => x.left <= URGENT_DAYS)}><Deadlines editor={false} /></Sec>}
     {noLawyer.length > 0 && <Sec icon="user-x" title="قضايا من غير محامي" n={noLawyer.length}><div class="card"><Unassigned list={noLawyer} /></div></Sec>}
     {msgs > 0 && <Sec icon="message-circle" title="رسايل للموكلين" n={msgs}><ClientMessages /></Sec>}
@@ -307,25 +307,25 @@ function NeedRow({ n, c, ss }) {
   const [v, setV] = useState('');
   const [dec, setDec] = useState(false);
   const t = today();
-  const addSession = () => { if (!v) return toast('اختار التاريخ'); return run(() => db.saveSession({ caseId: c.id, d: v, h: (c.lawyers || [])[0], court: c.court, circuit: c.circuit || '', cc: c.cc, title: caseTitle(c), status: 'upcoming', ts: Date.now(), by: user.uid }), 'اتضافت الجلسة'); };
+  const addSession = () => { if (!v) return toast('اختار التاريخ'); return run(() => db.saveSession({ caseId: c.id, d: v, h: (c.lawyers || [])[0], court: c.court, circuit: c.circuit || '', cc: c.cc, title: caseTitle(c), status: 'upcoming', ts: Date.now(), by: user.uid }), c.work ? 'اتضافت المتابعة' : 'اتضافت الجلسة'); };
   const mark = (how) => run(() => db.markDeadline(n.session, { how, by: user.uid, at: Date.now() }), 'اتعلّم');
   return (
     <div class="nrow">
       <span class={'dot ' + n.level} />
       <div style={{ flex: 1, minWidth: 0 }}>
-        {n.k === 'decision' && `الجلسة بتاريخ ${fmtDate(n.session.d)} عدّت من ${num(n.late)} يوم ومفيش قرار متسجل.`}
+        {n.k === 'decision' && (c.work ? `المتابعة بتاريخ ${fmtDate(n.session.d)} عدّت من ${num(n.late)} يوم ومحدش سجّل اللي تم.` : `الجلسة بتاريخ ${fmtDate(n.session.d)} عدّت من ${num(n.late)} يوم ومفيش قرار متسجل.`)}
         {n.k === 'deadline' && <>{`${shortName(n.name)}: آخر يوم ${fmtDate(n.due)} —`} <span class={n.level === 'red' ? 'bad' : ''}>{left(n.left)}</span></>}
-        {n.k === 'pending' && <>القضية سجلها محامي ومستنية اعتمادك{!idx.ent[c.cc] ? ' — الموكل جديد، اعتمده من «الموكلين» الأول' : ''}.</>}
-        {n.k === 'nolawyer' && <>مفيش محامي مسؤول عن القضية.</>}
-        {n.k === 'nonext' && <>{caseStatus(c, ss) === 'reserved' ? 'القضية محجوزة للحكم ومفيش جلسة جاية — سجّل الحكم لما يصدر، أو ضيف الجلسة الجاية.' : 'القضية شغالة ومفيش جلسة جاية — سجّل قرار الجلسة اللي فاتت، أو ضيف الجلسة الجاية، أو اقفلها لو خلصت.'}</>}
+        {n.k === 'pending' && <>{c.work ? 'العمل الإداري سجله محامي ومستني اعتمادك' : 'القضية سجلها محامي ومستنية اعتمادك'}{!idx.ent[c.cc] ? ' — الموكل جديد، اعتمده من «الموكلين» الأول' : ''}.</>}
+        {n.k === 'nolawyer' && <>{c.work ? 'مفيش محامي مسؤول عن العمل.' : 'مفيش محامي مسؤول عن القضية.'}</>}
+        {n.k === 'nonext' && <>{c.work ? 'العمل شغال ومفيش متابعة جاية — سجّل اللي تم في آخر متابعة، أو حدد ميعاد المتابعة الجاية، أو اقفله لو خلص.' : caseStatus(c, ss) === 'reserved' ? 'القضية محجوزة للحكم ومفيش جلسة جاية — سجّل الحكم لما يصدر، أو ضيف الجلسة الجاية.' : 'القضية شغالة ومفيش جلسة جاية — سجّل قرار الجلسة اللي فاتت، أو ضيف الجلسة الجاية، أو اقفلها لو خلصت.'}</>}
         {n.k === 'review' && <>جت من البرنامج القديم وفيها حاجة تتراجع: {n.notes.join(' · ')}</>}
       </div>
       {can('cases') && <span class="row fixed" style={{ gap: 6 }}>
-        {n.k === 'decision' && <button class="btn sm pri" onClick={() => setDec(true)}>سجّل القرار</button>}
+        {n.k === 'decision' && <button class="btn sm pri" onClick={() => setDec(true)}>{c.work ? 'سجّل اللي تم' : 'سجّل القرار'}</button>}
         {n.k === 'deadline' && <><button class="btn sm ok" onClick={() => mark('done')}>تم الطعن</button><button class="btn sm" onClick={() => mark('skip')}>مش هنطعن</button></>}
         {n.k === 'pending' && <button class="btn sm ok" disabled={!idx.ent[c.cc]} onClick={() => run(() => db.saveCase(approveCase(c, cases, today().slice(0, 4))), 'تم اعتماد القضية')}>اعتماد</button>}
         {n.k === 'nolawyer' && <><select value={v} onChange={(e) => setV(e.target.value)} style={{ minHeight: 34, width: 'auto' }}><option value="">المحامي…</option>{lawyers.map((l) => <option value={l.id}>{l.name}</option>)}</select><button class="btn sm" onClick={() => (v ? run(async () => { await db.saveCase({ ...c, lawyers: [v] }); for (const s of ss.filter((y) => y.status !== 'done')) { const sh = sessionHolder(s, [v]); if (sh !== s.h) await db.saveSession({ ...s, h: sh }); } }, 'اتعيّن المحامي') : toast('اختار المحامي'))}>عيّن</button></>}
-        {n.k === 'nonext' && <><NewDecision c={c} db={db} by={user.uid} settings={settings} canCases label={caseStatus(c, ss) === 'reserved' ? 'سجّل الحكم' : 'سجّل قرار'} noDate={caseStatus(c, ss) === 'reserved'} initial={caseStatus(c, ss) === 'reserved' ? judgmentDay(ss) : undefined} /><DateInput value={v} min={t} onInput={(e) => setV(e.target.value)} style={{ width: 160 }} /><button class="btn sm" onClick={addSession}>+ جلسة</button><SureButton cls="btn sm" onClick={() => run(() => db.saveCase({ ...c, closed: true }), 'اتقفلت القضية')}>اقفلها</SureButton></>}
+        {n.k === 'nonext' && <><NewDecision c={c} db={db} by={user.uid} settings={settings} canCases label={c.work ? 'سجّل متابعة' : caseStatus(c, ss) === 'reserved' ? 'سجّل الحكم' : 'سجّل قرار'} noDate={caseStatus(c, ss) === 'reserved'} initial={caseStatus(c, ss) === 'reserved' ? judgmentDay(ss) : undefined} /><DateInput value={v} min={t} onInput={(e) => setV(e.target.value)} style={{ width: 160 }} /><button class="btn sm" onClick={addSession}>{c.work ? '+ متابعة' : '+ جلسة'}</button><SureButton cls="btn sm" onClick={() => run(() => db.saveCase({ ...c, closed: true }), c.work ? 'اتقفل العمل' : 'اتقفلت القضية')}>{c.work ? 'اقفله' : 'اقفلها'}</SureButton></>}
       </span>}
       {dec && <DecisionModal s={n.session} caseDoc={c} db={db} by={user.uid} settings={settings} canCases={can('cases')} onClose={() => setDec(false)} />}
     </div>
@@ -352,11 +352,12 @@ function CaseHero({ c }) {
         <div class="kbox mid">
           <div><small class="mute">{c.work ? 'المتابعة الجاية' : 'الجلسة القادمة'}</small>{next ? <b>{dayName(next.d)} {fmtDate(next.d)}{next.court && next.court !== c.court ? '' : ''}{circuit ? <span class="mute"> — دائرة {circuit}</span> : ''}</b> : <b class="mute">مفيش حاجة جاية</b>}</div>
           <div><small class="mute">{c.work ? 'آخر ما تم' : 'آخر قرار'}</small>{last ? <b>{last.decision}{last.judgment ? ` (${last.judgment.outcome})` : ''} <span class="mute num">{fmtDate(last.d)}</span></b> : <b class="mute">لسه مفيش</b>}</div>
-          {!c.work && <div><small class="mute">رقم الدعوى</small><b class="num">{c.no || '—'}{c.year ? ' / ' + c.year : ''}</b></div>}
+          {!c.work ? <div><small class="mute">رقم الدعوى</small><b class="num">{c.no || '—'}{c.year ? ' / ' + c.year : ''}</b></div>
+            : c.no ? <div><small class="mute">رقم الطلب / الملف</small><b class="num">{c.no}{c.year ? ' / ' + c.year : ''}</b></div> : null}
         </div>
         <div class="kbox">
-          <h4><Icon name="user-round-x" size={15} />{c.work ? 'الجهة' : 'الخصوم'}</h4>
-          <b>{c.work ? c.court : (c.opponent || '—')}</b>{!c.work && c.oppRole ? <small class="mute">{c.oppRole}</small> : null}
+          <h4><Icon name={c.work ? 'landmark' : 'user-round-x'} size={15} />{c.work ? 'الجهة' : 'الخصوم'}</h4>
+          <b>{c.work ? (c.court || '—') : (c.opponent || '—')}</b>{!c.work && c.oppRole ? <small class="mute">{c.oppRole}</small> : c.work ? <small class="mute">{c.workType && c.workType !== 'أخرى' ? c.workType : 'عمل إداري'}</small> : null}
         </div>
       </div>
       {needs.length > 0 && <div class={'kneed ' + tone}><div class="kneed-h"><Icon name="bell" size={15} />المطلوب مني</div>{needs.map((n, i) => <NeedRow key={n.k + i} n={n} c={c} ss={ss} />)}</div>}
@@ -369,7 +370,7 @@ export function CaseFilePage() {
   useBack(true, closeCase);
   const c = cases.find((x) => x.id === caseFileId);
   const back = <button class="btn" onClick={closeCase}><Icon name="arrow-right" />رجوع</button>;
-  if (!c) return <><Top title="القضية">{back}</Top><div class="page"><Empty>القضية دي مش موجودة (يمكن اتمسحت)</Empty></div></>;
+  if (!c) return <><Top title="الملف">{back}</Top><div class="page"><Empty>الملف ده مش موجود (يمكن اتمسح)</Empty></div></>;
   return <><Top title={caseTitle(c)}>{back}</Top><div class="page"><CaseBody c={c} onClose={closeCase} header={<CaseHero c={c} />} /></div></>;
 }
 

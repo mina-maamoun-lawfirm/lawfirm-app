@@ -74,6 +74,8 @@ export function WorkForm({ f, setF, L, clients, lawyers, isNew, clientHint, poas
   const known = !f.court || L.bodies.some((b) => b.replace(/\s+/g, '') === f.court.replace(/\s+/g, ''));
   const type = L.workTypes.find((t) => t.name === f.workType);
   const [more, setMore] = useState(!!(f.poa || f.box || f.notes));
+  // most works have no number at the body: the number fields show only when it has one
+  const [hasNo, setHasNo] = useState(() => !!String(f.no || '').trim());
   const clientPoas = poas.filter((p) => !p.pending && (p.ccs || []).includes(f.cc));
   return (
     <div class="form">
@@ -82,7 +84,7 @@ export function WorkForm({ f, setF, L, clients, lawyers, isNew, clientHint, poas
         <Field label="الجهة" hint={known ? '' : 'جهة جديدة مش في القايمة — هتتراجع من المكتب'}><input value={f.court} list="bodies-list" onInput={(e) => set('court')(e.target.value)} placeholder="مثلًا: الشهر العقاري" /><datalist id="bodies-list">{L.bodies.map((b) => <option value={b} />)}</datalist></Field>
       </div>
       <div class="f2">
-        <Field label="نوع العمل" hint={type?.steps?.length ? `الخطوات: ${type.steps.join(' ← ')}` : ''}><select value={f.workType} onChange={(e) => set('workType')(e.target.value)}>{L.workTypes.map((t) => <option>{t.name}</option>)}{f.workType && !type && <option>{f.workType}</option>}</select></Field>
+        <Field label="نوع العمل"><select value={f.workType} onChange={(e) => set('workType')(e.target.value)}>{L.workTypes.map((t) => <option>{t.name}</option>)}{f.workType && !type && <option>{f.workType}</option>}</select></Field>
         <Field label="الموضوع"><input value={f.subject} onInput={(e) => set('subject')(e.target.value)} placeholder="مثلًا: شقة 302 — 29 شارع بغداد" /></Field>
       </div>
       {numbering && <Field label="رقم الملف الداخلي في المكتب" hint={numbering.hint}><div class="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
@@ -90,10 +92,11 @@ export function WorkForm({ f, setF, L, clients, lawyers, isNew, clientHint, poas
         <span class="mute">/</span>
         <input value={f.iyr || ''} onInput={(e) => set('iyr')(digitsOnly(e.target.value).slice(0, 4))} inputmode="numeric" placeholder={numbering.year} style={{ maxWidth: 110 }} />
       </div></Field>}
-      <div class="f2">
-        <Field label="رقم الطلب / الملف عند الجهة (اختياري)"><input value={f.no} onInput={(e) => set('no')(e.target.value)} /></Field>
+      <label class="row" style={{ gap: 8, cursor: 'pointer', justifyContent: 'flex-start' }}><input type="checkbox" checked={hasNo} style={{ width: 'auto' }} onChange={(e) => { const on = e.target.checked; setHasNo(on); if (!on) setF((x) => ({ ...x, no: '', year: '' })); else if (!f.year) set('year')(String(new Date().getFullYear())); }} />ليه رقم عند الجهة (طلب / ملف / محضر)</label>
+      {hasNo && <div class="f2">
+        <Field label="رقم الطلب / الملف عند الجهة"><input value={f.no} onInput={(e) => set('no')(e.target.value)} autofocus={!f.no} /></Field>
         <Field label="السنة"><input value={f.year} onInput={(e) => set('year')(e.target.value)} inputmode="numeric" /></Field>
-      </div>
+      </div>}
       {lawyers && <Field label="المحامين المسؤولين" hint="أول واحد بتروحله المتابعات تلقائي"><div class="row" style={{ gap: 6 }}>{lawyers.map((x) => <button type="button" key={x.id} class={'btn sm fixed' + (f.lawyers.includes(x.id) ? ' pri' : '')} onClick={() => set('lawyers')(f.lawyers.includes(x.id) ? f.lawyers.filter((y) => y !== x.id) : [...f.lawyers, x.id])}>{x.name}</button>)}</div></Field>}
       {isNew && <Field label="ميعاد أول متابعة"><DateInput value={f.first} onInput={(e) => set('first')(e.target.value)} style={{ maxWidth: 220 }} /></Field>}
       <button type="button" class="lnk" style={{ justifySelf: 'start' }} onClick={() => setMore(!more)}>{more ? '− اخفي التفاصيل الإضافية' : '+ تفاصيل إضافية (التوكيل، مكان الملف، ملاحظات)'}</button>
@@ -107,4 +110,4 @@ export function WorkForm({ f, setF, L, clients, lawyers, isNew, clientHint, poas
     </div>
   );
 }
-export const emptyWork = (L, year) => ({ work: true, no: '', year, ino: '', iyr: '', workType: L.workTypes[0]?.name || '', court: '', cc: '', subject: '', lawyers: [], poa: '', box: '', notes: '', first: '', stepsDone: [] });
+export const emptyWork = (L, year) => ({ work: true, no: '', year: '', ino: '', iyr: '', workType: L.workTypes[0]?.name || '', court: '', cc: '', subject: '', lawyers: [], poa: '', box: '', notes: '', first: '', stepsDone: [] });
