@@ -118,7 +118,7 @@ const IMG_RE = /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/;
 export function signSpot(seal = SEAL) {
   const sign = seal.on && IMG_RE.test(seal.sign || '') ? seal.sign : '', stamp = seal.on && IMG_RE.test(seal.stamp || '') ? seal.stamp : '';
   if (!sign && !stamp) return '<span>توقيع: ................................</span>';
-  return `<span style="position:relative;display:inline-block;width:250px;height:120px">${stamp ? `<img src="${stamp}" style="position:absolute;left:0;top:0;height:118px;max-width:150px;object-fit:contain;transform:rotate(-8deg);opacity:.92">` : ''}${sign ? `<img src="${sign}" style="position:absolute;right:0;bottom:4px;height:80px;max-width:170px;object-fit:contain">` : ''}</span>`;
+  return `<span style="position:relative;display:inline-block;width:330px;height:115px">${stamp ? `<img src="${stamp}" style="position:absolute;left:0;top:0;height:108px;max-width:140px;object-fit:contain;transform:rotate(-8deg);opacity:.92">` : ''}${sign ? `<img src="${sign}" style="position:absolute;right:0;bottom:6px;height:66px;max-width:215px;object-fit:contain">` : ''}</span>`;
 }
 
 export function clientStatementHtml({ office = {}, client, period, sheet, idx, details = false }) {
