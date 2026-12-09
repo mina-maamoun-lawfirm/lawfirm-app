@@ -114,7 +114,7 @@ export function CaseFile({ id, cases, sessions, edits = [], extraEnts = [], arch
         {[...waiting, ...rejected].map((e) => <Prop key={e.id} e={e} />)}
         {c.work && inoLabel(c) && <div style={{ fontSize: 15 }}><span class="mute">رقم الملف الداخلي: </span><b class="num">{toArDigits(inoLabel(c))}</b></div>}
         {c.work ? <div class="f2" style={{ fontSize: 15 }}>
-          <div><span class="mute">النوع: </span>{c.workType || '—'}</div><div><span class="mute">الموضوع: </span>{c.subject || '—'}</div>
+          {c.workType && c.workType !== 'أخرى' && <div><span class="mute">النوع: </span>{c.workType}</div>}<div><span class="mute">الموضوع: </span>{c.subject || '—'}</div>
           <div><span class="mute">المحامين: </span>{(c.lawyers || []).map((x) => idx.hol[x]?.name).join('، ') || '—'}</div><div><span class="mute">التوكيل: </span>{c.poa || '—'} · <span class="mute">مكان الملف: </span>{c.box || '—'}</div>
         </div> : <div class="f2" style={{ fontSize: 15 }}>
           <div><span class="mute">الموكل: </span><b>{idx.ent[c.cc]?.name}</b>{c.clientRole ? ` (${c.clientRole})` : ''}</div><div><span class="mute">الخصم: </span><b>{c.opponent || '—'}</b>{c.oppRole ? ` (${c.oppRole})` : ''}</div>

@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { legalReps, repLine, companyDues, warnDues, nextGa, markDone, companyIssues, companyWatch, companiesOfPerson, poasOf, endOfMonth, addMonths, redAt, regNext } from '../src/core/companies.js';
+import { legalReps, repLine, companyDues, warnDues, nextGa, markDone, companyIssues, companyWatch, companiesOfPerson, poasOf, endOfMonth, addMonths, redAt, regNext, regRenewals } from '../src/core/companies.js';
 
 const T = '2026-12-02';
 const P = (cc, role, extra = {}) => ({ id: cc + role, cc, role, rep: ['chair', 'md', 'manager', 'owner', 'gp'].includes(role), ...extra });
@@ -106,4 +106,16 @@ test('the commercial register is due 5 years after its last renewal', () => {
   expect(regNext({})).toBe('');
   const due = companyDues({ reg: { last: '2021-12-20' }, people: [] }, '2026-12-06').find((d) => d.key === 'reg');
   expect(due).toMatchObject({ date: '2026-12-20', days: 14 });
+});
+
+test('renewals counted every 5 years from the registration date', () => {
+  // registered 2011-05-10: renewals 2016, 2021, 2026, 2031…
+  expect(regNext({ reg: { date: '2011-05-10' } }, '2026-12-09')).toBe('2031-05-10');
+  expect(regNext({ reg: { date: '2011-05-10' } }, '2026-03-01')).toBe('2026-05-10');
+  // a renewal that passed less than 90 days ago still shows (late) until marked done
+  expect(regNext({ reg: { date: '2011-10-01' } }, '2026-12-09')).toBe('2026-10-01');
+  expect(regNext({ reg: { date: '2011-10-01', done: '2026-10-01' } }, '2026-12-09')).toBe('2031-10-01');
+  // the registration date wins over an old «last renewal»
+  expect(regNext({ reg: { date: '2011-05-10', last: '2019-01-01' } }, '2026-12-09')).toBe('2031-05-10');
+  expect(regRenewals('2011-05-10', '2026-12-09')).toEqual(['2016-05-10', '2021-05-10', '2026-05-10', '2031-05-10']);
 });

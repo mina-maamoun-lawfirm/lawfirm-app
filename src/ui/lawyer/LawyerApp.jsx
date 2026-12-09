@@ -467,7 +467,7 @@ export function NewClientModal({ onClose, onDone, initType = 'person', editEnt =
   const co0 = editEnt?.company || {};
   const [name, setName] = useState(editEnt?.name || ''), [type, setType] = useState(editEnt?.type || initType);
   const [phone, setPhone] = useState(editEnt?.phone || ''), [note, setNote] = useState(co0.notes || '');
-  const [regNo, setRegNo] = useState(co0.reg?.no || ''), [regOffice, setRegOffice] = useState(co0.reg?.office || ''), [regLast, setRegLast] = useState(co0.reg?.last || ''), [rep, setRep] = useState('');
+  const [regNo, setRegNo] = useState(co0.reg?.no || ''), [regOffice, setRegOffice] = useState(co0.reg?.office || ''), [regDate, setRegDate] = useState(co0.reg?.date || ''), [rep, setRep] = useState('');
   const save = async () => {
     const n = name.trim(); if (n.length < 3) return toast(type === 'company' ? 'اكتب اسم الشركة كامل' : 'اكتب اسم الموكل كامل');
     let id;
@@ -480,7 +480,7 @@ export function NewClientModal({ onClose, onDone, initType = 'person', editEnt =
     const payload = { id, name: n, type, uid: user.uid, h: me.h, phone: phone.trim(), note: note.trim() };
     if (type === 'company') {
       const company = {};
-      if (regNo.trim() || regOffice.trim() || regLast) company.reg = { no: regNo.trim(), office: regOffice.trim(), last: regLast || '' };
+      if (regNo.trim() || regOffice.trim() || regDate) company.reg = { no: regNo.trim(), office: regOffice.trim(), date: regDate || '' };
       const notes = [note.trim(), rep.trim() ? 'الممثل القانوني: ' + rep.trim() : ''].filter(Boolean).join('\n');
       if (notes) company.notes = notes;
       if (Object.keys(company).length) payload.company = company;
@@ -498,7 +498,7 @@ export function NewClientModal({ onClose, onDone, initType = 'person', editEnt =
         {type === 'company' && <>
           <Field label="رقم السجل التجاري"><input value={regNo} onInput={(e) => setRegNo(e.target.value)} /></Field>
           <Field label="مكتب السجل"><input value={regOffice} onInput={(e) => setRegOffice(e.target.value)} /></Field>
-          <Field label="تاريخ آخر تجديد"><input type="date" value={regLast} onInput={(e) => setRegLast(e.target.value)} /></Field>
+          <Field label="تاريخ القيد في السجل التجاري"><input type="date" value={regDate} onInput={(e) => setRegDate(e.target.value)} /></Field>
           <Field label="الممثل القانوني"><input value={rep} list="client-names" onInput={(e) => setRep(e.target.value)} placeholder={co0.notes ? 'موجود في الملاحظات' : 'اختر من الموكلين أو اكتب الاسم'} /></Field>
           <datalist id="client-names">{(lists.entities || []).filter((e) => e.type !== 'company').map((e) => <option key={e.id} value={e.name} />)}</datalist>
         </>}

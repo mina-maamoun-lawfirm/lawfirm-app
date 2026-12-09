@@ -307,7 +307,7 @@ function NeedRow({ n, c, ss }) {
   const [v, setV] = useState('');
   const [dec, setDec] = useState(false);
   const t = today();
-  const addSession = () => { if (!v) return toast('اختار التاريخ'); return run(() => db.saveSession({ caseId: c.id, d: v, h: (c.lawyers || [])[0], court: c.court, circuit: c.circuit || '', cc: c.cc, title: caseTitle(c), status: 'upcoming', ts: Date.now(), by: user.uid }), c.work ? 'اتضافت المتابعة' : 'اتضافت الجلسة'); };
+  const addSession = () => { if (!v) return toast('اختار التاريخ'); if (ss.some((x) => x.d === v)) return toast(c.work ? 'فيه متابعة في نفس اليوم ده' : 'فيه جلسة في نفس اليوم ده'); return run(() => db.saveSession({ caseId: c.id, d: v, h: (c.lawyers || [])[0], court: c.court, circuit: c.circuit || '', cc: c.cc, title: caseTitle(c), status: 'upcoming', ts: Date.now(), by: user.uid }), c.work ? 'اتضافت المتابعة' : 'اتضافت الجلسة'); };
   const mark = (how) => run(() => db.markDeadline(n.session, { how, by: user.uid, at: Date.now() }), 'اتعلّم');
   return (
     <div class="nrow">

@@ -203,7 +203,7 @@ export function AdminApp() {
 
   const pend = requests.filter((r) => r.status === 'pending');
   const portalReady = !!ld.pu && (!can('cases') || (ld.cases && ld.sessions && ld.co)) && (!(can('fees') && can('ledger_view')) || (ld.fees && !!rows));
-  const ctx = { ...app, rows: rows || [], loaded: !!rows, requests, fees, bills, cases, sessions, edits, newClients, archive, boxes, poas, users, phones, companies, companiesErr, bailiffs, bailiffsErr, portalUsers, portalReady, calc, closed, setPage: go, caseFileId, openCase: (c) => { setCaseFileId(c?.id || c || null); setLanding(null); setPage('cases'); }, closeCase: () => setCaseFileId(null), stMarks, snoozeMonthly: () => setStSnooze(Object.fromEntries((calc?.over || []).map((x) => [x.cc, x.from]))) };
+  const ctx = { ...app, rows: rows || [], loaded: !!rows, requests, fees, bills, cases, sessions, edits, newClients, archive, boxes, poas, users, phones, companies, companiesErr, bailiffs, bailiffsErr, portalUsers, portalReady, calc, closed, setPage: go, caseFileId, openCase: (c) => { const id = c?.id || c || null; const doc = c?.id ? c : (cases || []).find((x) => x.id === id); setCaseFileId(id); setLanding(null); setPage(doc?.work ? 'works' : 'cases'); }, closeCase: () => setCaseFileId(null), stMarks, snoozeMonthly: () => setStSnooze(Object.fromEntries((calc?.over || []).map((x) => [x.cc, x.from]))) };
   AdminCtx.current = ctx;
   usePortalSync(ctx);
   const heldN = useMemo(() => portalUsers.filter((u) => u.on !== false).reduce((a, u) => a + heldDecisions({ id: u.cc }, cases, sessions).length, 0), [portalUsers, cases, sessions]);

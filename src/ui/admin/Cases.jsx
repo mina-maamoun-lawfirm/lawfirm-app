@@ -338,7 +338,7 @@ function CaseBody({ c: c0, onClose, newWork, header }) {
     }, 'اتحفظت القضية');
     if (ok) { if (c) setEdit(false); else onClose(); }
   };
-  const addSession = () => { if (!add) return toast('اختار التاريخ'); run(() => db.saveSession({ caseId: c.id, d: add, h: (c.lawyers || [])[0], court: c.court, circuit: c.circuit || '', cc: c.cc, title: caseTitle(c), status: 'upcoming', ts: Date.now(), by: user.uid }), 'اتضافت الجلسة').then(() => setAdd('')); };
+  const addSession = () => { if (!add) return toast('اختار التاريخ'); if (ss.some((x) => x.d === add)) return toast(c.work ? 'فيه متابعة في نفس اليوم ده' : 'فيه جلسة في نفس اليوم ده'); run(() => db.saveSession({ caseId: c.id, d: add, h: (c.lawyers || [])[0], court: c.court, circuit: c.circuit || '', cc: c.cc, title: caseTitle(c), status: 'upcoming', ts: Date.now(), by: user.uid }), c.work ? 'اتضافت المتابعة' : 'اتضافت الجلسة').then(() => setAdd('')); };
   const newDegree = () => { const { id, closed, ts, by, upd, ...base } = c; setF({ ...base, parent: c.id, degree: c.degree === 'أول درجة' ? 'استئناف' : 'نقض', no: '', year: today().slice(0, 4), court: '', circuit: '', first: '', clientRole: /مدعى عليه|مستأنف ضده/.test(c.clientRole) ? 'مستأنف ضده' : 'مستأنف', oppRole: /مدعى عليه|مستأنف ضده/.test(c.clientRole) ? 'مستأنف' : 'مستأنف ضده' }); setForked(true); setEdit(true); };
   return (
     <>
@@ -350,7 +350,7 @@ function CaseBody({ c: c0, onClose, newWork, header }) {
         {(() => { const r = legalReps(companies[c.cc], today())[0]; return r ? <div style={{ fontSize: 14 }}><span class="mute">الممثل القانوني للموكل: </span><b>{idx.ent[r.cc]?.name}</b>{r.role && <span class="mute">{' · '}{ROLES[r.role]}</span>}</div> : null; })()}
         {c.work && inoLabel(c) && <div style={{ fontSize: 15 }}><span class="mute">رقم الملف الداخلي: </span><b class="num">{toArDigits(inoLabel(c))}</b></div>}
         {c.work ? <div class="f2" style={{ fontSize: 15 }}>
-          <div><span class="mute">النوع: </span>{c.workType || '—'}</div><div><span class="mute">الموضوع: </span>{c.subject || '—'}</div>
+          {c.workType && c.workType !== 'أخرى' && <div><span class="mute">النوع: </span>{c.workType}</div>}<div><span class="mute">الموضوع: </span>{c.subject || '—'}</div>
           <div><span class="mute">المحامين: </span>{(c.lawyers || []).map((x) => idx.hol[x]?.name).join('، ')}</div><div><span class="mute">التوكيل: </span>{c.poa || '—'} · <span class="mute">مكان الملف: </span>{c.box || '—'}</div>
           <div><span class="mute">مصاريف الموكل لحد دلوقتي: </span><Money v={spent} /></div>
         </div> : <div class="f2" style={{ fontSize: 15 }}>

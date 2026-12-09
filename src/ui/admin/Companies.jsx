@@ -14,6 +14,7 @@ import {
   FORMS, ROLES, ROLES_BY_FORM, REP_ROLES, SIGN_CHOICES, REPEATS, DUE_PRESETS, COMPANY_LEAD, REP_CHANGE_STEPS,
   emptyCompany, legalReps, repLine, companyDues, companyIssues, poasOf, markDone,
   regNext,
+  regRenewals,
 } from '../../core/companies.js';
 import { ClientModal } from './Clients.jsx';
 
@@ -128,6 +129,7 @@ export function CompanyFile({ id, onClose }) {
   const myCases = cases.filter((c) => c.cc === id && !c.pending).sort((a, b) => (+b.ts || 0) - (+a.ts || 0));
   const myPoas = poasOf(ent, poas);
   const people = [...(co.people || [])].sort((a, b) => (isAct(b, t) - isAct(a, t)) || (b.rep ? 1 : 0) - (a.rep ? 1 : 0));
+  const anyTerm = people.some((p) => p.from || p.to); // terms are kept only for a board (مدة المجلس); otherwise the column is hidden
   const save = async () => { const ok = await run(() => db.saveCompany(id, co), 'اتحفظ ملف الشركة'); if (ok) setBase(JSON.stringify(co)); };
   const copyLine = async () => { try { await navigator.clipboard.writeText(line); toast('اتنسخت صيغة الصفة'); } catch { toast('مقدرتش أنسخ. حدد الجملة وانسخها بإيدك'); } };
   const savePerson = (p) => setCo((c) => ({ ...c, people: (c.people || []).some((x) => x.id === p.id) ? c.people.map((x) => (x.id === p.id ? p : x)) : [...(c.people || []), p] }));
@@ -180,13 +182,13 @@ export function CompanyFile({ id, onClose }) {
           <button class="btn sm fixed" onClick={applyBoard}>طبّقها على أعضاء المجلس</button>
         </div>}
         {people.length ? <div class="tbl-wrap"><table class="tbl">
-          <thead><tr><th>الشخص</th><th>الصفة</th><th class="n">الحصة</th><th>المدة</th><th /></tr></thead>
+          <thead><tr><th>الشخص</th><th>الصفة</th><th class="n">الحصة</th>{anyTerm && <th>المدة</th>}<th /></tr></thead>
           <tbody>{people.map((p) => { const on = isAct(p, t); return (
             <tr key={p.id} style={{ opacity: on ? 1 : 0.55 }}>
               <td><b>{nameOf(p.cc)}</b>{p.rep && <span class="tag green" style={{ marginInlineStart: 6 }}>ممثل قانوني</span>}</td>
               <td>{ROLES[p.role] || p.role}{p.sign && <small class="mute" style={{ display: 'block' }}>{'التوقيع '}{p.sign}</small>}</td>
               <td class="n">{+p.share ? `${num(p.share)}٪` : <span class="mute">—</span>}</td>
-              <td>{p.from || p.to ? <small>{p.from && <>{'من '}{fmtDate(p.from)}</>}{p.from && p.to && ' '}{p.to && <>{'إلى '}{fmtDate(p.to)}</>}{!on && <span class="tag" style={{ marginInlineStart: 6 }}>انتهت</span>}</small> : <span class="mute">—</span>}</td>
+              {anyTerm && <td>{p.from || p.to ? <small>{p.from && <>{'من '}{fmtDate(p.from)}</>}{p.from && p.to && ' '}{p.to && <>{'إلى '}{fmtDate(p.to)}</>}{!on && <span class="tag" style={{ marginInlineStart: 6 }}>انتهت</span>}</small> : <span class="mute">—</span>}</td>}
               <td class="fixed">{edit && <button class="btn sm" onClick={() => setPe(p)}>تعديل</button>}</td>
             </tr>); })}</tbody>
         </table></div> : <div class="mute">لسه مفيش أشخاص. الأشخاص بيتاخدوا من قايمة الموكلين.</div>}
@@ -196,9 +198,10 @@ export function CompanyFile({ id, onClose }) {
         <h3 class="sh"><Icon name="file-badge" />السجل التجاري</h3>
         <div class="f2"><Field label="رقم السجل">{inp('reg', 'no', { inputmode: 'numeric' })}</Field><Field label="مكتب السجل">{inp('reg', 'office')}</Field></div>
         <div class="f2" style={{ alignItems: 'end' }}>
-          <Field label="تاريخ آخر تجديد" hint="السجل بيتجدد كل ٥ سنين">{date('reg', 'last')}</Field>
-          {regNext(co) ? <div class={'alert ' + (regNext(co) < today() ? 'red' : 'amber')} style={{ margin: 0 }}><Icon name="calendar-clock" /><span>التجديد الجاي: <b>{fmtDate(regNext(co))}</b>{!co.reg?.last ? ' (مكتوب قبل كده — سجّل تاريخ آخر تجديد)' : ''}</span></div> : <div class="mute" style={{ fontSize: 13 }}>اكتب تاريخ آخر تجديد، وهيجيلك تنبيه قبل ميعاد التجديد الجاي.</div>}
+          <Field label="تاريخ القيد (الإيداع) في السجل التجاري" hint="التجديدات بتتحسب منه لوحدها: كل ٥ سنين">{date('reg', 'date')}</Field>
+          {regNext(co) ? <div class={'alert ' + (regNext(co) < today() ? 'red' : 'amber')} style={{ margin: 0 }}><Icon name="calendar-clock" /><span>التجديد الجاي: <b>{fmtDate(regNext(co))}</b>{!co.reg?.date ? ' (محسوب من آخر تجديد قديم — اكتب تاريخ القيد)' : ''}</span></div> : <div class="mute" style={{ fontSize: 13 }}>اكتب تاريخ القيد، والبرنامج يحسب التجديدات وينبّهك قبل كل واحد.</div>}
         </div>
+        {co.reg?.date && (() => { const nx = regNext(co); const past = regRenewals(co.reg.date, today()).filter((d) => d < nx); return <div class="mute" style={{ fontSize: 13 }}>التجديدات: {[...past.map((d) => fmtDate(d)), nx ? `${fmtDate(nx)} (الجاي)` : ''].filter(Boolean).join(' ← ') || '—'}</div>; })()}
       </section>
 
       <section class="card form" style={{ marginBottom: 10 }}>
@@ -221,7 +224,7 @@ export function CompanyFile({ id, onClose }) {
           <div key={d.key} class="row" style={{ gap: 8, justifyContent: 'space-between' }}>
             <span class="row" style={{ gap: 8 }}><span class={'tag fixed ' + TAG[d.level]} style={{ minWidth: 86, textAlign: 'center' }}>{dueText(d)}</span><span>{toArDigits(d.label)}{d.repeat && d.repeat !== 'none' && <small class="mute">{' · '}{REPEATS[d.repeat]}</small>}</span></span>
             <span class="row fixed" style={{ gap: 6 }}><small class="mute">{fmtDate(d.date)}</small>
-              {edit && d.src === 'reg' && <button class="btn sm" title="يتسجل النهارده آخر تجديد، والجاي بعد ٥ سنين" onClick={() => setCo((c) => ({ ...c, reg: { ...(c.reg || {}), last: t, renew: '' } }))}><Icon name="check" size={15} />اتجدد</button>}
+              {edit && d.src === 'reg' && <button class="btn sm" title="يتعلّم إن التجديد ده اتعمل، والجاي بعد ٥ سنين" onClick={() => setCo((c) => ({ ...c, reg: c.reg?.date ? { ...c.reg, done: regNext(c, t) } : { ...(c.reg || {}), last: t, renew: '' } }))}><Icon name="check" size={15} />اتجدد</button>}
               {edit && d.src === 'custom' && <><button class="btn sm" onClick={() => setCo((c) => ({ ...c, custom: c.custom.map((x) => (x.id === d.itemId ? markDone(x, t) : x)) }))}><Icon name="check" size={15} />تم</button><button class="btn sm" onClick={() => setDue(co.custom.find((x) => x.id === d.itemId))}>تعديل</button></>}
             </span>
           </div>))}</div> : <div class="mute">مفيش مواعيد. تاريخ تجديد السجل ومدة المجلس والجمعية العامة بتظهر هنا لما تتسجل، وتقدر تضيف أي موعد تاني (رخصة، إقرار، عقد…).</div>}
@@ -283,12 +286,7 @@ function PersonEditor({ p0, form, onSave, onDelete, onClose, canDelete }) {
           <label class="row" style={{ gap: 6 }}><input type="checkbox" checked={!!p.rep} onChange={(e) => setP({ ...p, rep: e.target.checked, touched: true })} style={{ width: 20, minHeight: 20, flex: 'none' }} /><span>ممثل قانوني للشركة</span></label>
           <label class="row" style={{ gap: 6 }}><input type="checkbox" checked={!!p.fem} onChange={(e) => set('fem', e.target.checked)} style={{ width: 20, minHeight: 20, flex: 'none' }} /><span>سيدة (للصيغة)</span></label>
         </div>
-        <div class="f2">
-          <Field label="الحصة ٪ (اختياري)"><input value={p.share || ''} onInput={(e) => set('share', e.target.value)} inputmode="decimal" /></Field>
-          <span />
-          <Field label="من"><DateInput value={p.from || ''} onInput={(e) => set('from', e.target.value)} /></Field>
-          <Field label="إلى (نهاية المدة)"><DateInput value={p.to || ''} onInput={(e) => set('to', e.target.value)} /></Field>
-        </div>
+        <Field label="الحصة ٪ (اختياري)"><input value={p.share || ''} onInput={(e) => set('share', e.target.value)} inputmode="decimal" style={{ maxWidth: 200 }} /></Field>
         <Field label="ملاحظة"><input value={p.note || ''} onInput={(e) => set('note', e.target.value)} /></Field>
       </div>
       <div class="acts"><button class="btn pri" onClick={ok}>تمام</button><button class="btn" onClick={onClose}>إلغاء</button>{canDelete && <SureButton onClick={() => onDelete(p.id)}>شيله من الشركة</SureButton>}</div>
