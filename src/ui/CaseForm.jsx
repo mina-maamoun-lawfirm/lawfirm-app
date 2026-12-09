@@ -84,15 +84,15 @@ export function WorkForm({ f, setF, L, clients, lawyers, isNew, clientHint, poas
         <Field label="الجهة" hint={known ? '' : 'جهة جديدة مش في القايمة — هتتراجع من المكتب'}><input value={f.court} list="bodies-list" onInput={(e) => set('court')(e.target.value)} placeholder="مثلًا: الشهر العقاري" /><datalist id="bodies-list">{L.bodies.map((b) => <option value={b} />)}</datalist></Field>
       </div>
       <div class="f2">
-        <Field label="نوع العمل"><select value={f.workType} onChange={(e) => set('workType')(e.target.value)}>{L.workTypes.map((t) => <option>{t.name}</option>)}{f.workType && !type && <option>{f.workType}</option>}</select></Field>
+        <Field label="نوع العمل" hint={f.workType && !type ? 'نوع جديد مش في القايمة — هيتسجل زي ما كتبته' : ''}><input value={f.workType || ''} list="work-types-list" onInput={(e) => set('workType')(e.target.value)} placeholder="اختار من القايمة أو اكتب النوع" style={{ maxWidth: 320 }} /><datalist id="work-types-list">{L.workTypes.filter((t) => t.name !== 'أخرى').map((t) => <option value={t.name} />)}</datalist></Field>
         <Field label="الموضوع"><input value={f.subject} onInput={(e) => set('subject')(e.target.value)} placeholder="مثلًا: شقة 302 — 29 شارع بغداد" /></Field>
       </div>
-      {numbering && <Field label="رقم الملف الداخلي في المكتب" hint={numbering.hint}><div class="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-        <input value={f.ino || ''} onInput={(e) => set('ino')(digitsOnly(e.target.value))} inputmode="numeric" placeholder={numbering.auto ? String(numbering.auto) : '—'} style={{ maxWidth: 120 }} />
-        <span class="mute">/</span>
-        <input value={f.iyr || ''} onInput={(e) => set('iyr')(digitsOnly(e.target.value).slice(0, 4))} inputmode="numeric" placeholder={numbering.year} style={{ maxWidth: 110 }} />
+      {numbering && <Field label="رقم الملف الداخلي في المكتب" hint={numbering.hint}><div class="row" style={{ gap: 6, flexWrap: 'nowrap', justifyContent: 'flex-start' }}>
+        <input value={f.ino || ''} onInput={(e) => set('ino')(digitsOnly(e.target.value))} inputmode="numeric" placeholder={numbering.auto ? String(numbering.auto) : '—'} style={{ width: 120, flex: 'none' }} />
+        <span class="mute" style={{ flex: 'none' }}>/</span>
+        <input value={f.iyr || ''} onInput={(e) => set('iyr')(digitsOnly(e.target.value).slice(0, 4))} inputmode="numeric" placeholder={numbering.year} style={{ width: 110, flex: 'none' }} />
       </div></Field>}
-      <label class="row" style={{ gap: 8, cursor: 'pointer', justifyContent: 'flex-start' }}><input type="checkbox" checked={hasNo} style={{ width: 'auto' }} onChange={(e) => { const on = e.target.checked; setHasNo(on); if (!on) setF((x) => ({ ...x, no: '', year: '' })); else if (!f.year) set('year')(String(new Date().getFullYear())); }} />ليه رقم عند الجهة (طلب / ملف / محضر)</label>
+      <label class="row" style={{ gap: 8, cursor: 'pointer', justifyContent: 'flex-start', flexWrap: 'nowrap' }}><input type="checkbox" checked={hasNo} style={{ width: 20, minHeight: 20, flex: 'none' }} onChange={(e) => { const on = e.target.checked; setHasNo(on); if (!on) setF((x) => ({ ...x, no: '', year: '' })); else if (!f.year) set('year')(String(new Date().getFullYear())); }} /><span>ليه رقم عند الجهة (طلب / ملف / محضر)</span></label>
       {hasNo && <div class="f2">
         <Field label="رقم الطلب / الملف عند الجهة"><input value={f.no} onInput={(e) => set('no')(e.target.value)} autofocus={!f.no} /></Field>
         <Field label="السنة"><input value={f.year} onInput={(e) => set('year')(e.target.value)} inputmode="numeric" /></Field>
@@ -110,4 +110,4 @@ export function WorkForm({ f, setF, L, clients, lawyers, isNew, clientHint, poas
     </div>
   );
 }
-export const emptyWork = (L, year) => ({ work: true, no: '', year: '', ino: '', iyr: '', workType: L.workTypes[0]?.name || '', court: '', cc: '', subject: '', lawyers: [], poa: '', box: '', notes: '', first: '', stepsDone: [] });
+export const emptyWork = (L, year) => ({ work: true, no: '', year: '', ino: '', iyr: '', workType: '', court: '', cc: '', subject: '', lawyers: [], poa: '', box: '', notes: '', first: '', stepsDone: [] });
