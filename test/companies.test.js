@@ -99,23 +99,30 @@ test('the watch list and the badge count; companies of a person', () => {
 });
 
 test('the commercial register is due 5 years after its last renewal', () => {
-  expect(regNext({ reg: { last: '2022-03-15' } })).toBe('2027-03-15');
-  expect(regNext({ reg: { last: '2024-02-29' } })).toBe('2029-02-28');
+  expect(regNext({ reg: { last: '2022-03-15' } })).toBe('2027-03-14');
+  expect(regNext({ reg: { last: '2024-02-29' } })).toBe('2029-02-27');
   expect(regNext({ reg: { renew: '2026-09-01' } })).toBe('2026-09-01'); // an older hand-typed next date still counts
-  expect(regNext({ reg: { last: '2022-03-15', renew: '2026-09-01' } })).toBe('2027-03-15');
+  expect(regNext({ reg: { last: '2022-03-15', renew: '2026-09-01' } })).toBe('2027-03-14');
   expect(regNext({})).toBe('');
   const due = companyDues({ reg: { last: '2021-12-20' }, people: [] }, '2026-12-06').find((d) => d.key === 'reg');
-  expect(due).toMatchObject({ date: '2026-12-20', days: 14 });
+  expect(due).toMatchObject({ date: '2026-12-19', days: 13 });
 });
 
-test('renewals counted every 5 years from the registration date', () => {
-  // registered 2011-05-10: renewals 2016, 2021, 2026, 2031…
-  expect(regNext({ reg: { date: '2011-05-10' } }, '2026-12-09')).toBe('2031-05-10');
-  expect(regNext({ reg: { date: '2011-05-10' } }, '2026-03-01')).toBe('2026-05-10');
-  // a renewal that passed less than 90 days ago still shows (late) until marked done
-  expect(regNext({ reg: { date: '2011-10-01' } }, '2026-12-09')).toBe('2026-10-01');
-  expect(regNext({ reg: { date: '2011-10-01', done: '2026-10-01' } }, '2026-12-09')).toBe('2031-10-01');
+test('renewals counted every 5 years less a day from the registration date', () => {
+  // registered 2011-05-10: renew by 2016-05-09, 2021-05-09, 2026-05-09, 2031-05-09…
+  // none marked renewed: the latest one that fell due stays (late) until «اتجدد»
+  expect(regNext({ reg: { date: '2011-05-10' } }, '2026-12-09')).toBe('2026-05-09');
+  expect(regNext({ reg: { date: '2011-05-10' } }, '2026-03-01')).toBe('2021-05-09');
+  expect(regNext({ reg: { date: '2024-05-10' } }, '2026-12-09')).toBe('2029-05-09');
+  expect(regNext({ reg: { date: '2011-05-10', done: '2026-05-09' } }, '2026-12-09')).toBe('2031-05-09');
+  // a marked one moves on; an unmarked one after it stays late however long
+  expect(regNext({ reg: { date: '2011-05-10', done: '2016-05-09' } }, '2026-12-09')).toBe('2021-05-09');
+  expect(regNext({ reg: { date: '2011-10-01', done: '2026-09-30' } }, '2026-12-09')).toBe('2031-09-30');
   // the registration date wins over an old «last renewal»
-  expect(regNext({ reg: { date: '2011-05-10', last: '2019-01-01' } }, '2026-12-09')).toBe('2031-05-10');
-  expect(regRenewals('2011-05-10', '2026-12-09')).toEqual(['2016-05-10', '2021-05-10', '2026-05-10', '2031-05-10']);
+  expect(regNext({ reg: { date: '2011-05-10', last: '2019-01-01', done: '2026-05-09' } }, '2026-12-09')).toBe('2031-05-09');
+  expect(regRenewals('2011-05-10', '2026-12-09')).toEqual(['2016-05-09', '2021-05-09', '2026-05-09', '2031-05-09']);
+  // registered on 1 March: the day before is the end of February
+  expect(regRenewals('2020-03-01', '2025-03-01')).toEqual(['2025-02-28', '2030-02-28']);
+  // its own alert lead
+  expect(companyDues({ reg: { date: '2011-05-10', lead: 120 }, people: [] }, '2026-12-09').find((d) => d.key === 'reg').lead).toBe(120);
 });

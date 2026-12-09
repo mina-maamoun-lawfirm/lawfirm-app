@@ -28,16 +28,23 @@ export const COMPANY_LEAD = 60;
 /** The commercial register is renewed every 5 years. */
 export const REG_YEARS = 5;
 const addYears = (d, n) => { const [y, m, dd] = d.split('-').map(Number); const t = new Date(Date.UTC(y + n, m - 1, dd)); if (t.getUTCMonth() !== m - 1) t.setUTCDate(0); return t.toISOString().slice(0, 10); };
-/** The renewals of the commercial register counted from the date the company was entered in it (reg.date): every 5 years. */
-export const regRenewals = (date, until) => { const out = []; if (!date) return out; for (let k = 1; k < 60; k++) { const d = addYears(date, REG_YEARS * k); out.push(d); if (d > until) break; } return out; };
+/** The renewals of the commercial register counted from the date the company was entered in it (reg.date): each period is
+ *  5 years less one day (registered 10/5/2011 → renew by 9/5/2016, then 9/5/2021…). */
+const regEnd = (from, k = 1) => addDays(addYears(from, REG_YEARS * k), -1);
+export const regRenewals = (date, until) => { const out = []; if (!date) return out; for (let k = 1; k < 60; k++) { const d = regEnd(date, k); out.push(d); if (d > until) break; } return out; };
 /** Next renewal of the commercial register.
- *  With the registration date: the next 5-year date after the last one marked renewed (reg.done); with none marked,
- *  the first one from 90 days ago on (a renewal that just passed still shows, in red, until «اتجدد» is pressed).
+ *  With the registration date: the next renewal after the last one marked renewed (reg.done); with none marked, the latest
+ *  one that fell due. A renewal not marked stays due (late) until «اتجدد» is pressed, however long ago it was.
  *  Without it (older companies): 5 years after the last renewal recorded, or a «next renewal» typed by hand. */
 export const regNext = (co, today = new Date().toISOString().slice(0, 10)) => {
   const r = co?.reg || {};
-  if (r.date) { const from = r.done || addDays(today, -90); return regRenewals(r.date, from).find((d) => d > from) || addYears(r.date, REG_YEARS); }
-  return r.last ? addYears(r.last, REG_YEARS) : r.renew || '';
+  if (r.date) {
+    // a renewal stays due (late, however long) until «اتجدد» marks it done; with none marked, the latest one that is due
+    if (r.done) return regRenewals(r.date, r.done).find((d) => d > r.done) || regEnd(r.date);
+    const list = regRenewals(r.date, today), past = list.filter((d) => d < today);
+    return past.length ? past[past.length - 1] : list[0];
+  }
+  return r.last ? regEnd(r.last) : r.renew || '';
 };
 const addDays = (d, n) => { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
 export const redAt = (lead) => Math.min(30, Math.floor((+lead || COMPANY_LEAD) / 2));
@@ -107,7 +114,7 @@ export function companyDues(co, today) {
   const out = [];
   const push = (o) => { const days = daysBetween(today, o.date); const lead = o.lead || COMPANY_LEAD; out.push({ lead, ...o, days, level: level(days, lead) }); };
   const regDue = regNext(co, today);
-  if (regDue) push({ key: 'reg', src: 'reg', label: 'تجديد السجل التجاري', date: regDue });
+  if (regDue) push({ key: 'reg', src: 'reg', label: 'تجديد السجل التجاري', date: regDue, lead: +co.reg?.lead || COMPANY_LEAD });
   // terms: a group (the board, the managers) is due when its active members' terms end; a group with only ended members is a late reminder to record the new one
   const groups = [['board', (p) => BOARD.has(p.role), 'مجلس الإدارة'], ['mgmt', (p) => MGMT.has(p.role), 'المديرين'], ['att', (p) => p.role === 'attorney', '']];
   for (const [g, inGroup, gName] of groups) {

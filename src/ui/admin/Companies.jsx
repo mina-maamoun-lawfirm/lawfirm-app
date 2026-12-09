@@ -198,9 +198,10 @@ export function CompanyFile({ id, onClose }) {
         <h3 class="sh"><Icon name="file-badge" />السجل التجاري</h3>
         <div class="f2"><Field label="رقم السجل">{inp('reg', 'no', { inputmode: 'numeric' })}</Field><Field label="مكتب السجل">{inp('reg', 'office')}</Field></div>
         <div class="f2" style={{ alignItems: 'end' }}>
-          <Field label="تاريخ القيد (الإيداع) في السجل التجاري" hint="التجديدات بتتحسب منه لوحدها: كل ٥ سنين">{date('reg', 'date')}</Field>
+          <Field label="تاريخ القيد (الإيداع) في السجل التجاري" hint="التجديدات بتتحسب منه لوحدها: كل مدة ٥ سنين إلا يوم">{date('reg', 'date')}</Field>
           {regNext(co) ? <div class={'alert ' + (regNext(co) < today() ? 'red' : 'amber')} style={{ margin: 0 }}><Icon name="calendar-clock" /><span>التجديد الجاي: <b>{fmtDate(regNext(co))}</b>{!co.reg?.date ? ' (محسوب من آخر تجديد قديم — اكتب تاريخ القيد)' : ''}</span></div> : <div class="mute" style={{ fontSize: 13 }}>اكتب تاريخ القيد، والبرنامج يحسب التجديدات وينبّهك قبل كل واحد.</div>}
         </div>
+        <Field label="ابدأ التنبيه قبل ميعاد التجديد بـ" hint="بيظهر في «مواعيد الشركات» وفي المطلوب مني، وبيحمر لما يقرب (آخر شهر أو أقل)"><select value={co.reg?.lead || COMPANY_LEAD} onChange={(e) => upIn('reg', 'lead', +e.target.value)} disabled={!edit} style={{ maxWidth: 220 }}>{[[30, 'شهر'], [60, 'شهرين'], [90, '٣ شهور'], [120, '٤ شهور'], [180, '٦ شهور']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
         {co.reg?.date && (() => { const nx = regNext(co); const past = regRenewals(co.reg.date, today()).filter((d) => d < nx); return <div class="mute" style={{ fontSize: 13 }}>التجديدات: {[...past.map((d) => fmtDate(d)), nx ? `${fmtDate(nx)} (الجاي)` : ''].filter(Boolean).join(' ← ') || '—'}</div>; })()}
       </section>
 
@@ -221,7 +222,7 @@ export function CompanyFile({ id, onClose }) {
           <div key={d.key} class="row" style={{ gap: 8, justifyContent: 'space-between' }}>
             <span class="row" style={{ gap: 8 }}><span class={'tag fixed ' + TAG[d.level]} style={{ minWidth: 86, textAlign: 'center' }}>{dueText(d)}</span><span>{toArDigits(d.label)}{d.repeat && d.repeat !== 'none' && <small class="mute">{' · '}{REPEATS[d.repeat]}</small>}</span></span>
             <span class="row fixed" style={{ gap: 6 }}><small class="mute">{fmtDate(d.date)}</small>
-              {edit && d.src === 'reg' && <button class="btn sm" title="يتعلّم إن التجديد ده اتعمل، والجاي بعد ٥ سنين" onClick={() => setCo((c) => ({ ...c, reg: c.reg?.date ? { ...c.reg, done: regNext(c, t) } : { ...(c.reg || {}), last: t, renew: '' } }))}><Icon name="check" size={15} />اتجدد</button>}
+              {edit && d.src === 'reg' && <button class="btn sm" title="يتعلّم إن التجديد ده اتعمل، والجاي بعد ٥ سنين إلا يوم" onClick={() => setCo((c) => ({ ...c, reg: c.reg?.date ? { ...c.reg, done: regNext(c, t) } : { ...(c.reg || {}), last: t, renew: '' } }))}><Icon name="check" size={15} />اتجدد</button>}
               {edit && d.src === 'custom' && <><button class="btn sm" onClick={() => setCo((c) => ({ ...c, custom: c.custom.map((x) => (x.id === d.itemId ? markDone(x, t) : x)) }))}><Icon name="check" size={15} />تم</button><button class="btn sm" onClick={() => setDue(co.custom.find((x) => x.id === d.itemId))}>تعديل</button></>}
             </span>
           </div>))}</div> : <div class="mute">مفيش مواعيد. تاريخ تجديد السجل ومدة المجلس والجمعية العامة بتظهر هنا لما تتسجل، وتقدر تضيف أي موعد تاني (رخصة، إقرار، عقد…).</div>}
