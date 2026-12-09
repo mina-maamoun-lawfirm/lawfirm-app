@@ -81,3 +81,47 @@ export function partnerSheet({ id, p, rows = [], cases = [], sessions = [], fees
     entries: entries.filter((e) => inP(e.d)).sort((a, b) => (a.d < b.d ? -1 : 1)),
   };
 }
+
+// ---------------------------------------------------------------- the partner office's own app
+/** A partner's login: «كود» + password, an e-mail on the clients' domain with a «p» in front (never a client's code). */
+export const partnerEmail = (code, domain) => `p${String(code).trim().toLowerCase()}@${domain}`;
+const pick = (o, keys) => { const r = {}; for (const k of keys) if (o[k] !== undefined && o[k] !== '' && o[k] !== null) r[k] = o[k]; return r; };
+const CASE_KEYS = ['id', 'cc', 'no', 'year', 'kind', 'degree', 'court', 'circuit', 'opponent', 'clientRole', 'oppRole', 'subject', 'work', 'workType', 'ino', 'iyr', 'closed', 'closedAt', 'poa', 'box', 'notes', 'ts', 'approvedAt', 'parent'];
+const SESS_KEYS = ['id', 'caseId', 'd', 'status', 'decision', 'note', 'next', 'court', 'circuit', 'need', 'summary', 'deadline'];
+const POA_KEYS = ['id', 'seq', 'binder', 'ccs', 'names', 'capacity', 'onBehalf', 'no', 'letter', 'year', 'office', 'type', 'date', 'status'];
+const FILE_KEYS = ['id', 'box', 'no', 'status', 'type', 'cc', 'client', 'opponent', 'caseNo', 'year', 'court', 'circuit', 'subject', 'workType', 'd', 'last'];
+
+/**
+ * What a partner office may see, built by the owner's app and written to partnerview/{id} (+ parts): only its clients.
+ * Names are resolved here (the partner can't read the office lists). Every decision is shown at once (he is a lawyer).
+ *   meta: {name, clients:[{id, name, phone}], opts, entries, lawyers:{h:name}}
+ *   parts: {cases, sessions, rows, poas, files, fees} — each an array, written in pieces
+ */
+export function buildPartnerView({ id, p, ent, office = {}, entities = [], phones = {}, holders = [], anas = [], cases = [], sessions = [], rows = [], poas = [], archive = [], fees = [] }) {
+  const members = new Set(p?.clients || []);
+  const nameOf = Object.fromEntries(entities.map((e) => [e.id, e.name]));
+  const hol = Object.fromEntries(holders.map((x) => [x.id, x.name]));
+  const ana = Object.fromEntries(anas.map((x) => [x.id, x.name]));
+  const myCases = cases.filter((c) => members.has(c.cc) && !c.pending);
+  const caseIds = new Set(myCases.map((c) => c.id));
+  const out = {
+    meta: {
+      name: ent?.name || '', clients: [...members].map((cc) => ({ id: cc, name: nameOf[cc] || '', ...(phones[cc] ? { phone: phones[cc] } : {}) })),
+      opts: p?.opts || {}, entries: p?.entries || [],
+      // our office's letterhead for the statement he prints (the logo only if small)
+      office: { ...pick(office, ['name', 'owner', 'title', 'color']), ...(String(office.logo || '').length < 200000 && office.logo ? { logo: office.logo } : {}) },
+    },
+    parts: {
+      cases: myCases.map((c) => ({ ...pick(c, CASE_KEYS), lawyers: (c.lawyers || []).map((h) => hol[h] || '').filter(Boolean), ...(c.sx?.last ? { last: pick(c.sx.last, ['d', 'decision']) } : {}) })),
+      sessions: sessions.filter((s) => caseIds.has(s.caseId)).map((s) => ({ ...pick(s, SESS_KEYS), ...(s.judgment ? { judgment: { outcome: s.judgment.outcome || '' } } : {}), who: hol[s.att || s.h] || '' })),
+      rows: rows.filter((r) => members.has(r.cc) || r.cc === id).map((r) => ({ id: r.id, d: r.d, cc: r.cc, ...(+r.o ? { o: +r.o } : {}), ...(+r.i ? { i: +r.i } : {}), an: ana[r.ana] || '', st: r.st || '' })),
+      poas: poas.filter((x) => !x.pending && (x.ccs || []).some((cc) => members.has(cc))).map((x) => pick(x, POA_KEYS)),
+      files: archive.filter((f) => !f.pending && members.has(f.cc)).map((f) => pick(f, FILE_KEYS)),
+      fees: fees.filter((f) => members.has(f.cc)).map((f) => ({ cc: f.cc, pays: (f.pays || []).map((x) => ({ d: x.d, amt: +x.amt || 0 })) })),
+    },
+  };
+  return out;
+}
+
+/** Splits a list into pieces small enough for one document each. */
+export const chunks = (list, size = 800) => { const out = []; for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size)); return out.length ? out : [[]]; };

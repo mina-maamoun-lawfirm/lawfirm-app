@@ -16,6 +16,7 @@ import { makeIndex } from './core/lists.js';
 import { Login, Setup } from './ui/Login.jsx';
 import { AdminApp } from './ui/admin/AdminApp.jsx';
 import { LawyerApp } from './ui/lawyer/LawyerApp.jsx';
+import { PartnerApp } from './ui/partner/PartnerApp.jsx';
 import { applyTheme } from './ui/theme.js';
 import { LockGate } from './ui/LockGate.jsx';
 import { applyPending, markGood } from './ui/ota.js';
@@ -31,6 +32,7 @@ function Root() {
   const [user, setUser] = useState(undefined);
   const [owner, setOwner] = useState(undefined);
   const [me, setMe] = useState(undefined);
+  const [partnerMe, setPartnerMe] = useState(undefined); // a partner office's login (partnerUsers/{uid}), else null
   const [lists, setLists] = useState(null);
   const [settings, setSettings] = useState({});
   const [login, setLogin] = useState({ lawyers: [] });
@@ -53,9 +55,10 @@ function Root() {
 
   // per-user subscriptions
   useEffect(() => {
-    if (!svc || !user) { setMe(user === null ? null : undefined); return; }
+    if (!svc || !user) { setMe(user === null ? null : undefined); setPartnerMe(user === null ? null : undefined); return; }
     const offs = [
       svc.db.watchUser(user.uid, (u) => setMe(u || null), () => setMe(null)),
+      svc.db.watchPartnerMine(user.uid, (u) => setPartnerMe(u || null), () => setPartnerMe(null)),
       svc.db.watchLists((l) => setLists(l), () => {}),
       // _ok: the settings arrived (screens that must not guess before then — which sessions to read — wait for it)
       svc.db.watchSettings((s) => setSettings({ ...(s || {}), _ok: true }), () => setSettings((x) => ({ ...x, _ok: true }))),
@@ -83,6 +86,9 @@ function Root() {
   if (deputy && view !== 'admin') return <Ctx.Provider value={{ ...ctx, deputy: true }}><LockGate><LawyerApp /></LockGate></Ctx.Provider>;
   if (staff) return <Ctx.Provider value={{ ...ctx, deputy }}><LockGate><AdminApp />{deputy && <WeakCodeGate />}</LockGate></Ctx.Provider>;
   if (me?.active && me.h) return <Ctx.Provider value={ctx}><LockGate><LawyerApp /></LockGate></Ctx.Provider>;
+  // a partner office: its own screens, reading only the copy the office writes for it
+  if (!me && partnerMe === undefined) return <div class="login"><div style={{ color: 'var(--p-ink)' }}>جاري التحميل…</div></div>;
+  if (!me && partnerMe?.on !== false && partnerMe?.pid) return <Ctx.Provider value={ctx}><PartnerApp pid={partnerMe.pid} /></Ctx.Provider>;
   return (
     <div class="login"><div class="box" style={{ textAlign: 'center' }}>
       <h2>الحساب ده موقوف أو مالوش صلاحيات</h2>

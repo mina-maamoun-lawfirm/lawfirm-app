@@ -21,7 +21,8 @@ import { ClientModal } from './Clients.jsx';
 const num = (n) => toArDigits(n);
 const TAG = { late: 'red', red: 'red', amber: 'amber', calm: '' };
 /** «بعد ٣٠ يوم» / «متأخر ٥ يوم» / «النهارده». */
-export const dueText = (d) => (d.days < 0 ? `متأخر ${num(-d.days)} يوم` : d.days === 0 ? 'النهارده' : `بعد ${num(d.days)} يوم`);
+/** «بعد ١٢ يوم» when near; a far date (beyond 90 days) is written as the date itself, «يوم ٩/٥/٢٠٣١». */
+export const dueText = (d) => (d.days < 0 ? `متأخر ${num(-d.days)} يوم` : d.days === 0 ? 'النهارده' : d.days > 90 ? `يوم ${fmtDate(d.date)}` : `بعد ${num(d.days)} يوم`);
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const isAct = (p, d) => ((!p.from || p.from <= d) && (!p.to || p.to >= d) ? 1 : 0);
 const useNameOf = () => { const { idx } = useAdmin(); return (id) => idx.ent[id]?.name || '؟'; };

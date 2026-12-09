@@ -88,6 +88,16 @@ export function createDb(F, fs) {
     // partner offices (المكاتب المتعاونة): their clients, settlement options and hand-written lines — the owner only
     watchPartners: (cb, err) => snap(d('config', 'partners'), (s) => cb((data(s) || {}).map || {}), err),
     savePartners: (map) => F.setDoc(d('config', 'partners'), { map: JSON.parse(JSON.stringify(map)) }),
+    // a partner office's login (partnerUsers/{uid} = {pid, code, name, on}) and the copy of its clients' work it reads (partnerview/{pid} + parts)
+    watchPartnerUsers: (cb, err) => snap(c('partnerUsers'), (s) => cb(s.docs.map((x) => ({ uid: x.id, ...x.data() }))), err),
+    savePartnerUser: (uid, v) => F.setDoc(d('partnerUsers', uid), JSON.parse(JSON.stringify(v)), { merge: true }),
+    deletePartnerUser: (uid) => F.deleteDoc(d('partnerUsers', uid)),
+    watchPartnerMine: (uid, cb, err) => snap(d('partnerUsers', uid), (s) => cb(data(s)), err),
+    savePartnerView: (pid, v) => F.setDoc(d('partnerview', pid), JSON.parse(JSON.stringify(v)), { merge: true }),
+    savePartnerPart: (pid, key, list) => F.setDoc(d('partnerview', pid, 'parts', key), { list: JSON.parse(JSON.stringify(list)), at: Date.now() }),
+    deletePartnerPart: (pid, key) => F.deleteDoc(d('partnerview', pid, 'parts', key)),
+    watchPartnerView: (pid, cb, err) => snap(d('partnerview', pid), (s) => cb(data(s)), err),
+    watchPartnerParts: (pid, cb, err) => snap(c('partnerview', pid, 'parts'), (s) => cb(Object.fromEntries(s.docs.map((x) => [x.id, x.data().list || []]))), err),
     saveSeal: (v) => F.setDoc(d('config', 'seal'), v),
     saveSettings: (s) => { const { _ok, ...rest } = s || {}; return F.setDoc(d('config', 'settings'), rest, { merge: true }); },
     watchPhones: (cb, err) => snap(d('config', 'phones'), (s) => cb(data(s)?.map || {}), err),

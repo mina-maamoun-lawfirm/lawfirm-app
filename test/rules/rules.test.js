@@ -143,6 +143,17 @@ describe('the owner', () => {
     await assertFails(getDoc(doc(as('law1'), 'config/seal')));
     await assertFails(setDoc(doc(as('law1'), 'config/seal'), { on: true }));
   });
+  test('a partner office login reads only its own copy', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => { const db = ctx.firestore(); await setDoc(doc(db, 'partnerUsers/par1'), { pid: 'g', on: true }); await setDoc(doc(db, 'partnerview/g'), { name: 'x' }); await setDoc(doc(db, 'partnerview/g/parts/cases-0'), { list: [] }); await setDoc(doc(db, 'partnerview/h'), { name: 'y' }); });
+    await assertSucceeds(getDoc(doc(as('par1'), 'partnerUsers/par1')));
+    await assertSucceeds(getDoc(doc(as('par1'), 'partnerview/g')));
+    await assertSucceeds(getDoc(doc(as('par1'), 'partnerview/g/parts/cases-0')));
+    await assertFails(getDoc(doc(as('par1'), 'partnerview/h')));
+    await assertFails(setDoc(doc(as('par1'), 'partnerview/g'), { name: 'z' }));
+    await assertFails(getDoc(doc(as('par1'), 'cases/c1')));
+    await assertFails(getDoc(doc(as('par1'), 'config/lists')));
+    await assertFails(getDoc(doc(as('law1'), 'partnerview/g')));
+  });
   test('partner offices: only the owner reads and writes them', async () => {
     await assertSucceeds(setDoc(doc(as('owner'), 'config/partners'), { map: { g: { clients: ['a'] } } }));
     await assertSucceeds(getDoc(doc(as('owner'), 'config/partners')));

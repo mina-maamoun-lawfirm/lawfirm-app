@@ -8,7 +8,10 @@ import { fmtDate, today, toArDigits, money2 } from '../format.js';
 import { loose } from '../../core/lists.js';
 import { caseTitle } from '../../core/cases.js';
 import { clientSheet, carriedDirs } from '../../core/clientStmt.js';
-import { PARTNER_OPTS, PARTNER_ENTRY, emptyPartner, partnerSheet, partnerOf } from '../../core/partners.js';
+import { PARTNER_OPTS, PARTNER_ENTRY, emptyPartner, partnerSheet, partnerOf, partnerEmail } from '../../core/partners.js';
+import { genClientCode, genClientPassword } from '../../core/portal.js';
+import { CLIENT_MAIL_DOMAIN } from '../../data/firebaseConfig.js';
+import { syncPartners } from './partnerSync.js';
 import { partnerStatementHtml, printClientStatement } from './common.jsx';
 import { openWhatsApp } from './Clients.jsx';
 import { htmlToPdf, reveal, isAndroid } from '../platform.js';
@@ -17,9 +20,7 @@ const num = (n) => toArDigits(n);
 const yearStart = () => `${today().slice(0, 4)}-01-01`;
 
 export function Partners() {
-  const { db, lists, isOwner } = useAdmin();
-  const [map, setMap] = useState(null);
-  useEffect(() => db.watchPartners(setMap, () => setMap({})), [db]);
+  const { db, lists, isOwner, partners: map = null } = useAdmin();
   const [add, setAdd] = useState(false);
   const [from, setFrom] = useState(yearStart()), [to, setTo] = useState(today());
   if (!isOwner) return <><Top title="المكاتب المتعاونة" /><div class="page"><Empty>الصفحة دي لصاحب المكتب بس</Empty></div></>;
@@ -102,7 +103,9 @@ function PartnerCard({ id, p, map, save, from, to }) {
     openWhatsApp(phones[id] || '', `السادة/ ${ent.name}\nتحية طيبة وبعد،\nمرفق كشف الحساب ${period}.\n${sheet.lines.map((x) => `${x.label}: ${money2(x.amt)} جنيه`).join('\n')}\nالرصيد المستحق: ${money2(Math.abs(sheet.due))} جنيه ${sheet.due > 0 ? '(مستحق لنا)' : sheet.due < 0 ? '(لصالحكم)' : ''}\nوتفضلوا بقبول فائق الاحترام،\n${settings.office?.name || ''}`);
   };
   const clientPdf = (cc) => printClientStatement({ office, client: name(cc), period, sheet: clientSheet(rows, cc, { from, to, carried }), idx }, `كشف حساب ${name(cc)} ${today()}.pdf`, { sub: 'كشوف الموكلين' });
+  const { partnerUsers = [] } = useAdmin();
   const remove = () => run(async () => {
+    for (const u of partnerUsers.filter((x) => x.pid === id)) await db.deletePartnerUser(u.uid);
     const { [id]: _, ...rest } = map; await db.savePartners(rest);
     await db.updateLists((cur) => ({ ...cur, entities: cur.entities.map((x) => (x.id === id ? (({ partner, ...r }) => r)(x) : x)) }));
   }, 'اتشال المكتب — موكلينه رجعوا موكلين عاديين');
@@ -154,6 +157,8 @@ function PartnerCard({ id, p, map, save, from, to }) {
         <small class="mute" style={{ display: 'block', marginTop: 6 }}>الفلوس اللي دفعها وسجّلتها في «سجل الحركات» على اسم المكتب بتتحسب لوحدها — ماتسجّلهاش هنا تاني.</small>
       </div>
 
+      <PartnerLogin id={id} name={ent.name} />
+
       <div style={{ borderTop: '1px solid var(--line)', paddingTop: 10 }}>
         <b>الموكلين التابعين ({num(members.length)})</b>
         <div class="row" style={{ gap: 6, margin: '6px 0' }}><div style={{ flex: '1 1 260px' }}><Combo value={addCl} onChange={setAddCl} options={candidates} placeholder="دوّر بالموكل اللي هتضيفه…" allowEmpty /></div><button class="btn sm pri fixed" onClick={addClient}><Icon name="user-plus" size={15} />ضيفه للمكتب</button></div>
@@ -181,5 +186,55 @@ function PartnerCard({ id, p, map, save, from, to }) {
         <div class="acts"><button class="btn pri" onClick={() => { const amt = +String(entry.amt).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)); if (!entry.d) return toast('اختار التاريخ'); if (!(amt > 0)) return toast('اكتب المبلغ'); put({ entries: [...(p.entries || []), { id: Date.now().toString(36), kind: entry.kind, d: entry.d, amt, note: entry.note.trim() }] }).then(() => setEntry(null)); }}>حفظ</button><button class="btn" onClick={() => setEntry(null)}>إلغاء</button></div>
       </Modal>}
     </section>
+  );
+}
+
+/** The download page of the office program (the same program; a partner's login opens his own screens). */
+export const APP_PAGE = 'https://github.com/mina-maamoun-lawfirm/lawfirm-updates/releases/latest';
+export const partnerLoginMessage = ({ name, code, password, office }) => `أهلًا ${name || ''}\nتم فتح حساب لمكتبكم على برنامج ${office || 'المكتب'} لمتابعة قضايا موكليكم وجلساتهم ومصاريفهم وكشف الحساب.\nنزّل البرنامج (نسخة الكمبيوتر Setup.exe أو الموبايل .apk) من هنا:\n${APP_PAGE}\nوعند الدخول اختار «مكتب متعاون» واكتب:\nكود الدخول: ${code}\nكلمة السر: ${password}`;
+
+/** The partner's login to his own app: open it, give a new password, stop or resume it. */
+function PartnerLogin({ id, name }) {
+  const A = useAdmin();
+  const { db, auth, partnerUsers = [], partnerViews = {}, phones = {}, settings } = A;
+  const mine = partnerUsers.filter((u) => u.pid === id);
+  const u = mine[0];
+  const [shown, setShown] = useState(null);
+  const make = () => run(async () => {
+    let code = '', password = '', uid = '';
+    for (let i = 0; i < 6 && !uid; i++) {
+      code = genClientCode(); password = genClientPassword();
+      try { uid = await auth.createOther(partnerEmail(code, CLIENT_MAIL_DOMAIN), password); }
+      catch (err) { if (!String(err?.code || '').includes('email-already-in-use')) throw err; }
+    }
+    if (!uid) throw new Error('مقدرتش أعمل كود جديد، جرّب تاني');
+    await db.savePartnerUser(uid, { pid: id, name, code, on: true, at: Date.now() });
+    for (const x of mine) await db.deletePartnerUser(x.uid);
+    await syncPartners({ ...A, partnerUsers: [{ uid, pid: id, on: true }] }, { only: id, force: true }).catch((e) => console.warn(e));
+    setShown({ code, password });
+  });
+  const v = partnerViews[id];
+  return (
+    <div style={{ borderTop: '1px solid var(--line)', paddingTop: 10 }}>
+      <b>حسابه على البرنامج</b> <small class="mute">— بيشوف قضايا وجلسات ومصاريف موكليه وكشف حسابه بس، من غير ما يعدّل حاجة</small>
+      <div class="row" style={{ gap: 8, marginTop: 6, justifyContent: 'flex-start', flexWrap: 'wrap', alignItems: 'center' }}>
+        {u ? <>
+          <span class={'tag ' + (u.on !== false ? 'green' : '')}>{u.on !== false ? 'شغال' : 'موقوف'}</span>
+          <span>كود الدخول: <b class="num">{u.code}</b></span>
+          {v?.at && <small class="mute">آخر تحديث لبياناته: {fmtDate(new Date(v.at).toISOString().slice(0, 10))}</small>}
+          <button class="btn sm" onClick={() => run(() => db.savePartnerUser(u.uid, { on: u.on === false }), u.on === false ? 'الحساب رجع يشتغل' : 'الحساب اتوقف')}>{u.on === false ? 'شغّل الحساب' : 'أوقف الحساب'}</button>
+          <SureButton cls="btn sm" armed="دوس تاني: الكود القديم هيبطل" onClick={make}>كود وكلمة سر جديدة</SureButton>
+          <button class="btn sm" onClick={() => run(() => syncPartners(A, { only: id, force: true }), 'اتحدّثت بياناته')}>حدّث بياناته دلوقتي</button>
+        </> : <button class="btn sm pri" onClick={make}><Icon name="key-round" size={15} />افتح له حساب</button>}
+      </div>
+      {shown && <Modal title="بيانات دخول المكتب" onClose={() => setShown(null)}>
+        <p class="mute">كلمة السر بتظهر هنا مرة واحدة بس. ابعتها له دلوقتي.</p>
+        <div class="form"><div>كود الدخول: <b class="num" style={{ fontSize: 18 }}>{shown.code}</b></div><div>كلمة السر: <b class="num" dir="ltr" style={{ fontSize: 18 }}>{shown.password}</b></div></div>
+        <div class="acts">
+          <button class="btn pri" onClick={() => openWhatsApp(phones[id] || '', partnerLoginMessage({ name, code: shown.code, password: shown.password, office: settings.office?.name }))}><Icon name="message-circle" />ابعتها واتساب</button>
+          <button class="btn" onClick={() => { try { navigator.clipboard.writeText(partnerLoginMessage({ name, code: shown.code, password: shown.password, office: settings.office?.name })); toast('اتنسخت'); } catch { toast('مقدرتش أنسخ'); } }}>نسخ الرسالة</button>
+        </div>
+      </Modal>}
+    </div>
   );
 }

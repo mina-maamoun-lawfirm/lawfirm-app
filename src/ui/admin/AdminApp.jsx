@@ -27,6 +27,7 @@ import { paperWatch, paperTag, bailiffOpts } from '../../core/bailiffs.js';
 import { Bailiffs } from './Bailiffs.jsx';
 import { Portal } from './Portal.jsx';
 import { usePortalSync } from './portalSync.js';
+import { usePartnerSync } from './partnerSync.js';
 import { heldDecisions } from '../../core/portal.js';
 import { Fees } from './Fees.jsx';
 import { Reports } from './Reports.jsx';
@@ -77,6 +78,8 @@ export function AdminApp() {
   const [companies, setCompanies] = useState({}), [companiesErr, setCompaniesErr] = useState('');
   const [bailiffs, setBailiffs] = useState({}), [bailiffsErr, setBailiffsErr] = useState('');
   const [portalUsers, setPortalUsers] = useState([]);
+  // partner offices (owner only): their settings, their logins, and the copies already written (fingerprints)
+  const [partners, setPartners] = useState(null), [partnerUsers, setPartnerUsers] = useState([]), [partnerViews, setPartnerViews] = useState({});
   const [ld, setLd] = useState({}); // which collections have arrived at least once (an empty list before that must never be copied to a client)
   const got = (k, f) => (v) => { f(v); setLd((x) => (x[k] ? x : { ...x, [k]: 1 })); };
   const [page, setPage] = useLocal('page', 'dash');
@@ -103,6 +106,7 @@ export function AdminApp() {
     if (can('cases') || can('clients')) offs.push(db.watchPoas(setPoas, () => {}));
     if (can('clients') || can('cases') || can('settings') || can('reports')) offs.push(db.watchCompanies((m) => { setCompanies(m); setCompaniesErr(''); setLd((x) => (x.co ? x : { ...x, co: 1 })); }, (e) => setCompaniesErr(e?.code || 'error')));
     if (can('cases') || can('clients')) offs.push(db.watchPortalUsers(got('pu', setPortalUsers), () => {}));
+    if (isOwner) offs.push(db.watchPartners(setPartners, () => setPartners({})), db.watchPartnerUsers(setPartnerUsers, () => {}));
     // papers still with the bailiffs + those handed in the last 2 months
     if (can('cases')) offs.push(db.watchRecentBailiffs((m) => { setBailiffs(m); setBailiffsErr(''); }, (e) => setBailiffsErr(e?.code || 'error'), addDays(today(), -60)));
     if (can('users')) offs.push(db.watchUsers(setUsers, () => {}));
@@ -113,7 +117,10 @@ export function AdminApp() {
   // sessions: recent + upcoming + undecided, plus the whole history of the open case file and of the cases clients follow
   const windowed = settings.sessWindow === 1;
   const portalCaseIds = useMemo(() => { const ccs = new Set(portalUsers.filter((u) => u.on !== false).map((u) => u.cc)); return cases.filter((c) => c.portal === true && ccs.has(c.cc)).map((c) => c.id); }, [portalUsers, cases]);
-  const feed = useSessionsFeed(db, { on: can('cases') && !!settings._ok, windowed, full: [caseFileId, ...portalCaseIds] });
+  // a partner office with a login follows its clients' cases: their whole history is read too
+  const partnerCaseIds = useMemo(() => { if (!partners) return []; const ccs = new Set(Object.entries(partners).filter(([pid]) => partnerUsers.some((u) => u.pid === pid && u.on !== false)).flatMap(([, p]) => p.clients || [])); return ccs.size ? cases.filter((c) => ccs.has(c.cc) && !c.pending).map((c) => c.id) : []; }, [partners, partnerUsers, cases]);
+  useEffect(() => { if (!isOwner || !partners) return; const ids = Object.keys(partners); const offs = ids.map((pid) => db.watchPartnerView(pid, (v) => setPartnerViews((x) => ({ ...x, [pid]: v || {} })), () => {})); return () => offs.forEach((f) => f && f()); }, [db, isOwner, Object.keys(partners || {}).join('|')]);
+  const feed = useSessionsFeed(db, { on: can('cases') && !!settings._ok, windowed, full: [caseFileId, ...portalCaseIds, ...partnerCaseIds] });
   useEffect(() => { if (feed) got('sessions', setSessions)(feed); }, [feed]);
   // the stamp and signature for the client statements (read only by who prints them)
   useEffect(() => ((can('reports') || can('ledger_view') || can('settings')) ? db.watchSeal(setSeal, () => setSeal({})) : undefined), [db]);
@@ -204,9 +211,10 @@ export function AdminApp() {
 
   const pend = requests.filter((r) => r.status === 'pending');
   const portalReady = !!ld.pu && (!can('cases') || (ld.cases && ld.sessions && ld.co)) && (!(can('fees') && can('ledger_view')) || (ld.fees && !!rows));
-  const ctx = { ...app, rows: rows || [], loaded: !!rows, requests, fees, bills, cases, sessions, edits, newClients, archive, boxes, poas, users, phones, companies, companiesErr, bailiffs, bailiffsErr, portalUsers, portalReady, calc, closed, setPage: go, caseFileId, openCase: (c) => { const id = c?.id || c || null; const doc = c?.id ? c : (cases || []).find((x) => x.id === id); setCaseFileId(id); setLanding(null); setPage(doc?.work ? 'works' : 'cases'); }, closeCase: () => setCaseFileId(null), stMarks, snoozeMonthly: () => setStSnooze(Object.fromEntries((calc?.over || []).map((x) => [x.cc, x.from]))) };
+  const ctx = { ...app, rows: rows || [], loaded: !!rows, requests, fees, bills, cases, sessions, edits, newClients, archive, boxes, poas, users, phones, companies, companiesErr, bailiffs, bailiffsErr, portalUsers, portalReady, partners, partnerUsers, partnerViews, partnerReady: isOwner && !!partners && !!ld.cases && !!ld.sessions && !!rows && (!can('fees') || !!ld.fees), calc, closed, setPage: go, caseFileId, openCase: (c) => { const id = c?.id || c || null; const doc = c?.id ? c : (cases || []).find((x) => x.id === id); setCaseFileId(id); setLanding(null); setPage(doc?.work ? 'works' : 'cases'); }, closeCase: () => setCaseFileId(null), stMarks, snoozeMonthly: () => setStSnooze(Object.fromEntries((calc?.over || []).map((x) => [x.cc, x.from]))) };
   AdminCtx.current = ctx;
   usePortalSync(ctx);
+  usePartnerSync(ctx);
   const heldN = useMemo(() => portalUsers.filter((u) => u.on !== false).reduce((a, u) => a + heldDecisions({ id: u.cc }, cases, sessions).length, 0), [portalUsers, cases, sessions]);
 
   const pendClients = newClients.filter((x) => x.status === 'pending').length;

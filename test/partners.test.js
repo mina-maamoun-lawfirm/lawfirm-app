@@ -30,3 +30,23 @@ test('only ticked options count, and which office a client belongs to', () => {
   expect(partnerOf({ g: { clients: ['a'] } }, 'a')).toBe('g');
   expect(partnerOf({ g: { clients: ['a'] } }, 'z')).toBe('');
 });
+
+import { buildPartnerView, chunks, partnerEmail } from '../src/core/partners.js';
+test('the partner copy holds only its clients, with names resolved', () => {
+  const v = buildPartnerView({ id: 'g', p: { clients: ['a'] }, ent: { name: 'مكتب ج' }, entities: [{ id: 'a', name: 'أحمد' }, { id: 'x', name: 'غريب' }], holders: [{ id: 'h1', name: 'مينا' }], anas: [{ id: 'n1', name: 'رسوم' }],
+    cases: [{ id: 'c1', cc: 'a', lawyers: ['h1'], notes: 'n' }, { id: 'c2', cc: 'x' }, { id: 'c3', cc: 'a', pending: true }],
+    sessions: [{ id: 's1', caseId: 'c1', d: '2026-01-01', h: 'h1' }, { id: 's2', caseId: 'c2' }],
+    rows: [{ id: 'r1', cc: 'a', d: '2026-01-01', o: 50, ana: 'n1', h: 'h1' }, { id: 'r2', cc: 'x', o: 9 }, { id: 'r3', cc: 'g', i: 100, d: '2026-01-02' }],
+    poas: [{ id: 'p1', ccs: ['a', 'x'] }, { id: 'p2', ccs: ['x'] }], archive: [{ id: 'f1', cc: 'a' }, { id: 'f2', cc: 'x' }] });
+  expect(v.meta.clients).toEqual([{ id: 'a', name: 'أحمد' }]);
+  expect(v.parts.cases.map((c) => c.id)).toEqual(['c1']);
+  expect(v.parts.cases[0].lawyers).toEqual(['مينا']);
+  expect(v.parts.sessions.map((s) => [s.id, s.who])).toEqual([['s1', 'مينا']]);
+  expect(v.parts.rows.map((r) => r.id)).toEqual(['r1', 'r3']);
+  expect(v.parts.rows[0]).toEqual({ id: 'r1', d: '2026-01-01', cc: 'a', o: 50, an: 'رسوم', st: '' });
+  expect(v.parts.poas.map((p) => p.id)).toEqual(['p1']);
+  expect(v.parts.files.map((f) => f.id)).toEqual(['f1']);
+  expect(chunks([1, 2, 3], 2)).toEqual([[1, 2], [3]]);
+  expect(chunks([])).toEqual([[]]);
+  expect(partnerEmail('123456', 'd.app')).toBe('p123456@d.app');
+});

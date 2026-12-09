@@ -4,6 +4,8 @@ import { useState } from 'preact/hooks';
 import { LangSeg } from './i18n.jsx';
 import { useApp, run, errText, Field, Combo } from './kit.jsx';
 import { parseAmount } from './format.js';
+import { partnerEmail } from '../core/partners.js';
+import { CLIENT_MAIL_DOMAIN } from '../data/firebaseConfig.js';
 
 const APP_NAME = 'MINA MAAMOUN LAWFIRM';
 function Brand() {
@@ -40,6 +42,12 @@ export function Login() {
         if (!c) throw new Error('اكتب الكود السري');
         await auth.signIn(l.email, c, remember);
         localStorage.setItem('lf.lastLawyer', h_);
+      } else if (tab === 'partner') {
+        const c = String(code).replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\s/g, '');
+        if (!/^\d{4,}$/.test(c)) throw new Error('اكتب كود الدخول (أرقام)');
+        if (!pw) throw new Error('اكتب كلمة السر');
+        await auth.signIn(partnerEmail(c, CLIENT_MAIL_DOMAIN), pw.trim(), remember);
+        localStorage.setItem('lf.lastPartner', c);
       } else {
         await auth.signIn(email.trim(), pw, remember);
         localStorage.setItem('lf.lastEmail', email.trim());
@@ -55,8 +63,13 @@ export function Login() {
         <div class="seg" style={{ justifySelf: 'center' }}>
           <button type="button" aria-pressed={tab === 'lawyer'} onClick={() => setTab('lawyer')}>محامي</button>
           <button type="button" aria-pressed={tab === 'admin'} onClick={() => setTab('admin')}>الإدارة</button>
+          <button type="button" aria-pressed={tab === 'partner'} onClick={() => setTab('partner')}>مكتب متعاون</button>
         </div>
-        {tab === 'lawyer' ? (<>
+        {tab === 'partner' ? (<>
+          <Field label="كود الدخول"><input inputmode="numeric" autocomplete="username" value={code} onInput={(e) => setCode(e.target.value)} dir="ltr" /></Field>
+          <Field label="كلمة السر"><input type="password" autocomplete="current-password" value={pw} onInput={(e) => setPw(e.target.value)} dir="ltr" /></Field>
+          <div class="mute" style={{ fontSize: 13 }}>الكود وكلمة السر بيوصلوك من مكتب الأستاذ مينا.</div>
+        </>) : tab === 'lawyer' ? (<>
           <Field label="اسمك"><Combo value={h_} onChange={setH} options={lawyers} placeholder="اكتب أو اختار اسمك" /></Field>
           <Field label="الكود السري"><input type="password" inputmode="numeric" autocomplete="current-password" value={code} onInput={(e) => setCode(e.target.value)} /></Field>
           {!lawyers.length && <div class="mute" style={{ fontSize: 13 }}>لسه مفيش محامين متسجلين. الأستاذ مينا بيضيفهم من الإعدادات.</div>}
