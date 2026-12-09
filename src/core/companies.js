@@ -189,7 +189,7 @@ export function companyIssues(ent, co, { poas = [], cases = [], today, nameOf = 
 export function companyWatch(entities, companies, { poas = [], cases = [], today, nameOf, officeCc } = {}) {
   const rows = []; let count = 0;
   for (const ent of entities) {
-    if (ent.type === 'office' || ent.off || ent.id === officeCc || !isCompany(ent)) continue;
+    if (ent.type === 'office' || ent.off || ent.noFile || ent.id === officeCc || !isCompany(ent)) continue;
     const co = companies?.[ent.id] || null;
     if (!co && !(cases || []).some((c) => c.cc === ent.id && !c.pending && !c.closed)) continue;
     const dues = warnDues(co, today), issues = companyIssues(ent, co, { poas, cases, today, nameOf });

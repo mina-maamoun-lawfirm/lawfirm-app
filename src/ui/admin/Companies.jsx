@@ -28,7 +28,7 @@ const useNameOf = () => { const { idx } = useAdmin(); return (id) => idx.ent[id]
 
 // ================================================================ the list
 export function Companies() {
-  const { lists, companies = {}, companiesErr, cases = [], poas = [], can, idx } = useAdmin();
+  const { lists, companies = {}, companiesErr, cases = [], poas = [], can, idx, db } = useAdmin();
   const [q, setQ] = useState(''), [form, setForm] = useState(''), [only, setOnly] = useState(false);
   const [open, setOpen] = useState(() => { try { const v = sessionStorage.getItem('lf.openCompany'); sessionStorage.removeItem('lf.openCompany'); return v || null; } catch { return null; } });
   const [add, setAdd] = useState(false);
@@ -36,7 +36,7 @@ export function Companies() {
   const nameOf = (id) => idx.ent[id]?.name || '؟';
   const rows = useMemo(() => {
     const k = loose(q);
-    return lists.entities.filter((e) => e.type !== 'office' && !e.off && isCompany(e) && (!k || loose(e.name).includes(k)))
+    return lists.entities.filter((e) => e.type !== 'office' && !e.off && !e.noFile && isCompany(e) && (!k || loose(e.name).includes(k)))
       .map((e) => {
         const co = companies[e.id] || null, dues = companyDues(co, t), issues = companyIssues(e, co, { poas, cases, today: t, nameOf });
         return { e, co, dues, issues, live: cases.filter((c) => c.cc === e.id && !c.pending && !c.closed).length, rep: legalReps(co, t)[0], warn: dues.some((d) => d.level !== 'calm') || issues.length > 0 };
@@ -45,6 +45,9 @@ export function Companies() {
       .sort((a, b) => a.e.name.localeCompare(b.e.name, 'ar'));
   }, [lists, companies, cases, poas, q, form, only]);
   const forms = [...new Set(Object.values(companies).map((c) => c.form).filter(Boolean))];
+  // companies he took off this screen («مش محتاجة ملف شركة»): clients only, listed folded at the bottom to bring one back
+  const hidden = lists.entities.filter((e) => e.noFile && !e.off && isCompany(e)).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  const unhide = (e) => run(() => db.updateLists((cur) => ({ ...cur, entities: cur.entities.map((x) => (x.id === e.id ? (({ noFile, ...r }) => r)(x) : x)) })), 'رجعت لشاشة الشركات');
   return (
     <>
       <Top title="الشركات">
@@ -75,6 +78,9 @@ export function Companies() {
           </table>
         </div>}
         {!rows.length && <Empty>{only ? 'مفيش شركة محتاجة متابعة دلوقتي' : 'مفيش شركات بالشكل ده. الشركة بتتضاف من «شركة جديدة»، أو من «موكل جديد» بنوع شركة.'}</Empty>}
+        {hidden.length > 0 && <details class="card" style={{ marginTop: 10 }}><summary><b><Icon name="eye-off" /> شركات متشالة من الشاشة ({toArDigits(hidden.length)})</b> <small class="mute">— موكلين بس، مالهمش ملف شركة</small></summary>
+          {hidden.map((e) => <div key={e.id} class="act"><span>{e.name}</span><span class="row fixed" style={{ gap: 6 }}><button class="btn sm" onClick={() => setOpen(e.id)}>افتح</button>{(can('clients') || can('settings')) && <button class="btn sm" onClick={() => unhide(e)}>رجّعها</button>}</span></div>)}
+        </details>}
       </div>
       {open && <CompanyFile id={open} onClose={() => setOpen(null)} />}
       {add && <NewCompany onClose={() => setAdd(false)} onDone={(id) => { setAdd(false); setOpen(id); }} />}
@@ -150,10 +156,12 @@ export function CompanyFile({ id, onClose }) {
           <select value={form} onChange={(e) => up('form', e.target.value)} disabled={!edit} style={{ width: 'auto' }}>{Object.entries(FORMS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
         <span class="row" style={{ gap: 6 }}>
           <button class="btn sm" onClick={() => setClient(id)}><Icon name="briefcase" size={15} />ملف الموكل</button>
+          {edit && <button class="btn sm" title={ent.noFile ? 'ترجع تظهر في شاشة الشركات وتنبيهاتها' : 'تتشال من شاشة الشركات وتنبيهاتها، وتفضل موكل عادي'} onClick={() => run(() => db.updateLists((cur) => ({ ...cur, entities: cur.entities.map((x) => (x.id === id ? (({ noFile, ...r }) => (ent.noFile ? r : { ...r, noFile: true }))(x) : x)) })), ent.noFile ? 'رجعت لشاشة الشركات' : 'اتشالت من شاشة الشركات — هتفضل موكل').then(() => !ent.noFile && onClose())}><Icon name={ent.noFile ? 'eye' : 'eye-off'} size={15} />{ent.noFile ? 'رجّعها لشاشة الشركات' : 'مش محتاجة ملف شركة'}</button>}
           {edit && <button class="btn pri sm" onClick={save}><Icon name="save" size={15} />{dirty ? 'احفظ التعديلات' : 'محفوظ'}</button>}
         </span>
       </div>
 
+      {ent.noFile && <div class="alert amber" style={{ marginBottom: 10 }}><Icon name="eye-off" /><span>الشركة دي متشالة من شاشة الشركات وتنبيهاتها (موكل بس). لو عايزها ترجع دوس «رجّعها لشاشة الشركات».</span></div>}
       {issues.length > 0 && <div class="list" style={{ marginBottom: 10 }}>{issues.map((i, n) => <div key={n} class={'alert ' + i.level}><Icon name="triangle-alert" /><span>{toArDigits(i.text)}</span></div>)}</div>}
 
       <section class="card" style={{ marginBottom: 10 }}>

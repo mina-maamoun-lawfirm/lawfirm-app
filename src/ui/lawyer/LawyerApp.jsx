@@ -526,7 +526,7 @@ export function LawyerClients({ phones = {}, myClients = [], cases = [], poas = 
   const [q, setQ] = useState(''); const [lim, setLim] = useState(150);
   const counts = useMemo(() => clientCounts(cases, poas, archive), [cases, poas, archive]);
   const pend = (myClients || []).filter((x) => x.status === 'pending' && x.type !== 'company');
-  const list = useMemo(() => { const k = loose(q); return (lists.entities || []).filter((e) => e.type !== 'company' && e.type !== 'office' && !e.off && !e.mergedInto && e.id !== lists.officeCc && (!k || loose(e.name).includes(k) || (phones[e.id] || '').includes(q))).sort((a, b) => a.name.localeCompare(b.name, 'ar')); }, [lists, q, phones]);
+  const list = useMemo(() => { const k = loose(q); return (lists.entities || []).filter((e) => (e.type !== 'company' || e.noFile) && e.type !== 'office' && !e.off && !e.mergedInto && e.id !== lists.officeCc && (!k || loose(e.name).includes(k) || (phones[e.id] || '').includes(q))).sort((a, b) => a.name.localeCompare(b.name, 'ar')); }, [lists, q, phones]);
   return (
     <div class="page">
       {pend.length > 0 && <div class="card" style={{ border: '1px solid #ef9f27' }}><b><Icon name="clock" /> مستني اعتماد المكتب ({toArDigits(pend.length)})</b>{pend.map((x) => <div key={x.id} class="mute" style={{ fontSize: 13 }}>{x.name}</div>)}</div>}
@@ -559,7 +559,7 @@ export function LawyerCompanies({ companies = {}, phones = {}, myClients = [], c
   const [q, setQ] = useState(''); const [lim, setLim] = useState(150);
   const live = useMemo(() => { const o = {}; for (const c of cases) if (!c.pending && !c.closed && c.cc) o[c.cc] = (o[c.cc] || 0) + 1; return o; }, [cases]);
   const pend = (myClients || []).filter((x) => x.status === 'pending' && x.type === 'company');
-  const list = useMemo(() => { const k = loose(q); return (lists.entities || []).filter((e) => e.type === 'company' && !e.off && !e.mergedInto && (!k || loose(e.name).includes(k))).sort((a, b) => a.name.localeCompare(b.name, 'ar')); }, [lists, q]);
+  const list = useMemo(() => { const k = loose(q); return (lists.entities || []).filter((e) => e.type === 'company' && !e.noFile && !e.off && !e.mergedInto && (!k || loose(e.name).includes(k))).sort((a, b) => a.name.localeCompare(b.name, 'ar')); }, [lists, q]);
   return (
     <div class="page">
       {pend.length > 0 && <div class="card" style={{ border: '1px solid #ef9f27' }}><b><Icon name="clock" /> مستني اعتماد المكتب ({toArDigits(pend.length)})</b>{pend.map((x) => <div key={x.id} class="mute" style={{ fontSize: 13 }}>{x.name}</div>)}</div>}
