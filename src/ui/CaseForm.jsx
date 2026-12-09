@@ -72,7 +72,6 @@ export const emptyCase = (L, year) => ({ no: '', year, kind: L.kinds[0] || '', d
 export function WorkForm({ f, setF, L, clients, lawyers, isNew, clientHint, poas = [], numbering }) {
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const known = !f.court || L.bodies.some((b) => b.replace(/\s+/g, '') === f.court.replace(/\s+/g, ''));
-  const type = L.workTypes.find((t) => t.name === f.workType);
   const [more, setMore] = useState(!!(f.poa || f.box || f.notes));
   // most works have no number at the body: the number fields show only when it has one
   const [hasNo, setHasNo] = useState(() => !!String(f.no || '').trim());
@@ -83,10 +82,7 @@ export function WorkForm({ f, setF, L, clients, lawyers, isNew, clientHint, poas
         <Field label="الموكل" hint={clientHint}><Combo value={f.cc} onChange={set('cc')} options={clients} /></Field>
         <Field label="الجهة" hint={known ? '' : 'جهة جديدة مش في القايمة — هتتراجع من المكتب'}><input value={f.court} list="bodies-list" onInput={(e) => set('court')(e.target.value)} placeholder="مثلًا: الشهر العقاري" /><datalist id="bodies-list">{L.bodies.map((b) => <option value={b} />)}</datalist></Field>
       </div>
-      <div class="f2">
-        <Field label="نوع العمل" hint={f.workType && !type ? 'نوع جديد مش في القايمة — هيتسجل زي ما كتبته' : ''}><input value={f.workType || ''} list="work-types-list" onInput={(e) => set('workType')(e.target.value)} placeholder="اختار من القايمة أو اكتب النوع" style={{ maxWidth: 320 }} /><datalist id="work-types-list">{L.workTypes.filter((t) => t.name !== 'أخرى').map((t) => <option value={t.name} />)}</datalist></Field>
-        <Field label="الموضوع"><input value={f.subject} onInput={(e) => set('subject')(e.target.value)} placeholder="مثلًا: شقة 302 — 29 شارع بغداد" /></Field>
-      </div>
+      <Field label="الموضوع"><input value={f.subject} onInput={(e) => set('subject')(e.target.value)} placeholder="مثلًا: إنذار عرض، تسجيل شقة 302 — 29 شارع بغداد" /></Field>
       {numbering && <Field label="رقم الملف الداخلي في المكتب" hint={numbering.hint}><div class="row" style={{ gap: 6, flexWrap: 'nowrap', justifyContent: 'flex-start' }}>
         <input value={f.ino || ''} onInput={(e) => set('ino')(digitsOnly(e.target.value))} inputmode="numeric" placeholder={numbering.auto ? String(numbering.auto) : '—'} style={{ width: 120, flex: 'none' }} />
         <span class="mute" style={{ flex: 'none' }}>/</span>

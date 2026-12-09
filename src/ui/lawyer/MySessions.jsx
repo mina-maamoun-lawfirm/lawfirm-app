@@ -124,7 +124,7 @@ export function NewCaseModal({ all, extraEnts, onClose, poas = [], work }) {
   const [f, setF] = useState(() => (work ? emptyWork(L, today().slice(0, 4)) : emptyCase(L, today().slice(0, 4))));
   const clients = [...lists.entities.filter((e) => e.type !== 'office' && !e.off), ...extraEnts];
   const save = async () => {
-    if (!work && !f.no.trim()) return toast('اكتب رقم الدعوى'); if (!f.cc) return toast('اختار الموكل'); if (!f.court.trim()) return toast(work ? 'اكتب الجهة' : 'اكتب المحكمة'); if (work && !String(f.workType || '').trim()) return toast('اختار أو اكتب نوع العمل'); if (!f.first) return toast(work ? 'اكتب ميعاد أول متابعة' : 'اكتب ميعاد أول جلسة');
+    if (!work && !f.no.trim()) return toast('اكتب رقم الدعوى'); if (!f.cc) return toast('اختار الموكل'); if (!f.court.trim()) return toast(work ? 'اكتب الجهة' : 'اكتب المحكمة'); if (work && !String(f.subject || '').trim()) return toast('اكتب الموضوع'); if (!f.first) return toast(work ? 'اكتب ميعاد أول متابعة' : 'اكتب ميعاد أول جلسة');
     const { first, ...rest } = f;
     const c = { ...rest, no: f.no.trim(), court: work ? (L.bodies.find((b) => loose(b) === loose(f.court)) || f.court.trim()) : canonCourt(L.courts, f.court), circuit: (f.circuit || '').trim(), opponent: (f.opponent || '').trim(), lawyers: [me.h], pending: true, by: user.uid, ts: Date.now() };
     const ok = await run(async () => {

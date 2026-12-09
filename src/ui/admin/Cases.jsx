@@ -312,7 +312,7 @@ function CaseBody({ c: c0, onClose, newWork, header }) {
   const numYear = String(f.iyr || c?.iyr || today().slice(0, 4));
   const numbering = f.work ? { year: numYear, auto: !c && !f.pending ? nextIno(cases, numYear) : 0, hint: !c && !f.pending ? 'بيتكتب لوحده (١ و٢ و٣…) ويبدأ من ١ كل سنة. سيبه فاضي أو اكتب رقم إنت.' : f.pending ? 'هياخد رقمه لما تعتمده.' : 'سيبه فاضي لو العمل من غير رقم، أو اكتب رقمه.' } : null;
   const save = async () => {
-    if (!f.work && !f.no.trim()) return toast('اكتب رقم الدعوى'); if (!f.cc) return toast('اختار الموكل'); if (!f.court.trim()) return toast(f.work ? 'اكتب الجهة' : 'اكتب المحكمة'); if (!f.lawyers.length) return toast('اختار المحامي المسؤول'); if (f.work && !String(f.workType || '').trim()) return toast('اختار أو اكتب نوع العمل'); if (!c && f.work && !f.first) return toast('اكتب ميعاد أول متابعة');
+    if (!f.work && !f.no.trim()) return toast('اكتب رقم الدعوى'); if (!f.cc) return toast('اختار الموكل'); if (!f.court.trim()) return toast(f.work ? 'اكتب الجهة' : 'اكتب المحكمة'); if (!f.lawyers.length) return toast('اختار المحامي المسؤول'); if (f.work && !String(f.subject || '').trim()) return toast('اكتب الموضوع'); if (!c && f.work && !f.first) return toast('اكتب ميعاد أول متابعة');
     const { first, ino: inoTxt, iyr: iyrTxt, ...rest } = f;
     // the internal serial of a work: what he typed, else (new work) the next one of this year
     const yr = String(iyrTxt || c?.iyr || today().slice(0, 4));
