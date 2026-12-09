@@ -8,21 +8,35 @@ import { addMonths } from '../../core/recurring.js';
 import { attendanceMonth, expenseInfoOf, DEFAULT_WORKDAYS } from '../../core/payroll.js';
 import { getMode, setMode } from '../theme.js';
 import { LangSeg } from '../i18n.jsx';
-import { caseTitle } from '../../core/cases.js';
+import { caseTitle, sessionsOf, WORK_DONE } from '../../core/cases.js';
 import { REPEATS, completion, taskLevel, sortTasks, selfTask } from '../../core/tasks.js';
-import { TaskFields } from '../TaskFields.jsx';
+import { TaskFields, checkTaskClient, taskClient, OFFICE_TASK } from '../TaskFields.jsx';
 
 // ---------------------------------------------------------------- tasks
 /** A task's tags: urgent, repeat, and the case it is about (a tap opens its file). */
-export function TaskTags({ x, cIdx, onOpenCase }) {
+export function TaskTags({ x, cIdx, onOpenCase, sessions = [] }) {
+  const { idx } = useApp();
   const c = x.caseId && cIdx?.[x.caseId];
-  return (
+  const cc = taskClient(x, cIdx);
+  const client = cc === OFFICE_TASK ? 'المكتب' : idx.ent[cc]?.name || '';
+  // the case's next session and last decision (a work: next follow-up and what was done last)
+  const t = today();
+  const ss = c ? sessionsOf(sessions, c.id) : [];
+  const next = ss.filter((s) => s.status !== 'done' && s.d >= t).sort((a, b) => (a.d < b.d ? -1 : 1))[0];
+  const lastS = ss.filter((s) => s.status === 'done').sort((a, b) => (a.d < b.d ? 1 : -1))[0] || (c?.sx?.last?.d ? c.sx.last : null);
+  return (<>
     <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 4 }}>
+      {client && <span class="tag" style={{ fontWeight: 700 }}><Icon name={cc === OFFICE_TASK ? 'building-2' : 'user-round'} size={13} /> {client}{c && !c.work && c.opponent ? ` ضد ${c.opponent}` : ''}</span>}
       {x.urgent && x.status !== 'done' && <span class="tag red">عاجل</span>}
       {REPEATS[x.repeat] && <span class="tag"><Icon name="repeat" size={13} /> {REPEATS[x.repeat]}</span>}
-      {c && <button class="tag" style={{ border: 0, cursor: 'pointer' }} onClick={() => onOpenCase?.(c.id)}><Icon name={c.work ? 'landmark' : 'scale'} size={13} /> {caseTitle(c)}</button>}
+      {c && <button class="tag" style={{ border: 0, cursor: 'pointer' }} onClick={() => onOpenCase?.(c.id)}><Icon name={c.work ? 'landmark' : 'scale'} size={13} /> {c.work ? `عمل إداري: ${caseTitle(c)}` : caseTitle(c)}</button>}
     </span>
-  );
+    {c && (next || lastS) && <small class="mute" style={{ display: 'block', marginTop: 2 }}>
+      {next && <>{c.work ? 'المتابعة الجاية' : 'الجلسة الجاية'}: <b class="num">{fmtDate(next.d)}</b></>}
+      {next && lastS && ' · '}
+      {lastS && <>{c.work ? 'آخر ما تم' : 'آخر قرار'}: {lastS.decision === WORK_DONE ? 'انتهى العمل' : lastS.decision} <span class="num">({fmtDate(lastS.d)})</span></>}
+    </small>}
+  </>);
 }
 
 /** Complete (or reopen) a task: a repeating one moves to its next date. */
@@ -31,13 +45,15 @@ export const finishTask = (db, x, note = '') => (x.status === 'done'
   : REPEATS[x.repeat] ? db.patchTask(x.id, completion(x, { today: today(), note })) : db.setTaskDone(x.id, true, note));
 
 export function TaskForm({ x, cases, onClose, preset }) {
-  const { db, me, user, idx } = useApp();
-  const [f, setF] = useState(() => ({ title: x?.title || '', note: x?.note || '', due: x?.due || '', caseId: x?.caseId || preset?.caseId || '', urgent: !!x?.urgent, repeat: x?.repeat || '' }));
+  const { db, me, user, idx, lists } = useApp();
+  const clients = useMemo(() => lists.entities.filter((e) => e.type !== 'office' && !e.off), [lists]);
+  const [f, setF] = useState(() => ({ title: x?.title || '', note: x?.note || '', due: x?.due || '', caseId: x?.caseId || preset?.caseId || '', cc: x?.cc || cases.find((c) => c.id === (x?.caseId || preset?.caseId))?.cc || '', urgent: !!x?.urgent, repeat: x?.repeat || '' }));
   const save = async () => {
     if (!f.title.trim()) return toast('اكتب المهمة');
+    if (checkTaskClient(f)) return toast(checkTaskClient(f));
     if (f.repeat && !f.due) return toast('المهمة المتكررة محتاجة ميعاد أول مرة');
     const base = x ? { ...x } : selfTask({ me, uid: user.uid, title: f.title });
-    const doc = { ...base, title: f.title.trim(), note: f.note.trim(), due: f.due, caseId: f.caseId || '', urgent: !!f.urgent, repeat: REPEATS[f.repeat] ? f.repeat : '' };
+    const doc = { ...base, title: f.title.trim(), note: f.note.trim(), due: f.due, caseId: f.cc === OFFICE_TASK ? '' : f.caseId || '', cc: f.cc, urgent: !!f.urgent, repeat: REPEATS[f.repeat] ? f.repeat : '' };
     for (const k of ['caseId', 'repeat']) if (!doc[k]) delete doc[k];
     if (!doc.urgent) delete doc.urgent;
     if (!(await run(() => db.saveTask(doc), x ? 'اتحفظت' : 'اتضافت'))) return;
@@ -49,14 +65,14 @@ export function TaskForm({ x, cases, onClose, preset }) {
         <Field label="المهمة"><input value={f.title} onInput={(e) => setF({ ...f, title: e.target.value })} placeholder="مثلًا: أراجع ملف الصورة التنفيذية" autofocus /></Field>
         <Field label="تفاصيل (اختياري)"><textarea value={f.note} onInput={(e) => setF({ ...f, note: e.target.value })} rows={2} /></Field>
         <Field label="لحد إمتى (اختياري)"><DateInput value={f.due} onInput={(e) => setF({ ...f, due: e.target.value })} style={{ maxWidth: 220 }} /></Field>
-        <TaskFields f={f} setF={setF} cases={cases} idx={idx} />
+        <TaskFields f={f} setF={setF} cases={cases} idx={idx} clients={clients} />
       </div>
       <div class="acts"><button class="btn pri" onClick={save}>{x ? 'حفظ' : 'أضف'}</button><button class="btn" onClick={onClose}>إلغاء</button></div>
     </Modal>
   );
 }
 
-export function TasksCard({ tasks, all, cases = [], onOpenCase }) {
+export function TasksCard({ tasks, all, cases = [], sessions = [], onOpenCase }) {
   const { db } = useApp();
   const [form, setForm] = useState(null);
   const t = today();
@@ -77,7 +93,7 @@ export function TasksCard({ tasks, all, cases = [], onOpenCase }) {
         <div style={{ flex: 1, minWidth: 0 }}>
           <b style={{ display: 'block', textDecoration: x.status === 'done' ? 'line-through' : 'none', opacity: x.status === 'done' ? .6 : 1 }}>{x.title}</b>
           {x.note && <div class="mute" style={{ fontSize: 13 }}>{x.note}</div>}
-          <TaskTags x={x} cIdx={cIdx} onOpenCase={onOpenCase} />
+          <TaskTags x={x} cIdx={cIdx} sessions={sessions} onOpenCase={onOpenCase} />
           {x.self && <small class="mute" style={{ display: 'block' }}>مهمة شخصية {all && x.status !== 'done' && <button class="lnk" style={{ fontSize: 12 }} onClick={() => setForm(x)}>تعديل</button>} {all && <button class="lnk" style={{ fontSize: 12 }} onClick={() => run(() => db.deleteTask(x.id), 'اتمسحت')}>مسح</button>}</small>}
           <small class={late ? 'bad' : soon ? '' : 'mute'} style={{ display: 'block', color: soon ? '#b45309' : undefined }}>{x.status === 'done' ? `تم ${timeAgo(x.doneAt)}` : x.due ? (late ? `متأخرة — كانت ${fmtDate(x.due)}` : soon ? 'النهارده' : `لحد ${fmtDate(x.due)}`) : ''}</small>
           {all && x.status !== 'done' && <input value={note[x.id] || ''} onInput={(e) => setNote({ ...note, [x.id]: e.target.value })} placeholder="ملاحظة وانت بتقفلها (اختياري)" style={{ marginTop: 6, minHeight: 36 }} />}

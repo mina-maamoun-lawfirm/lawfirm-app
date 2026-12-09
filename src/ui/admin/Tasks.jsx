@@ -6,11 +6,11 @@ import { fmtDate, today, toArDigits, timeAgo } from '../format.js';
 import { TREASURY } from '../../core/calc.js';
 import { sortTasks, taskLevel } from '../../core/tasks.js';
 import { TaskTags } from '../lawyer/Extras.jsx';
-import { TaskFields } from '../TaskFields.jsx';
+import { TaskFields, checkTaskClient, OFFICE_TASK } from '../TaskFields.jsx';
 
 /** Tasks the office assigns to lawyers; they tick them off from their phone. */
 export function Tasks() {
-  const { db, lists, user, idx, login, cases = [] } = useAdmin();
+  const { db, lists, user, idx, login, cases = [], sessions = [] } = useAdmin();
   const [tasks, setTasks] = useState([]);
   useEffect(() => db.watchTasks(setTasks, () => {}), []);
   const [f, setF] = useLocal('taskFilter', 'open');
@@ -42,7 +42,7 @@ export function Tasks() {
                 <span class="fixed">{x.status === 'done' ? <span class="tag green">خلصت {timeAgo(x.doneAt)}</span> : lt ? <span class="tag red">متأخرة ({fmtDate(x.due)})</span> : x.due ? <span class="tag">لحد {fmtDate(x.due)}</span> : <span class="tag">مفتوحة</span>}</span>
               </div>
               {x.note && <div>{x.note}</div>}
-              <TaskTags x={x} cIdx={cIdx} />
+              <TaskTags x={x} cIdx={cIdx} sessions={sessions} />
               {(x.log || []).length > 0 && <small class="mute">اتعملت {toArDigits(x.log.length)} مرة، آخرها {timeAgo(x.log[x.log.length - 1].at)}</small>}
               {x.doneNote && <div class="mute">ملاحظة المحامي: {x.doneNote}</div>}
               <div class="row" style={{ justifyContent: 'flex-start', gap: 6 }}>
@@ -59,14 +59,16 @@ export function Tasks() {
 }
 
 function TaskModal({ x, lawyers, cases, onClose }) {
-  const { db, user, idx } = useAdmin();
-  const [f, setF] = useState(() => ({ title: x?.title || '', note: x?.note || '', due: x?.due || '', uids: x ? [x.h] : [], caseId: x?.caseId || '', urgent: !!x?.urgent, repeat: x?.repeat || '' }));
+  const { db, user, idx, lists } = useAdmin();
+  const clients = useMemo(() => lists.entities.filter((e) => e.type !== 'office' && !e.off), [lists]);
+  const [f, setF] = useState(() => ({ title: x?.title || '', note: x?.note || '', due: x?.due || '', uids: x ? [x.h] : [], caseId: x?.caseId || '', cc: x?.cc || (x?.caseId && cases.find((c) => c.id === x.caseId)?.cc) || '', urgent: !!x?.urgent, repeat: x?.repeat || '' }));
   const tog = (u) => setF({ ...f, uids: f.uids.includes(u) ? f.uids.filter((y) => y !== u) : x ? [u] : [...f.uids, u] });
   const save = async () => {
     if (!f.title.trim()) return toast('اكتب المهمة'); if (!f.uids.length) return toast('اختار المحامي');
+    if (checkTaskClient(f)) return toast(checkTaskClient(f));
     if (f.repeat && !f.due) return toast('المهمة المتكررة محتاجة ميعاد أول مرة');
     const ok = await run(async () => {
-      for (const h_ of f.uids) { const u = lawyers.find((y) => y.h === h_); await db.saveTask({ ...(x || {}), id: x?.id, h: h_, name: u?.name || '', title: f.title.trim(), note: f.note.trim(), due: f.due, caseId: f.caseId || '', urgent: !!f.urgent, repeat: f.repeat || '', by: user.uid, ts: x?.ts || Date.now(), status: x?.status || 'open', doneAt: x?.doneAt || 0, doneNote: x?.doneNote || '' }); }
+      for (const h_ of f.uids) { const u = lawyers.find((y) => y.h === h_); await db.saveTask({ ...(x || {}), id: x?.id, h: h_, name: u?.name || '', title: f.title.trim(), note: f.note.trim(), due: f.due, caseId: f.cc === OFFICE_TASK ? '' : f.caseId || '', cc: f.cc, urgent: !!f.urgent, repeat: f.repeat || '', by: user.uid, ts: x?.ts || Date.now(), status: x?.status || 'open', doneAt: x?.doneAt || 0, doneNote: x?.doneNote || '' }); }
     }, f.uids.length > 1 ? `اتبعتت لـ${toArDigits(f.uids.length)} محامين` : 'اتحفظت');
     if (ok) onClose();
   };
@@ -76,7 +78,7 @@ function TaskModal({ x, lawyers, cases, onClose }) {
         <Field label="المهمة"><input value={f.title} onInput={(e) => setF({ ...f, title: e.target.value })} placeholder="مثلًا: استلام صورة حكم من محكمة شمال القاهرة" autofocus /></Field>
         <Field label="تفاصيل (اختياري)"><textarea value={f.note} onInput={(e) => setF({ ...f, note: e.target.value })} /></Field>
         <Field label="لحد إمتى (اختياري)"><DateInput value={f.due} min={x ? undefined : today()} onInput={(e) => setF({ ...f, due: e.target.value })} /></Field>
-        <TaskFields f={f} setF={setF} cases={cases} idx={idx} />
+        <TaskFields f={f} setF={setF} cases={cases} idx={idx} clients={clients} />
         <Field label={x ? 'المحامي' : 'لمين (تقدر تختار أكتر من واحد)'}><div class="row" style={{ gap: 6 }}>{lawyers.map((u) => <button type="button" key={u.h} class={'btn sm fixed' + (f.uids.includes(u.h) ? ' pri' : '')} onClick={() => tog(u.h)}>{u.name}</button>)}</div></Field>
       </div>
       <div class="acts"><button class="btn pri" onClick={save}>{x ? 'حفظ' : 'ابعت المهمة'}</button><button class="btn" onClick={onClose}>إلغاء</button></div>

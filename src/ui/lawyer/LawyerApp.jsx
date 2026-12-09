@@ -222,7 +222,7 @@ function LawyerMain() {
     reqs: <MyRequests key={reqFilter} initial={reqFilter} reqs={reqs} onEdit={setEdit} />,
     stmt: <MyStatement rows={rows} />,
     cust: <><CustodyForm bal={bal} /><SettleCard rows={rows} reqs={reqs} /></>,
-    tasks: <TasksCard tasks={tasks} all cases={cases} onOpenCase={setOpenCase} />,
+    tasks: <TasksCard tasks={tasks} all cases={cases} sessions={sessions} onOpenCase={setOpenCase} />,
     works: <LawyerWorks cases={cases} sessions={sessions} extraEnts={extraEnts} poas={poas} onOpenCase={setOpenCase} onNeedFiles={needF} />,
     bf: <LawyerBailiffs papers={bailiffs} err={bfErr} cases={cases} />,
     rep: <MyReport data={{ cases, sessions, reqs, rows: rows || [], checks, fixes, leaves }} />,
