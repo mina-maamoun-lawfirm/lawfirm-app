@@ -5,8 +5,9 @@ import { useAdmin, Top } from './AdminApp.jsx';
 import { Money, Modal, Field, Combo, Icon, Empty, run, toast, SureButton, useLocal, DateInput, useSortDir, SortToggle, byDir } from '../kit.jsx';
 import { fmtDate, parseAmount, today, thisMonth, ymLabel, toArDigits, money } from '../format.js';
 import { newId } from '../../data/db.js';
+import { MamaBook } from './Mama.jsx';
 
-const BOOKS = [['personal', 'شخصي'], ['home', 'البيت']];
+const BOOKS = [['personal', 'شخصي'], ['home', 'البيت'], ['mama', 'مصاريف ماما']];
 const DEFAULTS = {
   personal: { name: 'شخصي', wallets: [{ id: 'cash', name: 'كاش', open: 0 }, { id: 'bank', name: 'البنك', open: 0 }], ce: ['أكل وشرب', 'مواصلات وبنزين', 'فواتير', 'موبايل ونت', 'صحة وعلاج', 'لبس', 'مطاعم وخروجات', 'هدايا ومناسبات', 'عربية وصيانة', 'اشتراكات', 'متفرقات'], ci: ['مرتب', 'أتعاب', 'هدايا', 'عائد استثمار', 'أخرى'], bud: {} },
   home: { name: 'البيت', wallets: [{ id: 'cash', name: 'كاش البيت', open: 0 }], ce: ['سوبرماركت', 'خضار وفاكهة', 'لحوم وفراخ', 'فواتير (كهربا/مية/غاز)', 'نت وتليفون أرضي', 'إيجار أو أقساط', 'صيانة وتصليحات', 'مدارس ودروس', 'علاج', 'أدوات منزلية', 'خدمات وشغالة', 'متفرقات'], ci: ['مصروف البيت', 'أخرى'], bud: {} },
@@ -22,8 +23,12 @@ function addFreq(d, f, anchor) {
 }
 
 export function Books() {
-  const { db } = useAdmin();
   const [book, setBook] = useLocal('pbook', 'personal');
+  return book === 'mama' ? <MamaBook tabs={<BookTabs book={book} setBook={setBook} />} /> : <WalletBook key={book} book={book} setBook={setBook} />;
+}
+
+function WalletBook({ book, setBook }) {
+  const { db } = useAdmin();
   const [B, setB] = useState(undefined);
   const [months, setMonths] = useState({});
   const [recs, setRecs] = useState([]);
@@ -81,7 +86,7 @@ export function Books() {
     </>
   );
 }
-const BookTabs = ({ book, setBook }) => <div class="seg">{BOOKS.map(([k, l]) => <button key={k} aria-pressed={book === k} onClick={() => setBook(k)}>{l}</button>)}</div>;
+export const BookTabs = ({ book, setBook }) => <div class="seg">{BOOKS.map(([k, l]) => <button key={k} aria-pressed={book === k} onClick={() => setBook(k)}>{l}</button>)}</div>;
 
 function PTx({ book, B, t, onClose }) {
   const { db } = useAdmin();
