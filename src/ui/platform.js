@@ -1,3 +1,4 @@
+import { withDigits } from './digits.js';
 // Bridges to the host: Electron (window.lawfirm from preload), Capacitor (Android), or a plain browser.
 const E = typeof window !== 'undefined' ? window.lawfirm : null;
 const Cap = typeof window !== 'undefined' ? window.Capacitor : null;
@@ -38,6 +39,7 @@ export async function saveFile(name, data, { folder = 'تصدير', reveal = tru
 
 /** Render an HTML document to PDF (Electron) or open the print dialog (browser). */
 export async function htmlToPdf(html, name, { open = true, sub = '' } = {}) {
+  html = withDigits(html);
   if (E) { const p = await E.pdf({ html, name, open, sub }); return p; }
   const w = window.open('', '_blank'); if (!w) return null;
   w.document.write(html); w.document.close(); setTimeout(() => w.print(), 400); return null;

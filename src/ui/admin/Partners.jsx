@@ -164,7 +164,7 @@ function PartnerCard({ id, p, map, save, from, to }) {
         <div class="row" style={{ gap: 6, margin: '6px 0' }}><div style={{ flex: '1 1 260px' }}><Combo value={addCl} onChange={setAddCl} options={candidates} placeholder="دوّر بالموكل اللي هتضيفه…" allowEmpty /></div><button class="btn sm pri fixed" onClick={addClient}><Icon name="user-plus" size={15} />ضيفه للمكتب</button></div>
         {!members.length ? <div class="mute">لسه مفيش موكلين. أول ما تضيف موكل، أي مصروف المحامين يحملوه عليه بيتحسب على المكتب لوحده.</div>
           : <div class="list">{members.map((cc) => { const b = sheet.byClient.find((x) => x.cc === cc) || {}; return <div key={cc} class="act">
-            <span style={{ minWidth: 0 }}><b>{name(cc)}</b><small class="mute"> · {num(b.cases || 0)} قضية/عمل · مصاريف الفترة <Money v={b.exp || 0} /></small></span>
+            <span style={{ minWidth: 0 }}><b>{name(cc)}</b><small class="mute"> · {num(b.cases || 0)} قضية/عمل · {b.exp ? <>مصاريف الفترة <Money v={b.exp} /></> : 'مفيش مصاريف عليه في الفترة'}</small></span>
             <span class="row fixed" style={{ gap: 6 }}><button class="btn sm" onClick={() => clientPdf(cc)}><Icon name="file-text" size={15} />كشف الموكل</button>
               <SureButton cls="btn sm" onClick={() => put({ clients: members.filter((x) => x !== cc) })}>شيله من المكتب</SureButton></span></div>; })}</div>}
       </div>

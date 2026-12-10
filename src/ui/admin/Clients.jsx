@@ -6,7 +6,7 @@ import { Modal, Field, Icon, Empty, run, toast, Combo, SureButton, useSortDir, S
 import { ArchiveTable, ArchiveModal, PoaTable, PoaModal, archSettings } from '../ArchiveParts.jsx';
 import { boxStats, clientIssues, suggestSame, officeLike, isCompany, poasByClient } from '../../core/archive.js';
 import { caseStatus, caseTitle } from '../../core/cases.js';
-import { money2, toArDigits, today } from '../format.js';
+import { money2, toArDigits, today, fmtDate } from '../format.js';
 import { loose, ENT_TYPES } from '../../core/lists.js';
 import { printStatement } from './common.jsx';
 import { openExternal, reveal, isAndroid } from '../platform.js';
@@ -305,7 +305,7 @@ function PendingClients() {
     <div class="card" style={{ border: '2px solid #ef9f27' }}>
       <b><Icon name="user-plus" /> بيانات من المحامين تستنى الاعتماد ({toArDigits(list.length)})</b>
       <div class="mute" style={{ fontSize: 13 }}>راجع الاسم والنوع والبيانات واعتمدها. «تعديل» معناه تحديث لبيانات موكل موجود.</div>
-      {list.map((x) => { const e = edit[x.id] || { name: x.name, type: x.type }; const co = x.company || {}; const isEdit = has(x.id); const extra = [x.phone && ('تليفون: ' + x.phone), co.reg?.no && ('سجل تجاري: ' + co.reg.no), co.reg?.office && ('مكتب السجل: ' + co.reg.office), co.reg?.date && ('تاريخ القيد: ' + co.reg.date), co.reg?.last && ('آخر تجديد: ' + co.reg.last), co.notes].filter(Boolean); return (
+      {list.map((x) => { const e = edit[x.id] || { name: x.name, type: x.type }; const co = x.company || {}; const isEdit = has(x.id); const extra = [x.phone && ('تليفون: ' + x.phone), co.reg?.no && ('سجل تجاري: ' + co.reg.no), co.reg?.office && ('مكتب السجل: ' + co.reg.office), co.reg?.date && ('تاريخ القيد: ' + fmtDate(co.reg.date)), co.reg?.last && ('آخر تجديد: ' + fmtDate(co.reg.last)), co.notes].filter(Boolean); return (
         <div key={x.id} style={{ borderBottom: '1px solid #eee', padding: '6px 0' }}>
           <div class="act" style={{ gap: 8 }}>
             <span class={'tag fixed ' + (isEdit ? 'amber' : 'ok')}>{isEdit ? 'تعديل' : 'جديد'}</span>

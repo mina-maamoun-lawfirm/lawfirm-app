@@ -1,6 +1,7 @@
 import { h, render } from 'preact';
 import { WeakCodeGate } from './ui/WeakCode.jsx';
 import { useEffect, useMemo, useState } from 'preact/hooks';
+import { installDigits } from './ui/digits.js';
 import '@fontsource/ibm-plex-sans-arabic/400.css';
 import '@fontsource/ibm-plex-sans-arabic/500.css';
 import '@fontsource/ibm-plex-sans-arabic/700.css';
@@ -24,6 +25,7 @@ import { startUpdates } from './ui/updates.jsx';
 import { startBack } from './ui/back.js';
 startBack();
 import { getLang, startEnglish } from './ui/i18n.jsx';
+installDigits();
 
 const demo = new URLSearchParams(location.search).has('demo');
 

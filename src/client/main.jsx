@@ -1,6 +1,7 @@
 // Entry of the clients' phone app (a second build of this project: client.html).
 import { h, render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { installDigits } from '../ui/digits.js';
 import '@fontsource/ibm-plex-sans-arabic/400.css';
 import '@fontsource/ibm-plex-sans-arabic/500.css';
 import '@fontsource/ibm-plex-sans-arabic/700.css';
@@ -15,6 +16,7 @@ import { ClientView } from './ClientView.jsx';
 import { ClientLogin } from './ClientLogin.jsx';
 import { scheduleReminders, announceChanges } from './notify.js';
 import { findClientUpdate } from './update.js';
+installDigits();
 
 const demo = new URLSearchParams(location.search).has('demo');
 const Load = ({ children }) => <div class="cl-load">{children || 'جارٍ التحميل…'}</div>;
