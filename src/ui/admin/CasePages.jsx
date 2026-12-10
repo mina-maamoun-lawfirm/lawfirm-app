@@ -217,8 +217,9 @@ function Unassigned({ list }) {
 }
 
 export function FollowBody() {
-  const { sessions = [], cases = [], idx, openCase, edits = [], can, coWatch, bfWatch, db, user, settings } = useAdmin();
+  const { sessions = [], cases = [], idx, openCase, edits = [], can, coWatch, bfWatch, taxWatch, db, user, settings } = useAdmin();
   const go = useGo();
+  const tx = taxWatch || { rets: [], chores: [], count: 0 };
   const t = today();
   const cards = useCards();
   const [coOpen, setCoOpen] = useState(null);
@@ -231,13 +232,23 @@ export function FollowBody() {
   const msgs = clientMsgCount(sessions, cases);
   const pend = cases.filter((c) => c.pending).length + edits.filter((e) => e.status === 'pending').length;
   const Sec = ({ icon, title, n, children, red }) => <section class="sec"><h3 class={'sh' + (red ? ' red' : '')}><Icon name={icon} />{title}{n ? ` (${num(n)})` : ''}</h3>{children}</section>;
-  const none = !pend && !dls.length && !noLawyer.length && !msgs && !coRows.length && !bfRows.length;
+  const none = !pend && !dls.length && !noLawyer.length && !msgs && !coRows.length && !bfRows.length && !tx.count;
   return (<>
     {none && <div class="alert green"><Icon name="circle-check" />مفيش حاجة محتاجة متابعة دلوقتي</div>}
     {pend > 0 && <Sec icon="inbox" title="مستنية اعتمادك" n={pend}><CaseEdits onOpen={openCase} /><PendingCases /><PendingCases work /></Sec>}
     {dls.length > 0 && <Sec icon="gavel" title="مواعيد الطعن" n={dls.length} red={dls.some((x) => x.left <= URGENT_DAYS)}><Deadlines editor={false} /></Sec>}
     {noLawyer.length > 0 && <Sec icon="user-x" title="قضايا من غير محامي" n={noLawyer.length}><div class="card"><Unassigned list={noLawyer} /></div></Sec>}
     {msgs > 0 && <Sec icon="message-circle" title="رسايل للموكلين" n={msgs}><ClientMessages /></Sec>}
+    {tx.count > 0 && <Sec icon="receipt-text" title="الضرائب والأعمال الشهرية" n={tx.count} red={tx.rets.some((x) => x.level !== 'amber') || tx.chores.some((x) => x.level !== 'amber')}>
+      <div class="card">
+        {tx.rets.map((x) => <button key={x.q} class="act" style={{ width: '100%', background: 'none', border: 0, textAlign: 'start', font: 'inherit', cursor: 'pointer' }} onClick={() => { try { localStorage.setItem('lf.taxes.tab', JSON.stringify('ret')); } catch { /* ignore */ } go('taxes'); }}>
+          <span><b>إقرار القيمة المضافة — {x.info.label}</b>{x.zero ? <small class="mute"> (صفري)</small> : <small class="mute"> · الضريبة {num(Math.round(x.tax))} جنيه</small>}</span>
+          <span class={'tag ' + (x.level === 'amber' ? 'amber' : 'red')}>{x.days < 0 ? `متأخر ${num(-x.days)} يوم` : `لحد ${fmtDate(x.info.due)}`}</span></button>)}
+        {tx.chores.map((x) => <div key={x.it.id + x.ym} class="act"><span><b>{x.it.name}</b> <small class="mute">· {fmtDate(x.date)}</small></span>
+          <span class="row fixed" style={{ gap: 6 }}><span class={'tag ' + (x.level === 'amber' ? 'amber' : 'red')}>{x.days < 0 ? `عدّى من ${num(-x.days)} يوم` : x.days === 0 ? 'النهارده' : `بعد ${num(x.days)} يوم`}</span>
+            <button class="btn sm" onClick={() => { const m = taxWatch.monthlyDoc || null; const base = m || { items: taxWatch.defaults, done: {}, start: today().slice(0, 7) }; const cur = base.done?.[x.ym] || []; run(() => db.saveMonthly({ ...base, done: { ...(base.done || {}), [x.ym]: [...cur, x.it.id] } }), 'اتعلّم إنه اتعمل'); }}>اتعمل</button></span></div>)}
+      </div>
+    </Sec>}
     {coRows.length > 0 && <Sec icon="building-2" title="مواعيد الشركات ونواقصها" n={coRows.length} red={coWatch.count > 0}>
       <div class="card">{coRows.slice(0, coL).map(({ ent, dues, issues }) => <button key={ent.id} class="act" style={{ width: '100%', background: 'none', border: 0, textAlign: 'start', font: 'inherit', cursor: 'pointer', flexWrap: 'wrap' }} onClick={() => setCoOpen(ent.id)}>
         <span style={{ minWidth: 0, flex: 1 }}><b>{ent.name}</b><br />

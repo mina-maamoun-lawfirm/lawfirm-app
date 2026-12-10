@@ -88,6 +88,11 @@ export function createDb(F, fs) {
     // partner offices (المكاتب المتعاونة): their clients, settlement options and hand-written lines — the owner only
     watchPartners: (cb, err) => snap(d('config', 'partners'), (s) => cb((data(s) || {}).map || {}), err),
     savePartners: (map) => F.setDoc(d('config', 'partners'), { map: JSON.parse(JSON.stringify(map)) }),
+    // VAT invoices and quarterly returns, and the monthly chores — the owner only
+    watchVat: (cb, err) => snap(d('config', 'vat'), (s) => cb(data(s) || {}), err),
+    saveVat: (v) => F.setDoc(d('config', 'vat'), JSON.parse(JSON.stringify(v))),
+    watchMonthly: (cb, err) => snap(d('config', 'monthly'), (s) => cb(data(s) || null), err),
+    saveMonthly: (v) => F.setDoc(d('config', 'monthly'), JSON.parse(JSON.stringify(v))),
     // a partner office's login (partnerUsers/{uid} = {pid, code, name, on}) and the copy of its clients' work it reads (partnerview/{pid} + parts)
     watchPartnerUsers: (cb, err) => snap(c('partnerUsers'), (s) => cb(s.docs.map((x) => ({ uid: x.id, ...x.data() }))), err),
     savePartnerUser: (uid, v) => F.setDoc(d('partnerUsers', uid), JSON.parse(JSON.stringify(v)), { merge: true }),

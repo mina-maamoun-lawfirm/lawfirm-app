@@ -1,4 +1,5 @@
 import { Partners } from './Partners.jsx';
+import { Taxes } from './Taxes.jsx';
 import { h } from 'preact';
 import { FontQuick } from '../FontSize.jsx';
 import { FontSizePick } from '../FontSize.jsx';
@@ -55,7 +56,7 @@ export function AdminMobile({ pendCount }) {
     if (k === 'req' || k === 'books') return go(k);
     A.closeCase?.(); setTab('more'); setSub(k); setSubFrom('home');
   };
-  const SUBS = { holders: 'عهد المحامين', clients: 'الموكلين', companies: 'الشركات', partners: 'المكاتب المتعاونة', tasks: 'المهام', staff: 'الحضور والإجازات والمرتبات', stmts: 'كشوف الحساب' };
+  const SUBS = { holders: 'عهد المحامين', clients: 'الموكلين', companies: 'الشركات', partners: 'المكاتب المتعاونة', taxes: 'الضرائب والأعمال الشهرية', tasks: 'المهام', staff: 'الحضور والإجازات والمرتبات', stmts: 'كشوف الحساب' };
   const subBack = () => (subFrom === 'home' ? go('home') : setSub(null));
   // the phone's back button: a page under «المزيد» → back where it came from; any other tab → home
   useBack(tab === 'more' && !!sub, subBack);
@@ -83,7 +84,7 @@ export function AdminMobile({ pendCount }) {
         {tab === 'cases' && <Cases />}
         {tab === 'books' && <Books />}
         {tab === 'more' && sub && <div class="mback"><button class="btn" onClick={subBack}><Icon name="arrow-right" size={18} />{subFrom === 'home' ? 'الرئيسية' : 'المزيد'}</button><b class="mute">{SUBS[sub] || ''}</b></div>}
-        {tab === 'more' && (sub === 'holders' ? <Holders /> : sub === 'clients' ? <Clients /> : sub === 'companies' ? <Companies /> : sub === 'partners' ? <Partners /> : sub === 'tasks' ? <Tasks /> : sub === 'staff' ? <Staff /> : sub === 'stmts' ? <Statements /> : <More setSub={(k) => { setSub(k); setSubFrom('more'); }} />)}
+        {tab === 'more' && (sub === 'holders' ? <Holders /> : sub === 'clients' ? <Clients /> : sub === 'companies' ? <Companies /> : sub === 'partners' ? <Partners /> : sub === 'taxes' ? <Taxes /> : sub === 'tasks' ? <Tasks /> : sub === 'staff' ? <Staff /> : sub === 'stmts' ? <Statements /> : <More setSub={(k) => { setSub(k); setSubFrom('more'); }} />)}
       </div>
       <nav class="tabbar"><div>{TABS.map(([k, l, ic, , b]) => <button key={k} aria-current={tab === k && k !== 'add'} onClick={() => go(k)}><Icon name={ic} />{l}{b ? <span class="badge">{toArDigits(b)}</span> : null}</button>)}</div></nav>
       {entry && <EntryModal onClose={() => setEntry(false)} />}
@@ -91,7 +92,7 @@ export function AdminMobile({ pendCount }) {
   );
 }
 
-const MOBILE_PAGES = new Set(['sess', 'cases', 'follow', 'lawyers', 'works', 'bailiffs', 'tasks', 'clients', 'companies', 'partners', 'req', 'holders', 'stmts', 'staff', 'books']);
+const MOBILE_PAGES = new Set(['sess', 'cases', 'follow', 'lawyers', 'works', 'bailiffs', 'tasks', 'clients', 'companies', 'partners', 'taxes', 'req', 'holders', 'stmts', 'staff', 'books']);
 function MobileHome({ go, open }) {
   const { calc, lists, idx, requests, loaded, settings, rows, can, cases, sessions, edits } = useAdmin();
   const unlinked = useMemo(() => { if (!calc) return 0; const ctx = { kinds: calc.kinds, ent: idx.ent, officeCc: lists.officeCc }; let c = 0; for (const r of rows || []) if (needsLink(r, ctx)) c++; return c; }, [rows, calc, idx, lists.officeCc]);
@@ -155,6 +156,7 @@ function More({ setSub }) {
       {can('ledger_view') && <Item icon="briefcase" label="الموكلين" onClick={() => setSub('clients')} />}
       {(can('clients') || can('cases') || can('settings') || can('reports')) && <Item icon="building-2" label="الشركات" onClick={() => setSub('companies')} />}
       {isOwner && <Item icon="handshake" label="المكاتب المتعاونة" onClick={() => setSub('partners')} />}
+      {isOwner && <Item icon="receipt-text" label="الضرائب والأعمال الشهرية" onClick={() => setSub('taxes')} />}
       {can('tasks') && <Item icon="list-checks" label="المهام" onClick={() => setSub('tasks')} />}
       {can('payroll') && <Item icon="id-card" label="الحضور والإجازات والمرتبات" onClick={() => setSub('staff')} />}
       {(can('ledger_view') || can('reports')) && <Item icon="file-text" label="كشوف الحساب" onClick={() => setSub('stmts')} />}

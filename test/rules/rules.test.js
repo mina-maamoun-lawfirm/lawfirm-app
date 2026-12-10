@@ -154,6 +154,12 @@ describe('the owner', () => {
     await assertFails(getDoc(doc(as('par1'), 'config/lists')));
     await assertFails(getDoc(doc(as('law1'), 'partnerview/g')));
   });
+  test('VAT and monthly chores: only the owner', async () => {
+    await assertSucceeds(setDoc(doc(as('owner'), 'config/vat'), { invoices: [] }));
+    await assertSucceeds(getDoc(doc(as('owner'), 'config/monthly')));
+    await assertFails(getDoc(doc(as('law1'), 'config/vat')));
+    await assertFails(setDoc(doc(as('law1'), 'config/monthly'), { items: [] }));
+  });
   test('partner offices: only the owner reads and writes them', async () => {
     await assertSucceeds(setDoc(doc(as('owner'), 'config/partners'), { map: { g: { clients: ['a'] } } }));
     await assertSucceeds(getDoc(doc(as('owner'), 'config/partners')));

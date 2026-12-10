@@ -6,6 +6,8 @@ import { UpdateBanner } from '../updates.jsx';
 import { TopEnd } from '../TopBar.jsx';
 const SHORT = { 'الموظفون والمرتبات': 'الموظفين', 'التقارير والإحصائيات': 'التقارير', 'الخزينة والحسابات': 'الحسابات', 'حساباتي الخاصة': 'حساباتي' }; // one-line names on the top bar
 import { Partners } from './Partners.jsx';
+import { Taxes } from './Taxes.jsx';
+import { quarters, monthlyWatch, MONTHLY_DEFAULTS } from '../../core/vat.js';
 import { setSeal } from './common.jsx';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { aliasMap, aliasRows } from '../../core/merge.js';
@@ -79,6 +81,8 @@ export function AdminApp() {
   const [bailiffs, setBailiffs] = useState({}), [bailiffsErr, setBailiffsErr] = useState('');
   const [portalUsers, setPortalUsers] = useState([]);
   // partner offices (owner only): their settings, their logins, and the copies already written (fingerprints)
+  // VAT invoices/returns and monthly chores (owner only): undefined while loading, monthly null = never saved
+  const [vat, setVat] = useState(undefined), [monthly, setMonthly] = useState(undefined);
   const [partners, setPartners] = useState(null), [partnerUsers, setPartnerUsers] = useState([]), [partnerViews, setPartnerViews] = useState({});
   const [ld, setLd] = useState({}); // which collections have arrived at least once (an empty list before that must never be copied to a client)
   const got = (k, f) => (v) => { f(v); setLd((x) => (x[k] ? x : { ...x, [k]: 1 })); };
@@ -106,7 +110,7 @@ export function AdminApp() {
     if (can('cases') || can('clients')) offs.push(db.watchPoas(setPoas, () => {}));
     if (can('clients') || can('cases') || can('settings') || can('reports')) offs.push(db.watchCompanies((m) => { setCompanies(m); setCompaniesErr(''); setLd((x) => (x.co ? x : { ...x, co: 1 })); }, (e) => setCompaniesErr(e?.code || 'error')));
     if (can('cases') || can('clients')) offs.push(db.watchPortalUsers(got('pu', setPortalUsers), () => {}));
-    if (isOwner) offs.push(db.watchPartners(setPartners, () => setPartners({})), db.watchPartnerUsers(setPartnerUsers, () => {}));
+    if (isOwner) offs.push(db.watchPartners(setPartners, () => setPartners({})), db.watchPartnerUsers(setPartnerUsers, () => {}), db.watchVat(setVat, () => setVat({})), db.watchMonthly(setMonthly, () => setMonthly(null)));
     // papers still with the bailiffs + those handed in the last 2 months
     if (can('cases')) offs.push(db.watchRecentBailiffs((m) => { setBailiffs(m); setBailiffsErr(''); }, (e) => setBailiffsErr(e?.code || 'error'), addDays(today(), -60)));
     if (can('users')) offs.push(db.watchUsers(setUsers, () => {}));
@@ -224,6 +228,19 @@ export function AdminApp() {
   // companies: due dates that came near and problems in the files (a legal representative missing, a power of attorney from someone whose capacity ended)
   const coWatch = useMemo(() => companyWatch(lists.entities, companies, { poas, cases, today: today(), officeCc: lists.officeCc, nameOf: (id) => lists.entities.find((e) => e.id === id)?.name || '؟' }), [lists.entities, companies, poas, cases]);
   ctx.coWatch = coWatch;
+  // the quarterly VAT return due/late, and this month's chores coming or passed (owner only)
+  const taxWatch = useMemo(() => { if (!isOwner) return { rets: [], chores: [], count: 0 }; const rets = vat ? quarters(vat, today()).filter((x) => x.level && x.level !== 'done') : []; const chores = monthly === undefined ? [] : monthlyWatch(monthly || { items: MONTHLY_DEFAULTS, done: {}, start: today().slice(0, 7) }, today()); return { rets, chores, count: rets.length + chores.length }; }, [isOwner, vat, monthly]);
+  ctx.taxWatch = { ...taxWatch, monthlyDoc: monthly || null, defaults: MONTHLY_DEFAULTS }; ctx.vat = vat; ctx.monthly = monthly;
+  useEffect(() => {
+    const hot = [...taxWatch.rets.filter((x) => x.level !== 'amber').map((x) => ['vat' + x.q, `إقرار القيمة المضافة — ${x.info.label}: ${x.days < 0 ? 'متأخر' : 'آخر ميعاد ' + fmtDate(x.info.due)}`]),
+      ...taxWatch.chores.filter((x) => x.level !== 'amber').map((x) => ['mon' + x.it.id + x.ym, `${x.it.name} (${fmtDate(x.date)})`])];
+    if (!hot.length) return;
+    const key = 'lf.taxNotified.' + today();
+    let done; try { done = JSON.parse(localStorage.getItem(key) || '[]'); } catch { done = []; }
+    const items = hot.filter(([k]) => !done.includes(k)); if (!items.length) return;
+    notify(items.length === 1 ? 'ميعاد ضرايب أو شغل شهري' : `${items.length} مواعيد ضرايب وشغل شهري`, toArDigits(items.map((x) => x[1]).join('\n')));
+    try { localStorage.setItem(key, JSON.stringify([...done, ...items.map((x) => x[0])])); } catch { /* ignore */ }
+  }, [taxWatch]);
   // once a day: a company's due date that is late or close (red) — system notification
   useEffect(() => {
     if (!coWatch.rows.length) return;
@@ -278,6 +295,7 @@ export function AdminApp() {
       ['holders', 'عهد المحامين', 'users', can('ledger_view') || can('custody')],
       ['bills', 'المصاريف الثابتة', 'calendar-sync', can('ledger_view'), calc?.billAlerts.length || 0],
       ['monthly', 'مطالبة الموكلين بالمصاريف', 'calendar-check', can('ledger_view'), calc?.monthly || 0],
+      ['taxes', 'الضرائب والأعمال الشهرية', 'receipt-text', isOwner, taxWatch.count],
     ]],
     ['الموارد البشرية', [['staff', 'الموظفين والمرتبات', 'id-card', can('payroll'), leaves.filter((l) => l.status === 'pending').length]]],
     ['التقارير', [
@@ -298,7 +316,7 @@ export function AdminApp() {
     ['الإداري', 'folder-open', ['works', 'bailiffs', 'tasks']],
     ['الموظفون والمرتبات', 'id-card', ['staff']],
     ['التقارير والإحصائيات', 'chart-column', ['reports', 'profit']],
-    ['الخزينة والحسابات', 'wallet', ['req', 'ledger', 'holders', 'fees', 'monthly', 'stmts', 'bills']],
+    ['الخزينة والحسابات', 'wallet', ['req', 'ledger', 'holders', 'fees', 'monthly', 'stmts', 'bills', 'taxes']],
     ['حساباتي الخاصة', 'book', ['books']],
     ['الإعدادات', 'settings', SET_KEYS.map((k) => 'set_' + k)],
   ].map(([name, icon, keys, sections]) => { const items = keys.map((k) => NAV.find((x) => x[0] === k)).filter(Boolean); return { name, icon, items, sections, badge: items.reduce((a, x) => a + (+x[4] || 0), 0) }; }).filter((d) => d.items.length);
@@ -312,7 +330,7 @@ export function AdminApp() {
   const openDoor = (d) => { if (d.items.length < 2) return go(d.items[0][0]); setCaseFileId(null); setLanding(d.name); };
   const [pal, setPal] = useState(false);
   useEffect(() => { const k = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPal(true); } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
-  const P = { stmts: Statements, dash: Dashboard, req: Requests, ledger: Ledger, holders: Holders, clients: Clients, companies: Companies, portal: Portal, bailiffs: Bailiffs, fees: Fees, reports: Reports, profit: Profit, bills: Bills, monthly: Monthly, staff: Staff, tasks: Tasks, sess: SessionsPage, done: DonePage, cases: CasesPage, follow: FollowPage, lawyers: LawyersPage, works: WorksPage, partners: Partners, books: Books, ...SET_P, archive: Archive, poas: Poas }[cur];
+  const P = { stmts: Statements, dash: Dashboard, req: Requests, ledger: Ledger, holders: Holders, clients: Clients, companies: Companies, portal: Portal, bailiffs: Bailiffs, fees: Fees, reports: Reports, profit: Profit, bills: Bills, monthly: Monthly, staff: Staff, tasks: Tasks, sess: SessionsPage, done: DonePage, cases: CasesPage, follow: FollowPage, lawyers: LawyersPage, works: WorksPage, partners: Partners, taxes: Taxes, books: Books, ...SET_P, archive: Archive, poas: Poas }[cur];
   const logo = settings.office?.logo;
   const openById = (id) => ctx.openCase(id);
   if (isAndroid || (!isElectron && matchMedia('(max-width: 700px)').matches)) return <AdminProvider value={ctx}><OpenCaseCtx.Provider value={openById}><div style={{ position: 'fixed', insetInline: 8, top: 'calc(8px + env(safe-area-inset-top))', zIndex: 70 }}><QuotaBar owner={isOwner} /></div><AdminMobile pendCount={pend.length} /></OpenCaseCtx.Provider></AdminProvider>;

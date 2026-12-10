@@ -36,6 +36,9 @@ service cloud.firestore {
     match /config/seal { allow read: if can('reports') || can('ledger_view') || can('settings'); allow write: if isOwner(); }
     // partner offices: which clients belong to which office and how they settle — the owner only
     match /config/partners { allow read, write: if isOwner(); }
+    // VAT invoices / quarterly returns and the monthly chores — the owner only
+    match /config/vat { allow read, write: if isOwner(); }
+    match /config/monthly { allow read, write: if isOwner(); }
     // a partner office's own app: like a client, it has NO profile in users/ (never «active»), so it reads only its own copy
     function partnerUser() { return get(/databases/$(database)/documents/partnerUsers/$(request.auth.uid)).data; }
     function isPartner(pid) { return signed() && exists(/databases/$(database)/documents/partnerUsers/$(request.auth.uid)) && partnerUser().get('on', false) == true && partnerUser().pid == pid; }
