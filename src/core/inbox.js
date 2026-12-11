@@ -1,34 +1,45 @@
 // The notification center (pure parts): what kinds each app has, ids, which old ones to clear, and «من قد إيه».
 
-/** [key, label, icon] — the kinds of each app; the center filters by them and each can be muted on the device. */
+/** [key, label, icon, color] — the kinds of each app; the center filters by them and each can be muted on the device. */
 export const KINDS = {
   admin: [
-    ['req', 'طلبات المحامين', 'inbox'],
-    ['leave', 'الإجازات', 'calendar-days'],
-    ['due', 'المستحقات والمواعيد', 'alarm-clock'],
-    ['over', 'مصاريف عدّت الحد', 'trending-up'],
-    ['tax', 'الضرائب والشغل الشهري', 'receipt'],
-    ['co', 'مواعيد الشركات', 'building-2'],
-    ['bf', 'المحضرين', 'mailbox'],
+    ['dec', 'قرارات الجلسات', 'gavel', '#1B3E63'],
+    ['sess', 'جلسات بكرة', 'calendar-days', '#2f6db0'],
+    ['case', 'القضايا والمطلوب مني', 'scale', '#c0392b'],
+    ['work', 'الأعمال الإدارية', 'folder-open', '#0e7c86'],
+    ['task', 'المهام', 'list-checks', '#1f8a70'],
+    ['client', 'الموكلين', 'briefcase', '#6d5bd0'],
+    ['files', 'التوكيلات والأرشيف', 'stamp', '#8d6e63'],
+    ['req', 'طلبات المحامين', 'inbox', '#3d8bd6'],
+    ['leave', 'الإجازات', 'calendar-days', '#a05cb8'],
+    ['due', 'المستحقات والمواعيد', 'alarm-clock', '#d9822b'],
+    ['over', 'مصاريف عدّت الحد', 'trending-up', '#c0392b'],
+    ['tax', 'الضرائب والشغل الشهري', 'receipt', '#1f8a70'],
+    ['co', 'مواعيد الشركات', 'building-2', '#b8892b'],
+    ['bf', 'المحضرين', 'mailbox', '#5a6b7d'],
   ],
   lawyer: [
-    ['req', 'طلباتي والعهدة', 'wallet'],
-    ['tom', 'جلسات بكرة', 'scale'],
-    ['miss', 'قرارات الجلسات', 'gavel'],
-    ['task', 'المهام', 'list-checks'],
-    ['arch', 'ملفات الحفظ', 'archive'],
-    ['leave', 'الإجازات', 'calendar-days'],
-    ['att', 'الحضور', 'sun'],
+    ['req', 'طلباتي والعهدة', 'wallet', '#2f6db0'],
+    ['tom', 'جلسات بكرة', 'scale', '#1B3E63'],
+    ['miss', 'قرارات الجلسات', 'gavel', '#c0392b'],
+    ['case', 'قضاياي الجديدة', 'briefcase', '#6d5bd0'],
+    ['edit', 'اقتراحاتي', 'circle-check', '#3d8bd6'],
+    ['work', 'الأعمال الإدارية', 'folder-open', '#0e7c86'],
+    ['bf', 'المحضرين', 'mailbox', '#5a6b7d'],
+    ['task', 'المهام', 'list-checks', '#1f8a70'],
+    ['arch', 'ملفات الحفظ', 'archive', '#8d6e63'],
+    ['leave', 'الإجازات', 'calendar-days', '#8a5cc2'],
+    ['att', 'الحضور', 'sun', '#d9822b'],
   ],
   partner: [
-    ['dec', 'قرارات الجلسات', 'gavel'],
-    ['tom', 'جلسات بكرة', 'scale'],
+    ['dec', 'قرارات الجلسات', 'gavel', '#1B3E63'],
+    ['tom', 'جلسات بكرة', 'scale', '#2f6db0'],
   ],
   client: [
-    ['case', 'تحديثات القضايا', 'scale'],
-    ['sess', 'الجلسات', 'calendar-days'],
-    ['pay', 'الأقساط', 'wallet'],
-    ['due', 'مواعيد الشركة', 'building-2'],
+    ['case', 'تحديثات القضايا', 'scale', '#1B3E63'],
+    ['sess', 'الجلسات', 'calendar-days', '#2f6db0'],
+    ['pay', 'الأقساط', 'wallet', '#1f8a70'],
+    ['due', 'مواعيد الشركة', 'building-2', '#b8892b'],
   ],
 };
 
@@ -61,4 +72,11 @@ export const decisionMarks = (sessions) => Object.fromEntries(sessions.filter((s
 export function newDecisions(seen, sessions) {
   if (!seen) return [];
   return sessions.filter((s) => s.decision && seen[s.id] !== String(s.decision)).map((s) => ({ s, key: s.id + '_' + hash(String(s.decision)) }));
+}
+
+/** The list grouped by kind: [{k, items, unread, at}] — groups with something new first, then the latest. */
+export function groupByKind(items) {
+  const m = new Map();
+  for (const x of items) { let g = m.get(x.k); if (!g) m.set(x.k, (g = { k: x.k, items: [], unread: 0, at: 0 })); g.items.push(x); if (!x.read) g.unread++; g.at = Math.max(g.at, +x.at || 0); }
+  return [...m.values()].sort((a, b) => (!!b.unread - !!a.unread) || b.at - a.at);
 }

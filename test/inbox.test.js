@@ -26,3 +26,9 @@ test('new decisions since last time (nothing the first time)', () => {
   const s2 = [{ id: 'x', decision: 'حكم' }, { id: 'y', decision: 'تأجيل' }];
   expect(newDecisions(seen, s2).map((r) => r.s.id)).toEqual(['x', 'y']);
 });
+import { groupByKind, KINDS } from '../src/core/inbox.js';
+test('grouped by kind: new first, then latest', () => {
+  const g = groupByKind([{ k: 'tax', at: 5, read: true }, { k: 'req', at: 1 }, { k: 'tax', at: 9, read: true }, { k: 'co', at: 3 }]);
+  expect(g.map((x) => [x.k, x.items.length, x.unread])).toEqual([['co', 1, 1], ['req', 1, 1], ['tax', 2, 0]]);
+  for (const list of Object.values(KINDS)) for (const k of list) expect(k[3]).toMatch(/^#[0-9a-fA-F]{6}$/);
+});

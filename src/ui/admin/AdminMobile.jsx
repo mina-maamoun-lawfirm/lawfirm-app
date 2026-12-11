@@ -61,7 +61,7 @@ export function AdminMobile({ pendCount }) {
   // a tapped notification: its page on the phone
   if (A.mRoute) A.mRoute.current = (g) => {
     if (g.case) { go('cases'); setTimeout(() => A.openCase(g.case), 0); return; }
-    const k = g.p === 'monthly' || g.p === 'bills' || g.p === 'fees' ? 'stmts' : g.p;
+    const k = { monthly: 'stmts', bills: 'stmts', fees: 'stmts', done: 'sess', portal: 'follow', poas: 'clients', archive: 'clients' }[g.p] || g.p;
     if (k === 'req' || k === 'books' || SUBS[k] || ['sess', 'cases', 'follow', 'lawyers', 'works', 'bailiffs'].includes(k)) { setTab('home'); setTimeout(() => open(k), 0); }
   };
   useEffect(() => () => { if (A.mRoute) A.mRoute.current = null; }, []);

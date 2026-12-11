@@ -41,7 +41,7 @@ import { LawyerWorks } from './LawyerWorks.jsx';
 import { LawyerBailiffs } from './LawyerBailiffs.jsx';
 import { MyReport } from './LawyerReport.jsx';
 import { worksWatch } from '../../core/lawyerWork.js';
-import { paperWatch, bailiffOpts } from '../../core/bailiffs.js';
+import { paperWatch, bailiffOpts, paperTag } from '../../core/bailiffs.js';
 import { taskWatch } from '../../core/tasks.js';
 
 /** The doors, same on desktop (top bar) and phone (tab bar). Every page belongs to one door. */
@@ -198,6 +198,29 @@ function LawyerMain() {
   const bfOpts = useMemo(() => bailiffOpts(app.settings), [app.settings]);
   const myPapers = useMemo(() => Object.fromEntries(Object.entries(bailiffs).filter(([, p]) => p.h === me.h)), [bailiffs, me.h]);
   const bfWatch = useMemo(() => paperWatch(myPapers, today(), bfOpts), [myPapers, bfOpts]);
+  // the center: a case or a work given to him, his proposals answered, late follow-ups and bailiffs' paper (once a day)
+  const prevMine = useRef(null), prevEd = useRef(null);
+  useEffect(() => {
+    const mineIds = cases.filter((c) => !c.pending && (c.lawyers || []).includes(me.h));
+    if (prevMine.current) { const n = mineIds.filter((c) => !prevMine.current.has(c.id));
+      if (n.length) push('case', n.map((c) => ({ id: 'mine_' + c.id, t: `${c.work ? 'اتضافلك عمل إداري' : 'اتضافتلك قضية'}: ${caseTitle(c)}`, b: c.court || '', go: { case: c.id } })), { title: (k) => `اتضافلك ${k} قضايا وأعمال`, go: { t: 'sess' } }); }
+    if (cases.length) prevMine.current = new Set(mineIds.map((c) => c.id));
+  }, [cases]);
+  useEffect(() => {
+    const st = Object.fromEntries(edits.map((e) => [e.id, e.status]));
+    if (prevEd.current) { const n = edits.filter((e) => prevEd.current[e.id] === 'pending' && e.status !== 'pending');
+      if (n.length) push('edit', n.map((e) => { const c = cases.find((x) => x.id === e.caseId); return { id: e.id + '_' + e.status, t: e.status === 'approved' ? 'اتوافق على اقتراحك' : 'اتّرفض اقتراحك', b: [c ? caseTitle(c) : '', e.why].filter(Boolean).join(' — '), go: c ? { case: c.id } : { t: 'sess' } }; }), { title: (k) => `${k} اقتراحات اترد عليها` }); }
+    prevEd.current = st;
+  }, [edits]);
+  useEffect(() => {
+    if (!cases.length) return;
+    const k = 'lf.lwDayNotified.' + today(); if (localStorage.getItem(k)) return;
+    try { localStorage.setItem(k, '1'); } catch { /* ignore */ }
+    const late = worksRows.filter((x) => x.state === 'late');
+    if (late.length) push('work', late.map((x) => ({ id: 'late_' + x.c.id, t: `متابعة متأخرة: ${caseTitle(x.c)}`, b: `متأخرة ${x.lateDays} يوم`, go: { case: x.c.id } })), { renew: true, title: (n) => `${n} أعمال إدارية متابعتها متأخرة`, go: { t: 'works' } });
+    const hot = bfWatch.rows.filter((r) => r.level === 'late' || r.level === 'red' || r.why === 'age');
+    if (hot.length) push('bf', hot.map((r) => ({ id: r.id, t: `ورقة محضرين: ${r.p.opp ? (r.p.kind === 'warn' ? 'إنذار إلى ' : 'ضد ') + r.p.opp : 'لسه ما رجعتش'}`, b: paperTag(r), go: { t: 'bf' } })), { renew: true, title: (n) => `${n} ورق محضرين لسه ما رجعش`, go: { t: 'bf' } });
+  }, [cases.length > 0, worksRows.length]);
   const needTasks = taskWatch(tasks, today()).need.length;
   // page → [title, icon, badge]
   const homeN = (missN || 0) + lateWorks + (bfWatch.count || 0);

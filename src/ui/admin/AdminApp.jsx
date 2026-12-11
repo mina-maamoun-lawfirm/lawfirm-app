@@ -18,7 +18,9 @@ import { billAlerts } from '../../core/recurring.js';
 import { today, toArDigits, fmtDate, money } from '../format.js';
 import { isElectron, isAndroid, setNotifyRoute } from '../platform.js';
 import { useInbox, push, Bell } from '../Inbox.jsx';
-import { KINDS } from '../../core/inbox.js';
+import { KINDS, newDecisions, decisionMarks } from '../../core/inbox.js';
+import { worksWatch } from '../../core/lawyerWork.js';
+import { taskWatch } from '../../core/tasks.js';
 import { AdminMobile } from './AdminMobile.jsx';
 import { Dashboard } from './Dashboard.jsx';
 import { Requests } from './Requests.jsx';
@@ -73,6 +75,7 @@ export function AdminApp() {
   const [bills, setBills] = useState([]);
   const [stMarks, setStMarks] = useState({}), [closings, setClosings] = useState({});
   const [leaves, setLeaves] = useState([]);
+  const [tasks, setTasks] = useState(null); // for the notification center only
   const [cases, setCases] = useState([]), [sessionsRaw, setSessions] = useState([]), [newClients, setNewClients] = useState([]), [edits, setEdits] = useState([]);
   const sessions = useMemo(() => markPending(sessionsRaw, edits), [sessionsRaw, edits]); // a session whose decision waits for approval is not «missing a decision»
   const [archive, setArchive] = useState([]), [boxes, setBoxes] = useState([]), [poas, setPoas] = useState([]);
@@ -108,6 +111,7 @@ export function AdminApp() {
     if (can('ledger_view')) offs.push(db.watchBills(setBills, () => {}));
     if (can('ledger_view')) offs.push(db.watchAllStmtMarks(setStMarks, () => {}), db.watchClosings(setClosings, () => {}));
     if (can('payroll')) offs.push(db.watchLeaves(setLeaves, () => {}));
+    if (can('tasks')) offs.push(db.watchTasks(setTasks, () => {}));
     if (can('cases')) offs.push(db.watchCases(got('cases', setCases), () => {}), db.watchCaseEdits(setEdits, () => {}));
     if (can('clients') || can('approve')) offs.push(db.watchNewClients(setNewClients, () => {}));
     if (can('cases')) offs.push(db.watchArchive(setArchive, () => {}), db.watchBoxes(setBoxes, () => {}));
@@ -273,6 +277,67 @@ export function AdminApp() {
   // grouped navigation; each item: [key, label, icon, visible, badge]
   // «ما تم بالجلسات»: sessions waiting for their decision + running cases with no next session
   const recN = useMemo(() => toRecord(courtSessions(sessions, cases), today()).length + casesWithoutNext(cases, sessions, today()).length, [sessions, cases]);
+  // ---- the cases, the administrative works and the rest: every one of them in the notification center too
+  const hName = (h_) => lists.holders.find((x) => x.id === h_)?.name || 'محامي';
+  const cName = (cc) => lists.entities.find((e) => e.id === cc)?.name || '';
+  const caseById = useMemo(() => new Map(cases.map((c) => [c.id, c])), [cases]);
+  const titleOf = (id) => { const c = caseById.get(id); return c ? caseTitle(c) : 'قضية'; };
+  const prevSets = useRef({});
+  // new things that came in while the program is open (proposals from the lawyers, a task finished)
+  const fresh = (key, list) => { const was = prevSets.current[key]; prevSets.current[key] = new Set(list.map((x) => x.id)); return was ? list.filter((x) => !was.has(x.id)) : []; };
+  useEffect(() => { if (!ld.cases || !can('cases')) return; const n = fresh('pcase', cases.filter((c) => c.pending));
+    const cs = n.filter((c) => !c.work), ws = n.filter((c) => c.work);
+    if (cs.length) push('case', cs.map((c) => ({ id: 'new_' + c.id, t: `قضية جديدة مقترحة: ${caseTitle(c)}`, b: [cName(c.cc), (c.lawyers || []).map(hName).join('، ')].filter(Boolean).join(' — '), go: { p: 'follow' } })), { title: (k) => `${k} قضايا جديدة مقترحة`, go: { p: 'follow' } });
+    if (ws.length) push('work', ws.map((c) => ({ id: 'new_' + c.id, t: `عمل إداري جديد مقترح: ${caseTitle(c)}`, b: cName(c.cc), go: { p: 'works' } })), { title: (k) => `${k} أعمال إدارية جديدة مقترحة`, go: { p: 'works' } });
+  }, [cases]);
+  useEffect(() => { if (!can('cases')) return; const n = fresh('edit', edits.filter((e) => e.status === 'pending'));
+    if (n.length) push('case', n.map((e) => ({ id: 'edit_' + e.id, t: `${hName(e.h)} اقترح تعديل`, b: titleOf(e.caseId), go: { p: 'follow' } })), { title: (k) => `${k} تعديلات مقترحة من المحامين`, go: { p: 'follow' } });
+  }, [edits]);
+  useEffect(() => { if (!(can('clients') || can('settings'))) return; const n = fresh('ncl', newClients.filter((x) => x.status === 'pending'));
+    if (n.length) push('client', n.map((x) => ({ id: 'new_' + x.id, t: `موكل جديد مقترح: ${x.name || ''}`, b: x.h ? `من ${hName(x.h)}` : '', go: { p: 'clients' } })), { title: (k) => `${k} موكلين جداد مقترحين`, go: { p: 'clients' } });
+  }, [newClients]);
+  useEffect(() => { if (!can('cases')) return; const n = fresh('poa', poas.filter((x) => x.pending));
+    if (n.length) push('files', n.map((x) => ({ id: 'poa_' + x.id, t: 'توكيل جديد مقترح', b: [x.no && 'رقم ' + x.no, cName(x.cc) || x.name].filter(Boolean).join(' — '), go: { p: 'poas' } })), { title: (k) => `${k} توكيلات جديدة مقترحة`, go: { p: 'poas' } });
+  }, [poas]);
+  useEffect(() => { if (!can('cases')) return; const n = fresh('arch', archive.filter((x) => x.pending));
+    if (n.length) push('files', n.map((x) => ({ id: 'arch_' + x.id, t: 'ملف أرشيف جديد مقترح', b: x.name || cName(x.cc) || '', go: { p: 'archive' } })), { title: (k) => `${k} ملفات أرشيف مقترحة`, go: { p: 'archive' } });
+  }, [archive]);
+  useEffect(() => { if (!tasks) return; const doneNow = tasks.filter((x) => x.status === 'done'); const n = fresh('tdone', doneNow);
+    if (n.length) push('task', n.filter((x) => x.by !== app.user.uid || x.h).map((x) => ({ id: 'done_' + x.id, t: `${x.name || hName(x.h)} خلّص مهمة`, b: x.title + (x.doneNote ? ` — ${x.doneNote}` : ''), go: { p: 'tasks' } })), { title: (k) => `${k} مهام خلصت`, go: { p: 'tasks' } });
+  }, [tasks]);
+  // decisions the lawyers recorded (not the ones he recorded himself); nothing the first time on a device
+  useEffect(() => {
+    if (!ld.sessions || !can('cases')) return;
+    let seen = null; try { seen = JSON.parse(localStorage.getItem('lf.adm.dec') || 'null'); } catch { /* ignore */ }
+    const n = newDecisions(seen, sessions).filter(({ s }) => s.doneBy && s.doneBy !== app.user.uid);
+    try { localStorage.setItem('lf.adm.dec', JSON.stringify(decisionMarks(sessions))); } catch { /* ignore */ }
+    if (n.length) push('dec', n.map(({ s, key }) => ({ id: key, t: `قرار جديد: ${titleOf(s.caseId)}`, b: `${String(s.decision)}${s.next ? ` — الجلسة الجاية ${fmtDate(s.next)}` : ''}${s.att || s.h ? ` (${hName(s.att || s.h)})` : ''}`, go: { case: s.caseId } })), { title: (k) => `${k} قرارات جديدة`, go: { p: 'done' } });
+  }, [sessions]);
+  // once a day: tomorrow's sessions, what waits for him in the cases, late works, late tasks, decisions held from the clients
+  useEffect(() => {
+    if (!ld.cases || !ld.sessions || !can('cases')) return;
+    if (can('tasks') && !tasks) return; // wait for the tasks so they are counted the same day
+    const key = 'lf.dayNotified.' + today(); if (localStorage.getItem(key)) return;
+    try { localStorage.setItem(key, '1'); } catch { /* ignore */ }
+    const t = today(), tm = addDays(t, 1);
+    const cs = courtSessions(sessions, cases);
+    const tom = cs.filter((x) => x.d === tm && x.status !== 'done');
+    if (tom.length) push('sess', tom.map((x) => ({ id: x.id, t: `جلسة بكرة: ${titleOf(x.caseId)}`, b: [x.court, x.circuit && 'دائرة ' + x.circuit, hName(x.h)].filter(Boolean).join(' — '), go: { case: x.caseId } })), { title: (k) => `بكرة ${k} جلسات`, go: { p: 'sess' } });
+    const rec = toRecord(cs, t).filter((x) => x.d < t).length, noNext = casesWithoutNext(cases, sessions, t).length;
+    const noLaw = cardsAll.filter((x) => x.needs.some((n) => n.k === 'nolawyer')).length;
+    push('case', [
+      rec && { id: 'rec', t: `${rec} جلسة عدّت ومتسجلش قرارها`, go: { p: 'done' } },
+      noNext && { id: 'nonext', t: `${noNext} قضية شغالة من غير جلسة جاية`, go: { p: 'done' } },
+      noLaw && { id: 'nolaw', t: `${noLaw} قضية مالهاش محامي`, go: { p: 'follow' } },
+      msgs && { id: 'msgs', t: `${msgs} رسالة لازم تتبعت للموكلين`, go: { p: 'follow' } },
+      heldN && { id: 'held', t: `${heldN} قرار مستني تبعته لتطبيق الموكلين`, go: { p: 'portal' } },
+    ], { renew: true, title: (k) => `${k} حاجات مستنياك في القضايا`, go: { p: 'follow' } });
+    const lateW = worksWatch(cases, sessions, null, t).filter((x) => x.state === 'late');
+    if (lateW.length) push('work', lateW.map((x) => ({ id: 'late_' + x.c.id, t: `متابعة متأخرة: ${caseTitle(x.c)}`, b: [`متأخرة ${x.lateDays} يوم`, (x.c.lawyers || []).map(hName).join('، ')].filter(Boolean).join(' — '), go: { case: x.c.id } })), { renew: true, title: (k) => `${k} أعمال إدارية متابعتها متأخرة`, go: { p: 'works' } });
+    if (tasks) { const need = taskWatch(tasks, t).need; if (need.length) push('task', need.map((x) => ({ id: 'need_' + x.id, t: `مهمة ${x.due && x.due < t ? 'متأخرة' : 'النهارده'}: ${x.title}`, b: x.name || hName(x.h), go: { p: 'tasks' } })), { renew: true, title: (k) => `${k} مهام متأخرة أو النهارده`, go: { p: 'tasks' } }); }
+    const lateOut = overdueOut(archive, archSettings(settings).outDays, t).length;
+    if (lateOut) push('files', [{ id: 'archlate', t: `${lateOut} ملف خرج من الأرشيف وعدّى ميعاد رجوعه`, go: { p: 'archive' } }], { renew: true });
+  }, [ld.cases, ld.sessions, tasks === null]);
   const GROUPS = [
     ['', [['dash', 'الرئيسية', 'layout-dashboard', true]]],
     ['الشؤون القانونية', [
