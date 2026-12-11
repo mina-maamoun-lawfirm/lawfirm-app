@@ -136,7 +136,7 @@ export function LowBalanceCard({ bal, loading, go, pendCust }) {
   useEffect(() => {
     if (loading || bal >= low || pendCust) return;
     const k = 'lf.lowNotified.' + today(); if (localStorage.getItem(k)) return;
-    import('../platform.js').then(({ notify }) => notify('رصيد عهدتك قرّب يخلص', `رصيدك ${Math.round(bal)} جنيه — تقدر تطلب عهدة من البرنامج`));
+    import('../Inbox.jsx').then(({ push }) => push('req', [{ id: 'low_' + today(), t: 'رصيد عهدتك قرّب يخلص', b: `رصيدك ${toArDigits(money(bal))} جنيه — تقدر تطلب عهدة من البرنامج`, go: { t: 'cust' } }]));
     try { localStorage.setItem(k, '1'); } catch { /* ignore */ }
   }, [loading, bal < low]);
   if (loading || bal >= low) return null;

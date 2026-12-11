@@ -11,4 +11,5 @@ contextBridge.exposeInMainWorld('lawfirm', {
   onUpdateStatus: (cb) => ipcRenderer.on('updateStatus', (_e, s) => cb(s)),
   onUpdateVersion: (cb) => ipcRenderer.on('updateVersion', (_e, v) => cb(v)),
   updateState: inv('updateState'),
+  focusMe: inv('focusMe'),
 });

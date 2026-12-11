@@ -2,10 +2,12 @@
 // `data` is the office-written copy portal/{cc}: {name, type, cases[], dues[], fees[], office{}, at}.
 import { h } from 'preact';
 import { FontQuick, FontSizePick } from '../ui/FontSize.jsx';
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import './client.css';
 import { Icon } from '../ui/kit.jsx';
-import { isAndroid, openExternal } from '../ui/platform.js';
+import { isAndroid, openExternal, setNotifyRoute } from '../ui/platform.js';
+import { Bell } from '../ui/Inbox.jsx';
+import { KINDS } from '../core/inbox.js';
 import { today, fmtDate, fmtDateLong, toArDigits, money } from '../ui/format.js';
 
 const N = (v) => toArDigits(v);
@@ -21,7 +23,7 @@ const LEVEL = { late: ['متأخر', 'bad'], red: ['عاجل', 'bad'], amber: ['
 const Empty = ({ icon, children }) => <div class="cl-empty"><Icon name={icon} size={34} /><div>{children}</div></div>;
 const Row = ({ onClick, children }) => (onClick ? <button class="cl-row" onClick={onClick}>{children}</button> : <div class="cl-row">{children}</div>);
 
-export function ClientView({ data, name, logo, onSignOut, onPassword, update, preview, version, onCheckUpdate }) {
+export function ClientView({ data, name, logo, onSignOut, onPassword, update, preview, version, onCheckUpdate, inbox }) {
   const [tab, setTab] = useState('home');
   const [updOpen, setUpdOpen] = useState(false), [updMsg, setUpdMsg] = useState('');
   const [later, setLater] = useState(() => { try { return sessionStorage.getItem('cl.updLater') || ''; } catch { return ''; } });
@@ -29,6 +31,9 @@ export function ClientView({ data, name, logo, onSignOut, onPassword, update, pr
   const check = async () => { setUpdMsg('جاري البحث عن تحديث…'); const u = await onCheckUpdate?.(); setUpdMsg(u ? '' : 'لديك أحدث إصدار من التطبيق'); };
   const hideUpd = () => { try { sessionStorage.setItem('cl.updLater', update?.version || '1'); } catch { /* ignore */ } setLater(update?.version || '1'); };
   const [caseId, setCaseId] = useState(null);
+  // a tapped notification (in the center or the phone's own) opens its place
+  const openGo = (g) => { if (!g) return; if (g.case) { setTab('cases'); setCaseId(g.case); } else if (g.tab) { setTab(g.tab); setCaseId(null); } };
+  useEffect(() => { if (!preview) setNotifyRoute(openGo); });
   const [pw, setPw] = useState(false);
   const t = today();
   const cases = data?.cases || [], fees = data?.fees || [], dues = data?.dues || [], office = data?.office || {};
@@ -47,6 +52,7 @@ export function ClientView({ data, name, logo, onSignOut, onPassword, update, pr
           {logo ? <img src={logo} alt="" /> : <span class="logo">م</span>}
           <div style={{ flex: 1 }}><small>{office.name || 'مكتب المحاماة'}</small><h1>أهلًا {name || data?.name || ''}</h1></div>
           {canUpd && <button class="cl-fq cl-ub" aria-label="التحديث" title="التحديث" onClick={() => { setUpdOpen(!updOpen); setUpdMsg(''); }}>{update && <i class="cl-udot" />}<Icon name="refresh-cw" size={18} /></button>}
+          {!preview && <Bell inbox={inbox} kinds={KINDS.client} onGo={openGo} cls="cl-fq" size={18} />}
           <FontQuick cls="cl-fq" />
         </div>
       </div>

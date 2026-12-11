@@ -58,6 +58,13 @@ export function AdminMobile({ pendCount }) {
   };
   const SUBS = { holders: 'عهد المحامين', clients: 'الموكلين', companies: 'الشركات', partners: 'المكاتب المتعاونة', taxes: 'الضرائب والأعمال الشهرية', tasks: 'المهام', staff: 'الحضور والإجازات والمرتبات', stmts: 'كشوف الحساب' };
   const subBack = () => (subFrom === 'home' ? go('home') : setSub(null));
+  // a tapped notification: its page on the phone
+  if (A.mRoute) A.mRoute.current = (g) => {
+    if (g.case) { go('cases'); setTimeout(() => A.openCase(g.case), 0); return; }
+    const k = g.p === 'monthly' || g.p === 'bills' || g.p === 'fees' ? 'stmts' : g.p;
+    if (k === 'req' || k === 'books' || SUBS[k] || ['sess', 'cases', 'follow', 'lawyers', 'works', 'bailiffs'].includes(k)) { setTab('home'); setTimeout(() => open(k), 0); }
+  };
+  useEffect(() => () => { if (A.mRoute) A.mRoute.current = null; }, []);
   // the phone's back button: a page under «المزيد» → back where it came from; any other tab → home
   useBack(tab === 'more' && !!sub, subBack);
   useBack(tab !== 'home' && !(tab === 'more' && sub), () => go('home'));
@@ -68,7 +75,7 @@ export function AdminMobile({ pendCount }) {
       <header>
         <div class="row" style={{ justifyContent: 'space-between' }}>
           <span class="fixed row" style={{ gap: 10 }}>{logo ? <img class="mh-logo" src={logo} /> : <span class="mh-logo">م</span>}<b style={{ fontSize: 13, letterSpacing: 0.4 }}>{APP_NAME}</b></span>
-          <span class="fixed row" style={{ gap: 8 }}><UpdateButton cls="icbtn" label={false} /><FontQuick /><span class="mh-user">{me?.name || 'المدير'}</span></span>
+          <span class="fixed row" style={{ gap: 8 }}>{A.bell}<UpdateButton cls="icbtn" label={false} /><FontQuick /><span class="mh-user">{me?.name || 'المدير'}</span></span>
         </div>
         <div class="mh-k">رصيد الخزنة {calc && !calc.check.ok ? '— فيه فرق في الفحص' : ''}</div>
         <div class="bal num">{calc ? money(calc.b.treasury) : '…'}</div>

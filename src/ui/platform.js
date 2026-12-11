@@ -8,16 +8,28 @@ export const isAndroid = !!(Cap && Cap.getPlatform && Cap.getPlatform() === 'and
 export const isPhoneLayout = () => isAndroid || (!isElectron && typeof matchMedia === 'function' && matchMedia('(max-width: 700px)').matches);
 export const appVersion = (E && E.version) || (typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev');
 
-export async function notify(title, body) {
+// where a tapped system notification leads: each app sets it (the notification carries a `go`, read by that app)
+let route = null, pendingGo = null, lnHooked = false;
+const goTo = (go) => { if (!go) return; try { window.focus(); E?.focusMe?.(); } catch { /* ignore */ } if (route) route(go); else pendingGo = go; };
+export function setNotifyRoute(fn) {
+  route = fn;
+  if (fn && pendingGo) { const g = pendingGo; pendingGo = null; setTimeout(() => fn(g), 0); }
+  if (isAndroid && !lnHooked) {
+    lnHooked = true;
+    import('@capacitor/local-notifications').then(({ LocalNotifications: LN }) => LN?.addListener?.('localNotificationActionPerformed', (a) => goTo(a?.notification?.extra?.go))).catch(() => {});
+  }
+}
+
+export async function notify(title, body, go) {
   try {
     if (document.documentElement.lang === 'en') { const { tr } = await import('./i18n.jsx'); title = tr(title); body = tr(body); }
     if (isAndroid) {
       const { LocalNotifications: LN } = await import('@capacitor/local-notifications');
-      if (LN) { await LN.requestPermissions?.(); await LN.schedule({ notifications: [{ id: Math.floor(Math.random() * 2e9), title, body }] }); return; }
+      if (LN) { await LN.requestPermissions?.(); await LN.schedule({ notifications: [{ id: Math.floor(Math.random() * 2e9), title, body, ...(go ? { extra: { go } } : {}) }] }); return; }
     }
     if ('Notification' in window) {
       if (Notification.permission === 'default') await Notification.requestPermission();
-      if (Notification.permission === 'granted') new Notification(title, { body, dir: 'rtl', lang: 'ar' });
+      if (Notification.permission === 'granted') { const n = new Notification(title, { body, dir: 'rtl', lang: 'ar' }); n.onclick = () => { n.close(); goTo(go); }; }
     }
   } catch (e) { console.warn('notify', e); }
 }

@@ -245,5 +245,10 @@ service cloud.firestore {
 
     // personal and home books: the owner only
     match /pbooks/{path=**} { allow read, write: if isOwner(); }
+    // the notification center: every signed-in person (office, lawyer, partner office, client) has his own, nobody else's
+    match /inbox/{uid} {
+      allow read, write: if signed() && request.auth.uid == uid;
+      match /n/{id} { allow read, delete: if signed() && request.auth.uid == uid; allow create, update: if signed() && request.auth.uid == uid && request.resource.data.size() <= 12; }
+    }
   }
 }

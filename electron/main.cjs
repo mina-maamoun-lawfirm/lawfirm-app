@@ -62,6 +62,7 @@ ipcMain.handle('bioVerify', async (e, msg) => {
   const w = BrowserWindow.fromWebContents(e.sender); if (w) { if (w.isMinimized()) w.restore(); w.show(); w.focus(); }
   return r;
 });
+ipcMain.handle('focusMe', (e) => { const w = BrowserWindow.fromWebContents(e.sender); if (w) { if (w.isMinimized()) w.restore(); w.show(); w.focus(); } });
 ipcMain.handle('openExternal', (_e, url) => { if (okExternal(url)) return shell.openExternal(url); });
 // only files the program wrote itself (its documents folder or a backup folder the person picked)
 ipcMain.handle('reveal', (_e, p) => { const c = readCfg(); if (typeof p === 'string' && [docs(), ...(c.backupFolders || defaultBackupFolders())].some((r) => inside(r, p))) shell.showItemInFolder(p); });

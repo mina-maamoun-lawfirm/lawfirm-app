@@ -166,6 +166,14 @@ describe('the owner', () => {
     await assertFails(getDoc(doc(as('law1'), 'config/partners')));
     await assertFails(setDoc(doc(as('law1'), 'config/partners'), { map: {} }));
   });
+  test('notification center: each person only his own', async () => {
+    await assertSucceeds(setDoc(doc(as('law1'), 'inbox/law1/n/x1'), { k: 'req', t: 'a', at: 1 }));
+    await assertSucceeds(setDoc(doc(as('law1'), 'inbox/law1'), { mute: ['req'] }));
+    await assertSucceeds(getDoc(doc(as('law1'), 'inbox/law1/n/x1')));
+    await assertFails(getDoc(doc(as('owner'), 'inbox/law1/n/x1')));
+    await assertFails(setDoc(doc(as('owner'), 'inbox/law1/n/x2'), { t: 'b' }));
+    await assertFails(getDoc(doc(as('law1'), 'inbox/owner')));
+  });
 });
 
 describe('a client (phone app)', () => {

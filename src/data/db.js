@@ -14,6 +14,7 @@
 //   portalUsers/{uid}       {cc, code, name, on, hc, hf, at}                 – a client's login for the client app (office-managed)
 //   portal/{cc}             what that client may see (cases, dues, fees); written by the office app only
 //   pbooks/{book}…          the owner's personal / home books
+//   inbox/{uid}             {mute: [kind]} — each person's notification settings; inbox/{uid}/n/{id} the notifications
 import { TREASURY } from '../core/calc.js';
 import { caseSummary } from '../core/cases.js';
 import { mergeCompanyDocs } from '../core/merge.js';
@@ -542,6 +543,21 @@ export function createDb(F, fs) {
     },
     watchPMeta: (book, key, cb, err) => snap(d('pbooks', book, 'meta', key), (s) => cb(data(s)?.items || []), err),
     savePMeta: (book, key, items) => F.setDoc(d('pbooks', book, 'meta', key), { items: JSON.parse(JSON.stringify(items)) }),
+
+    // ---------- notification center (each person reads and writes only his own)
+    watchInbox: (uid, cb, err) => snap(F.query(c('inbox', uid, 'n'), F.orderBy('at', 'desc'), F.limit(300)), (s) => cb(s.docs.map((x) => ({ id: x.id, ...x.data() }))), err),
+    watchInboxPrefs: (uid, cb, err) => snap(d('inbox', uid), (s) => cb(data(s) || {}), err),
+    saveInboxPrefs: (uid, v) => F.setDoc(d('inbox', uid), JSON.parse(JSON.stringify(v)), { merge: true }),
+    /** Adds a notification once (the same id from another device is left as it is). Returns the one already there, or null. */
+    async inboxAdd(uid, id, item) {
+      const ref = d('inbox', uid, 'n', id); const s = await F.getDoc(ref);
+      if (s.exists()) return s.data();
+      await F.setDoc(ref, JSON.parse(JSON.stringify(item)));
+      return null;
+    },
+    inboxRenew: (uid, id, item) => F.setDoc(d('inbox', uid, 'n', id), { ...JSON.parse(JSON.stringify(item)), read: false }),
+    inboxRead: (uid, ids) => Promise.all(ids.map((id) => F.setDoc(d('inbox', uid, 'n', id), { read: true }, { merge: true }))),
+    inboxDel: (uid, ids) => Promise.all(ids.map((id) => F.deleteDoc(d('inbox', uid, 'n', id)))),
   };
   return api;
 }

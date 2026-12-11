@@ -10,6 +10,7 @@ import './client.css';
 import { createAuth, createFirestore } from '../ui/auth.js';
 import { createDb } from '../data/db.js';
 import { appVersion } from '../ui/platform.js';
+import { useInbox } from '../ui/Inbox.jsx';
 import { applyFont } from '../ui/FontSize.jsx';
 applyFont();
 import { ClientView } from './ClientView.jsx';
@@ -45,6 +46,7 @@ function Root() {
     return svc.db.watchPortalMine(user.uid, (u) => setMe(u || null), () => setMe(null));
   }, [svc, user]);
 
+  const inbox = useInbox(svc?.db, user && me && me.on !== false ? user.uid : '');
   const cc = me && me.on !== false ? me.cc : '';
   useEffect(() => {
     if (!svc || !cc) { setData(undefined); return; }
@@ -64,7 +66,7 @@ function Root() {
     );
   }
   if (data === undefined) return <Load />;
-  return <ClientView data={data} name={me.name} logo={brand?.logo} update={update} version={appVersion} onCheckUpdate={() => findClientUpdate().then((u) => { setUpdate(u); return u; })}
+  return <ClientView inbox={inbox} data={data} name={me.name} logo={brand?.logo} update={update} version={appVersion} onCheckUpdate={() => findClientUpdate().then((u) => { setUpdate(u); return u; })}
     onSignOut={() => svc.auth.signOut()} onPassword={(o, n) => svc.auth.changePassword(o, n)} />;
 }
 

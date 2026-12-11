@@ -6,9 +6,10 @@ import { Icon } from './kit.jsx';
 import { UpdateButton } from './updates.jsx';
 import { FONT_SIZES, getFont, setFont } from './FontSize.jsx';
 
-export function TopEnd({ name, onSearch, onSignOut, switchLabel, onSwitch }) {
+export function TopEnd({ name, onSearch, onSignOut, switchLabel, onSwitch, bell }) {
   return (
     <div class="tn-end">
+      {bell}
       <button class="tn-ic" onClick={onSearch} title="ابحث في كل حاجة (Ctrl K)" aria-label="ابحث في كل حاجة"><Icon name="search" size={19} /></button>
       <UpdateButton cls="tn-ic" label={false} />
       <AccountMenu name={name} onSignOut={onSignOut} switchLabel={switchLabel} onSwitch={onSwitch} />

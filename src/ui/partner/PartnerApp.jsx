@@ -9,7 +9,9 @@ import { loose } from '../../core/lists.js';
 import { caseTitle, caseStatus, CASE_STATUS, addDays } from '../../core/cases.js';
 import { partnerSheet } from '../../core/partners.js';
 import { partnerStatementHtml } from '../admin/common.jsx';
-import { htmlToPdf } from '../platform.js';
+import { htmlToPdf, setNotifyRoute } from '../platform.js';
+import { useInbox, push, Bell } from '../Inbox.jsx';
+import { KINDS, newDecisions, decisionMarks } from '../../core/inbox.js';
 import { UpdateBanner } from '../updates.jsx';
 
 const num = (n) => toArDigits(n);
@@ -30,11 +32,29 @@ function usePartnerData(db, pid) {
 }
 
 export function PartnerApp({ pid }) {
-  const { db, auth } = useApp();
+  const { db, auth, user } = useApp();
+  const inbox = useInbox(db, user?.uid);
   const D = usePartnerData(db, pid);
   const [page, setPage] = useLocal('partner.page', 'home');
   const [openCase, setOpenCase] = useState(null), [openClient, setOpenClient] = useState(null);
   const desk = !matchMedia('(max-width: 700px)').matches;
+  // notifications: a new decision on one of their cases, and tomorrow's sessions (once a day)
+  useEffect(() => {
+    if (!D.ready || !D.view) return;
+    const key = 'lf.pv.dec.' + pid; let seen = null; try { seen = JSON.parse(localStorage.getItem(key) || 'null'); } catch { /* ignore */ }
+    const title = (s) => caseTitle(D.cases.find((c) => c.id === s.caseId) || {}) || 'قضية';
+    const fresh = newDecisions(seen, D.sessions);
+    if (fresh.length) push('dec', fresh.map(({ s, key: k }) => ({ id: k, t: `قرار جديد: ${title(s)}`, b: String(s.decision), go: { case: s.caseId } })), { title: (n) => `${n} قرارات جديدة`, go: { page: 'cases' } });
+    try { localStorage.setItem(key, JSON.stringify(decisionMarks(D.sessions))); } catch { /* ignore */ }
+    const tk = 'lf.pv.tom.' + today();
+    if (!localStorage.getItem(tk)) {
+      const tom = D.sessions.filter((s) => s.d === addDays(today(), 1));
+      if (tom.length) push('tom', tom.map((s) => ({ id: s.id, t: `جلسة بكرة: ${title(s)}`, b: [s.court, s.circuit && 'دائرة ' + s.circuit].filter(Boolean).join(' — '), go: { case: s.caseId } })), { title: (n) => `${n} جلسات بكرة`, go: { page: 'cases' } });
+      try { localStorage.setItem(tk, '1'); } catch { /* ignore */ }
+    }
+  }, [D]);
+  const openGo = (g) => { if (!g) return; if (g.case) { setOpenClient(null); setOpenCase(g.case); } else if (g.page) setPage(g.page); };
+  useEffect(() => { setNotifyRoute(openGo); });
   if (!D.ready) return <div class="login"><div style={{ color: 'var(--p-ink)' }}>جاري التحميل…</div></div>;
   if (!D.view) return <div class="login"><div class="box" style={{ textAlign: 'center' }}><h2>لسه البيانات ماجهزتش</h2><p class="mute">مكتب الأستاذ مينا بيجهّز بيانات موكليكم، جرّب كمان شوية.</p><button class="btn" onClick={() => auth.signOut()}>خروج</button></div></div>;
   const P = { D, pid, onCase: setOpenCase, onClient: setOpenClient };
@@ -49,7 +69,7 @@ export function PartnerApp({ pid }) {
       <header class="tn">
         <div class="tn-brand"><span class="logo">م</span><span><b>{D.view.name}</b></span></div>
         <nav class="tn-tabs">{PAGES.map(([k, l]) => <button key={k} aria-current={page === k} onClick={() => setPage(k)}>{l}</button>)}</nav>
-        <div class="tn-end"><button class="tn-ic" onClick={() => auth.signOut()} title="خروج" aria-label="خروج"><Icon name="log-out" size={19} /></button></div>
+        <div class="tn-end"><Bell inbox={inbox} kinds={KINDS.partner} onGo={openGo} /><button class="tn-ic" onClick={() => auth.signOut()} title="خروج" aria-label="خروج"><Icon name="log-out" size={19} /></button></div>
       </header>
       <main class="main">
         <div class="topbar"><h1>{title}</h1><div class="sp" /><small class="mute">آخر تحديث من مكتب الأستاذ مينا: {D.view.at ? fmtDate(new Date(D.view.at).toISOString().slice(0, 10)) : '—'}</small></div>
@@ -61,7 +81,7 @@ export function PartnerApp({ pid }) {
   const TABS = [['home', 'الرئيسية', 'house'], ['cases', 'القضايا', 'scale'], ['clients', 'الموكلين', 'users'], ['files', 'التوكيلات', 'stamp'], ['acct', 'الحسابات', 'wallet']];
   return (
     <div class="mob">
-      <header style={{ paddingBottom: 14 }}><div class="row" style={{ justifyContent: 'space-between' }}><b style={{ fontSize: 17 }}>{page === 'home' ? D.view.name : title}</b><button class="btn sm" style={{ background: 'transparent', color: '#fff', borderColor: 'rgba(255,255,255,.55)' }} onClick={() => auth.signOut()}><Icon name="log-out" size={15} />خروج</button></div></header>
+      <header style={{ paddingBottom: 14 }}><div class="row" style={{ justifyContent: 'space-between' }}><b style={{ fontSize: 17 }}>{page === 'home' ? D.view.name : title}</b><span class="fixed row" style={{ gap: 8 }}><Bell inbox={inbox} kinds={KINDS.partner} onGo={openGo} cls="tn-ic" /><button class="btn sm" style={{ background: 'transparent', color: '#fff', borderColor: 'rgba(255,255,255,.55)' }} onClick={() => auth.signOut()}><Icon name="log-out" size={15} />خروج</button></span></div></header>
       <div class="body">
         <UpdateBanner />
         {page === 'cases' || page === 'works' ? <div class="seg" style={{ marginBottom: 8 }}><button aria-pressed={page === 'cases'} onClick={() => setPage('cases')}>القضايا</button><button aria-pressed={page === 'works'} onClick={() => setPage('works')}>الأعمال الإدارية</button></div> : null}

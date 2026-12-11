@@ -15,8 +15,10 @@ import { DoorSurface } from './HomeGrid.jsx';
 import { useApp, Icon, useLocal, toast } from '../kit.jsx';
 import { allBalances, treasuryCheck, holderAlerts, feeAlerts, TREASURY } from '../../core/calc.js';
 import { billAlerts } from '../../core/recurring.js';
-import { today, toArDigits, fmtDate } from '../format.js';
-import { notify, isElectron, isAndroid } from '../platform.js';
+import { today, toArDigits, fmtDate, money } from '../format.js';
+import { isElectron, isAndroid, setNotifyRoute } from '../platform.js';
+import { useInbox, push, Bell } from '../Inbox.jsx';
+import { KINDS } from '../../core/inbox.js';
 import { AdminMobile } from './AdminMobile.jsx';
 import { Dashboard } from './Dashboard.jsx';
 import { Requests } from './Requests.jsx';
@@ -94,6 +96,8 @@ export function AdminApp() {
   const seenReq = useRef(null);
 
   db.setActor({ uid: app.user.uid, name: me?.name || '' });
+  const inbox = useInbox(db, app.user.uid); // before any notification below, so each one is kept in the center
+  const [navKey, setNavKey] = useState(0);
   const seeLedger = can('ledger_view') || can('approve') || can('custody') || can('fees');
   useEffect(() => {
     const offs = [];
@@ -144,7 +148,7 @@ export function AdminApp() {
       const fresh = pend.filter((r) => !seenReq.current.has(r.id));
       if (fresh.length) {
         const hn = (x) => lists.holders.find((y) => y.id === x.h)?.name || 'محامي';
-        notify(fresh.length === 1 ? `طلب جديد من ${hn(fresh[0])}` : `${fresh.length} طلبات جديدة`, fresh.map((r) => `${r.type === 'cust' ? 'طلب عهدة' : r.type === 'settle' ? 'طلب تسوية عهدة' : r.st || 'مصروف'} — ${r.amt}`).join('\n'));
+        push('req', fresh.map((r) => ({ id: r.id, t: `طلب جديد من ${hn(r)}`, b: `${r.type === 'cust' ? 'طلب عهدة' : r.type === 'settle' ? 'طلب تسوية عهدة' : r.st || 'مصروف'} — ${toArDigits(money(r.amt))} جنيه`, go: { p: 'req' } })), { title: (n) => `${n} طلبات جديدة`, go: { p: 'req' } });
       }
     }
     seenReq.current = ids;
@@ -159,7 +163,7 @@ export function AdminApp() {
   const seenLeave = useRef(null);
   useEffect(() => {
     const pend = leaves.filter((l) => l.status === 'pending');
-    if (seenLeave.current) { const fresh = pend.filter((l) => !seenLeave.current.has(l.id)); if (fresh.length) notify('طلب إجازة جديد', fresh.map((l) => `${lists.holders.find((x) => x.id === l.h)?.name || ''}: ${fmtDate(l.from)}${l.to !== l.from ? ' → ' + fmtDate(l.to) : ''}`).join('\n')); }
+    if (seenLeave.current) { const fresh = pend.filter((l) => !seenLeave.current.has(l.id)); if (fresh.length) push('leave', fresh.map((l) => ({ id: l.id, t: `طلب إجازة من ${lists.holders.find((x) => x.id === l.h)?.name || ''}`, b: `${fmtDate(l.from)}${l.to !== l.from ? ' → ' + fmtDate(l.to) : ''}`, go: { p: 'staff' } })), { title: (n) => `${n} طلبات إجازة جديدة`, go: { p: 'staff' } }); }
     seenLeave.current = new Set(pend.map((l) => l.id));
   }, [leaves]);
 
@@ -189,12 +193,12 @@ export function AdminApp() {
     const key = 'lf.dueNotified.' + today();
     let done; try { done = JSON.parse(localStorage.getItem(key) || '[]'); } catch { done = []; }
     const items = [
-      ...calc.billAlerts.map((a) => ['b' + a.bill.id + a.ym, `${a.bill.name} (${a.label})`]),
-      ...calc.feeAlerts.map((a) => ['f' + a.fee.id + a.inst.d, `${a.fee.type === 'sub' ? 'اشتراك' : 'قسط'} ${lists.entities.find((e) => e.id === a.fee.cc)?.name || ''} ${a.inst.amt}`]),
-      ...openDeadlines(sessions, today()).filter((x) => x.left <= 3).map((x) => ['dl' + x.session.id, `آخر ميعاد ${x.name}: ${fmtDate(x.due)} — ${x.session.title || ''}`]),
+      ...calc.billAlerts.map((a) => ['b' + a.bill.id + a.ym, `${a.bill.name} (${a.label})`, { p: 'bills' }]),
+      ...calc.feeAlerts.map((a) => ['f' + a.fee.id + a.inst.d, `${a.fee.type === 'sub' ? 'اشتراك' : 'قسط'} ${lists.entities.find((e) => e.id === a.fee.cc)?.name || ''} ${a.inst.amt}`, { p: 'fees' }]),
+      ...openDeadlines(sessions, today()).filter((x) => x.left <= 3).map((x) => ['dl' + x.session.id, `آخر ميعاد ${x.name}: ${fmtDate(x.due)} — ${x.session.title || ''}`, x.session.caseId ? { case: x.session.caseId } : { p: 'follow' }]),
     ].filter(([k]) => !done.includes(k));
     if (!items.length) return;
-    notify(items.length === 1 ? 'مستحق قرّب أو اتأخر' : `${items.length} مستحقات قرّبت أو اتأخرت`, items.map((x) => x[1]).join('\n'));
+    push('due', items.map(([id, t, g]) => ({ id, t, go: g })), { renew: true, title: (n) => `${n} مستحقات قرّبت أو اتأخرت` });
     try { localStorage.setItem(key, JSON.stringify([...done, ...items.map((x) => x[0])])); } catch { /* ignore */ }
   }, [calc, sessions]);
 
@@ -204,7 +208,7 @@ export function AdminApp() {
     let seen; try { seen = JSON.parse(localStorage.getItem('lf.stmtNotified') || '{}'); } catch { seen = {}; }
     const fresh = unsnoozed(calc.over, stSnooze).filter((x) => seen[x.cc] !== x.from);
     if (!fresh.length) return;
-    notify(fresh.length === 1 ? 'مصاريف موكل عدّت الحد' : `${fresh.length} موكلين مصاريفهم عدّت الحد`, fresh.slice(0, 5).map((x) => `${x.name}: ${Math.round(x.spent).toLocaleString('en')} جنيه`).join('\n'));
+    push('over', fresh.map((x) => ({ id: x.cc + '_' + x.from, t: `مصاريف ${x.name} عدّت الحد`, b: `${toArDigits(money(x.spent))} جنيه`, go: { p: 'monthly' } })), { title: (n) => `${n} موكلين مصاريفهم عدّت الحد`, go: { p: 'monthly' } });
     try { localStorage.setItem('lf.stmtNotified', JSON.stringify({ ...seen, ...Object.fromEntries(fresh.map((x) => [x.cc, x.from])) })); } catch { /* ignore */ }
   }, [calc?.over, stSnooze]);
 
@@ -232,13 +236,13 @@ export function AdminApp() {
   const taxWatch = useMemo(() => { if (!isOwner) return { rets: [], chores: [], count: 0 }; const rets = vat ? quarters(vat, today()).filter((x) => x.level && x.level !== 'done') : []; const chores = monthly === undefined ? [] : monthlyWatch(monthly || { items: MONTHLY_DEFAULTS, done: {}, start: today().slice(0, 7) }, today()); return { rets, chores, count: rets.length + chores.length }; }, [isOwner, vat, monthly]);
   ctx.taxWatch = { ...taxWatch, monthlyDoc: monthly || null, defaults: MONTHLY_DEFAULTS }; ctx.vat = vat; ctx.monthly = monthly;
   useEffect(() => {
-    const hot = [...taxWatch.rets.filter((x) => x.level !== 'amber').map((x) => ['vat' + x.q, `إقرار القيمة المضافة — ${x.info.label}: ${x.days < 0 ? 'متأخر' : 'آخر ميعاد ' + fmtDate(x.info.due)}`]),
-      ...taxWatch.chores.filter((x) => x.level !== 'amber').map((x) => ['mon' + x.it.id + x.ym, `${x.it.name} (${fmtDate(x.date)})`])];
+    const hot = [...taxWatch.rets.filter((x) => x.level !== 'amber').map((x) => ['vat' + x.q, `إقرار القيمة المضافة — ${x.info.label}: ${x.days < 0 ? 'متأخر' : 'آخر ميعاد ' + fmtDate(x.info.due)}`, { p: 'taxes', ls: { 'lf.taxes.tab': 'ret' } }]),
+      ...taxWatch.chores.filter((x) => x.level !== 'amber').map((x) => ['mon' + x.it.id + x.ym, `${x.it.name} (${fmtDate(x.date)})`, { p: 'taxes', ls: { 'lf.taxes.tab': 'mon' } }])];
     if (!hot.length) return;
     const key = 'lf.taxNotified.' + today();
     let done; try { done = JSON.parse(localStorage.getItem(key) || '[]'); } catch { done = []; }
     const items = hot.filter(([k]) => !done.includes(k)); if (!items.length) return;
-    notify(items.length === 1 ? 'ميعاد ضرايب أو شغل شهري' : `${items.length} مواعيد ضرايب وشغل شهري`, toArDigits(items.map((x) => x[1]).join('\n')));
+    push('tax', items.map(([id, t, g]) => ({ id, t: toArDigits(t), go: g })), { renew: true, title: (n) => `${n} مواعيد ضرايب وشغل شهري`, go: { p: 'taxes' } });
     try { localStorage.setItem(key, JSON.stringify([...done, ...items.map((x) => x[0])])); } catch { /* ignore */ }
   }, [taxWatch]);
   // once a day: a company's due date that is late or close (red) — system notification
@@ -246,9 +250,9 @@ export function AdminApp() {
     if (!coWatch.rows.length) return;
     const key = 'lf.coNotified.' + today();
     let done; try { done = JSON.parse(localStorage.getItem(key) || '[]'); } catch { done = []; }
-    const items = coWatch.rows.flatMap(({ ent, dues }) => dues.filter((d) => d.level === 'late' || d.level === 'red').map((d) => ['co' + ent.id + d.key + d.date, toArDigits(`${ent.name}: ${d.label} (${dueText(d)})`)])).filter(([k]) => !done.includes(k));
+    const items = coWatch.rows.flatMap(({ ent, dues }) => dues.filter((d) => d.level === 'late' || d.level === 'red').map((d) => ['co' + ent.id + d.key + d.date, toArDigits(`${ent.name}: ${d.label} (${dueText(d)})`), ent.id])).filter(([k]) => !done.includes(k));
     if (!items.length) return;
-    notify(items.length === 1 ? 'موعد شركة قرّب أو اتأخر' : `${items.length} مواعيد شركات قرّبت أو اتأخرت`, items.map((x) => x[1]).join('\n'));
+    push('co', items.map(([id, t, eid]) => ({ id, t, go: { p: 'companies', ss: { 'lf.openCompany': eid } } })), { renew: true, title: (n) => `${n} مواعيد شركات قرّبت أو اتأخرت`, go: { p: 'companies' } });
     try { localStorage.setItem(key, JSON.stringify([...done, ...items.map((x) => x[0])])); } catch { /* ignore */ }
   }, [coWatch]);
   // bailiffs' paper still out: lights up when a case's session is near (or passed), or when it has been out for the days typed in the settings;
@@ -262,7 +266,7 @@ export function AdminApp() {
     let done; try { done = JSON.parse(localStorage.getItem(key) || '[]'); } catch { done = []; }
     const items = hot.map((r) => ['bf' + r.id + (r.why === 'age' ? 'age' : r.p.session), toArDigits(`${lists.entities.find((e) => e.id === r.p.cc)?.name || '؟'}${r.p.opp ? (r.p.kind === 'warn' ? ` إنذار إلى ${r.p.opp}` : ` ضد ${r.p.opp}`) : ''}: ${paperTag(r)} وورقة المحضرين لسه ما رجعتش`)]).filter(([k]) => !done.includes(k));
     if (!items.length) return;
-    notify(items.length === 1 ? 'ورقة محضرين لسه ما رجعتش' : `${items.length} ورق محضرين لسه ما رجعش`, items.map((x) => x[1]).join('\n'));
+    push('bf', items.map(([id, t]) => ({ id, t, go: { p: 'bailiffs' } })), { renew: true, title: (n) => `${n} ورق محضرين لسه ما رجعش`, go: { p: 'bailiffs' } });
     try { localStorage.setItem(key, JSON.stringify([...done, ...items.map((x) => x[0])])); } catch { /* ignore */ }
   }, [bfWatch]);
   const cardsAll = useMemo(() => caseCards(cases, sessions, today()), [cases, sessions]);
@@ -333,6 +337,16 @@ export function AdminApp() {
   const P = { stmts: Statements, dash: Dashboard, req: Requests, ledger: Ledger, holders: Holders, clients: Clients, companies: Companies, portal: Portal, bailiffs: Bailiffs, fees: Fees, reports: Reports, profit: Profit, bills: Bills, monthly: Monthly, staff: Staff, tasks: Tasks, sess: SessionsPage, done: DonePage, cases: CasesPage, follow: FollowPage, lawyers: LawyersPage, works: WorksPage, partners: Partners, taxes: Taxes, books: Books, ...SET_P, archive: Archive, poas: Poas }[cur];
   const logo = settings.office?.logo;
   const openById = (id) => ctx.openCase(id);
+  // a tapped notification (in the center or the system one) opens its place
+  const mRoute = useRef(null); ctx.mRoute = mRoute;
+  const openGo = (g) => {
+    if (!g) return;
+    try { for (const k in g.ls || {}) localStorage.setItem(k, JSON.stringify(g.ls[k])); for (const k in g.ss || {}) sessionStorage.setItem(k, g.ss[k]); } catch { /* ignore */ }
+    if (mRoute.current) return mRoute.current(g);
+    if (g.case) ctx.openCase(g.case); else if (g.p) { go(g.p); setNavKey((k) => k + 1); }
+  };
+  useEffect(() => { setNotifyRoute(openGo); });
+  ctx.bell = <Bell inbox={inbox} kinds={KINDS.admin} onGo={openGo} cls="icbtn" />;
   if (isAndroid || (!isElectron && matchMedia('(max-width: 700px)').matches)) return <AdminProvider value={ctx}><OpenCaseCtx.Provider value={openById}><div style={{ position: 'fixed', insetInline: 8, top: 'calc(8px + env(safe-area-inset-top))', zIndex: 70 }}><QuotaBar owner={isOwner} /></div><AdminMobile pendCount={pend.length} /></OpenCaseCtx.Provider></AdminProvider>;
 
   return (
@@ -342,11 +356,11 @@ export function AdminApp() {
         <nav class="tn-tabs">
           {DOORS.map((d) => <button key={d.name} aria-current={d === door} onClick={() => openDoor(d)}>{SHORT[d.name] || d.name}{d.badge ? <span class="badge">{toArDigits(d.badge)}</span> : null}</button>)}
         </nav>
-        <TopEnd name={me?.name || 'المدير'} onSearch={() => setPal(true)} onSignOut={() => auth.signOut()} switchLabel="واجهة المحامي" onSwitch={app.deputy ? () => app.switchView('lawyer') : null} />
+        <TopEnd bell={<Bell inbox={inbox} kinds={KINDS.admin} onGo={openGo} />} name={me?.name || 'المدير'} onSearch={() => setPal(true)} onSignOut={() => auth.signOut()} switchLabel="واجهة المحامي" onSwitch={app.deputy ? () => app.switchView('lawyer') : null} />
       </header>
       {!landing && pageDoor.items.length > 1 && <div class="sub back"><button class="bk" onClick={() => openDoor(pageDoor)}><Icon name="arrow-right" size={16} />{pageDoor.name}</button><span class="crumb">{(NAV.find((x) => x[0] === cur) || [])[1]}</span></div>}
       <main class="main">
-        <AdminProvider value={ctx}><OpenCaseCtx.Provider value={openById}><div style={{ padding: '0 24px' }}><QuotaBar owner={isOwner} /><UpdateBanner />{isOwner && <PastSessionsSwitch compact />}</div>{landing ? <DoorSurface door={door} open={go} /> : caseFileId ? <CaseFilePage /> : <P />}</OpenCaseCtx.Provider></AdminProvider>
+        <AdminProvider value={ctx}><OpenCaseCtx.Provider value={openById}><div style={{ padding: '0 24px' }}><QuotaBar owner={isOwner} /><UpdateBanner />{isOwner && <PastSessionsSwitch compact />}</div>{landing ? <DoorSurface door={door} open={go} /> : caseFileId ? <CaseFilePage /> : <P key={navKey} />}</OpenCaseCtx.Provider></AdminProvider>
       </main>
       {pal && <SearchPalette A={ctx} pages={NAV} go={go} onClose={() => setPal(false)} />}
     </div>

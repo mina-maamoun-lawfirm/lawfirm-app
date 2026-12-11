@@ -18,7 +18,9 @@ import { statement } from '../../core/calc.js';
 import { frequentCombos, findDuplicates } from '../../core/habits.js';
 import { Shortcuts, DupBox, usePins } from '../Shortcuts.jsx';
 import { newId } from '../../data/db.js';
-import { notify, openExternal, appVersion, isElectron } from '../platform.js';
+import { openExternal, appVersion, isElectron, setNotifyRoute } from '../platform.js';
+import { useInbox, push, Bell } from '../Inbox.jsx';
+import { KINDS } from '../../core/inbox.js';
 import { APP_NAME } from '../Login.jsx';
 import { UpdateButton, UpdateBanner } from '../updates.jsx';
 import { TopEnd } from '../TopBar.jsx';
@@ -73,6 +75,7 @@ function LawyerMain() {
   const [phones, setPhones] = useState({}), [bailiffs, setBailiffs] = useState({}), [bfErr, setBfErr] = useState('');
   const [pal, setPal] = useState(false), [clientId, setClientId] = useState(null), [poaView, setPoaView] = useState(null), [fileView, setFileView] = useState(null);
   const [tab, setTab] = useState('home');
+  const inbox = useInbox(db, app.user?.uid); // before any notification below, so each one is kept in the center
   const [doorLast, setDoorLast] = useState({}); // the page he was last on inside each door
   const [openCase, setOpenCase] = useState(null), [taskFor, setTaskFor] = useState(null);
   const [landing, setLanding] = useState(null); // name of the door whose icon surface is showing (instead of a page)
@@ -112,7 +115,7 @@ function LawyerMain() {
       const was = prev.current[r.id];
       if (was === 'pending' && r.status !== 'pending') {
         const what = r.type === 'cust' ? 'طلب العهدة' : `مصروف ${money(r.amt)}`;
-        notify(r.status === 'rejected' ? 'تم رفض طلب' : r.status === 'paid' ? 'تم صرف عهدة ليك' : 'تم اعتماد مصروف', r.status === 'rejected' ? `${what}: ${r.reason}` : what);
+        push('req', [{ id: r.id + '_' + r.status, t: r.status === 'rejected' ? 'تم رفض طلب' : r.status === 'paid' ? 'تم صرف عهدة ليك' : 'تم اعتماد مصروف', b: r.status === 'rejected' ? `${what}: ${r.reason}` : what, go: { t: 'reqs', f: r.status === 'rejected' ? 'rejected' : 'all' } }]);
       }
     }
     prev.current = st;
@@ -122,7 +125,7 @@ function LawyerMain() {
   useEffect(() => {
     if (!archLate) return;
     const k = 'lf.archNotified.' + today(); if (localStorage.getItem(k)) return;
-    notify('رجّع ملفات الحفظ', archLate === 1 ? 'فيه ملف خرج معاك من الحفظ وعدّى ميعاد رجوعه' : `فيه ${archLate} ملفات خرجت معاك من الحفظ وعدّى ميعاد رجوعها`);
+    push('arch', [{ id: 'late', t: 'رجّع ملفات الحفظ', b: archLate === 1 ? 'فيه ملف خرج معاك من الحفظ وعدّى ميعاد رجوعه' : `فيه ${archLate} ملفات خرجت معاك من الحفظ وعدّى ميعاد رجوعها`, go: { t: 'arch' } }], { renew: true });
     try { localStorage.setItem(k, '1'); } catch { /* ignore */ }
   }, [archLate]);
   const sessions = useMemo(() => markPending(sessionsRaw, edits), [sessionsRaw, edits]); // a session whose decision waits for the office is marked
@@ -131,7 +134,7 @@ function LawyerMain() {
   useEffect(() => {
     if (!missN) return;
     const k = 'lf.missNotified.' + today(); if (localStorage.getItem(k)) return;
-    notify('سجّل قرار الجلسة', missN === 1 ? 'فيه جلسة عدّت ومتسجلش قرارها' : `فيه ${missN} جلسات عدّت ومتسجلش قرارها`);
+    push('miss', [{ id: 'miss', t: 'سجّل قرار الجلسة', b: missN === 1 ? 'فيه جلسة عدّت ومتسجلش قرارها' : `فيه ${missN} جلسات عدّت ومتسجلش قرارها`, go: { t: 'sess' } }], { renew: true });
     try { localStorage.setItem(k, '1'); } catch { /* ignore */ }
   }, [missN]);
   // reminder of tomorrow's sessions (once a day)
@@ -139,17 +142,17 @@ function LawyerMain() {
   useEffect(() => {
     if (!tomN.length) return;
     const k = 'lf.tomNotified.' + today(); if (localStorage.getItem(k)) return;
-    notify(tomN.length === 1 ? 'عندك جلسة بكرة' : `عندك ${tomN.length} جلسات بكرة`, tomN.map((x) => `${x.court}${x.circuit ? ' — دائرة ' + x.circuit : ''}: ${x.title}`).join('\n'));
+    push('tom', tomN.map((x) => ({ id: x.id, t: `جلسة بكرة: ${x.title}`, b: `${x.court}${x.circuit ? ' — دائرة ' + x.circuit : ''}`, go: x.caseId ? { case: x.caseId } : { t: 'sess' } })), { title: (n) => `عندك ${n} جلسات بكرة`, go: { t: 'sess' } });
     try { localStorage.setItem(k, '1'); } catch { /* ignore */ }
   }, [tomN.length]);
   const prevT = useRef(null);
   useEffect(() => {
-    if (prevT.current) { const fresh = tasks.filter((x) => !prevT.current.has(x.id) && x.status !== 'done'); if (fresh.length) notify(fresh.length === 1 ? 'مهمة جديدة' : `${fresh.length} مهام جديدة`, fresh.map((x) => x.title + (x.due ? ` (لحد ${fmtDate(x.due)})` : '')).join('\n')); }
+    if (prevT.current) { const fresh = tasks.filter((x) => !prevT.current.has(x.id) && x.status !== 'done'); if (fresh.length) push('task', fresh.map((x) => ({ id: x.id, t: `مهمة جديدة: ${x.title}`, b: x.due ? `لحد ${fmtDate(x.due)}` : '', go: { t: 'tasks' } })), { title: (n) => `${n} مهام جديدة`, go: { t: 'tasks' } }); }
     prevT.current = new Set(tasks.map((x) => x.id));
   }, [tasks]);
   const prevL = useRef(null);
   useEffect(() => {
-    if (prevL.current) for (const l of leaves) if (prevL.current[l.id] === 'pending' && l.status !== 'pending') notify(l.status === 'approved' ? 'اتوافق على إجازتك' : 'تم رفض الإجازة', `${fmtDate(l.from)}${l.to !== l.from ? ' → ' + fmtDate(l.to) : ''}${l.why ? ': ' + l.why : ''}`);
+    if (prevL.current) for (const l of leaves) if (prevL.current[l.id] === 'pending' && l.status !== 'pending') push('leave', [{ id: l.id + '_' + l.status, t: l.status === 'approved' ? 'اتوافق على إجازتك' : 'تم رفض الإجازة', b: toArDigits(`${fmtDate(l.from)}${l.to !== l.from ? ' → ' + fmtDate(l.to) : ''}${l.why ? ': ' + l.why : ''}`), go: { t: 'att' } }]);
     prevL.current = Object.fromEntries(leaves.map((l) => [l.id, l.status]));
   }, [leaves]);
 
@@ -165,7 +168,7 @@ function LawyerMain() {
     if (!day.late) return;
     const k = 'lf.lateNotified.' + today();
     if (localStorage.getItem(k)) return;
-    notify('لسه ماسجلتش حضورك النهارده', `آخر ميعاد ${day.by} — افتح البرنامج ودوس «ابدأ يومك»`);
+    push('att', [{ id: 'late_' + today(), t: 'لسه ماسجلتش حضورك النهارده', b: `آخر ميعاد ${day.by} — افتح البرنامج ودوس «ابدأ يومك»`, go: { t: 'home' } }]);
     try { localStorage.setItem(k, '1'); } catch { /* ignore */ }
   }, [day.late]);
 
@@ -179,6 +182,10 @@ function LawyerMain() {
     setTab(t);
     try { document.querySelector('.main')?.scrollTo(0, 0); scrollTo(0, 0); } catch { /* ignore */ }
   };
+  // a tapped notification (in the center or the system one) opens its place
+  const openGo = (g) => { if (!g) return; if (g.case) { setOpenCase(g.case); return; } if (g.t) go(g.t, g.f); };
+  useEffect(() => { setNotifyRoute(openGo); });
+  const bell = (cls) => <Bell inbox={inbox} kinds={KINDS.lawyer} onGo={openGo} cls={cls} />;
   const mine = useMemo(() => courtS.filter((x) => x.h === me.h), [courtS, me.h]);
   const todayCourts = [...new Set(mine.filter((x) => x.d === today()).map((x) => x.court).filter(Boolean))];
   const sessExp = (se) => { setPreset({ cc: se.cc, st: `${se.court}${se.circuit ? ' دائرة ' + se.circuit : ''} — جلسة ${se.title || ''}`.trim(), k: Date.now() }); go('new'); };
@@ -262,7 +269,7 @@ function LawyerMain() {
           <nav class="tn-tabs">
             {DOORS.map((d) => <button key={d.name} aria-current={d === door} onClick={() => openDoor(d)}>{d.name}{d.badge ? <span class="badge">{badgeOf(d.badge)}</span> : null}</button>)}
           </nav>
-          <TopEnd name={me.name} onSearch={() => setPal(true)} onSignOut={() => auth.signOut()} switchLabel="واجهة الإدارة" onSwitch={app.deputy ? () => app.switchView('admin') : null} />
+          <TopEnd bell={bell('tn-ic')} name={me.name} onSearch={() => setPal(true)} onSignOut={() => auth.signOut()} switchLabel="واجهة الإدارة" onSwitch={app.deputy ? () => app.switchView('admin') : null} />
         </header>
         {subRow}
         <main class="main">
@@ -278,7 +285,7 @@ function LawyerMain() {
   const on = (k) => (k === 'new' ? cur === 'new' && !landing : landing ? landing === DOOR_OF[k] : cur !== 'new' && DOOR_OF[cur] === DOOR_OF[k]);
   return (<OpenCaseCtx.Provider value={setOpenCase}>
     <div class="mob">
-      <div class="msb" style={{ display: 'flex', gap: 8, alignItems: 'center' }}><div style={{ flex: 1, minWidth: 0 }}><SearchTrigger onOpen={() => setPal(true)} /></div><UpdateButton cls="icbtn" label={false} /><FontQuick /></div>
+      <div class="msb" style={{ display: 'flex', gap: 8, alignItems: 'center' }}><div style={{ flex: 1, minWidth: 0 }}><SearchTrigger onOpen={() => setPal(true)} /></div>{bell('icbtn')}<UpdateButton cls="icbtn" label={false} /><FontQuick /></div>
       {cur === 'home' || landing ? null : (
         <header style={{ paddingBottom: 14 }}>
           <div class="row" style={{ justifyContent: 'space-between' }}>
